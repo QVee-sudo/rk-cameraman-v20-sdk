@@ -1,0 +1,48 @@
+#usda 1.0
+(
+    defaultPrim = "Robot"
+    metersPerUnit = 1
+    upAxis = "Z"
+    subLayers = [
+        @./rk_cameraman_v20_startup.usda@
+    ]
+)
+
+over "Robot"
+{
+    over "base_link"
+    {
+        int physxArticulation:solverPositionIterationCount = 128
+        int physxArticulation:solverVelocityIterationCount = 8
+    }
+}
+
+def Scope "Environment"
+{
+    def PhysicsScene "Physics" (
+        prepend apiSchemas = ["PhysxSceneAPI"]
+    )
+    {
+        vector3f physics:gravityDirection = (0, 0, -1)
+        float physics:gravityMagnitude = 9.81
+        uniform token physxScene:solverType = "TGS"
+        uint physxScene:timeStepsPerSecond = 960
+    }
+
+    def Cube "Ground" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "PhysxCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        float physxCollision:contactOffset = 0.002
+        float physxCollision:restOffset = 0
+        double size = 1
+        double3 xformOp:translate = (0, 0, -0.05)
+        float3 xformOp:scale = (10, 10, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.22, 0.27, 0.31)] (
+            interpolation = "constant"
+        )
+        rel material:binding:physics = </Robot/Materials/WheelContact>
+    }
+}
+

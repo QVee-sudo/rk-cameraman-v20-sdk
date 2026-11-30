@@ -1,0 +1,5 @@
+include README.md
+include .gitignore
+recursive-include src/rk_cameraman_sim/assets *
+recursive-include examples *.py
+recursive-include tests *.py

@@ -1,0 +1,176 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mujoco model="RK-Cameraman V20">
+  <compiler angle="radian" inertiafromgeom="false" alignfree="false" />
+  <option timestep="0.001041666666666667" gravity="0 0 -9.81" integrator="implicitfast" solver="Newton" iterations="50" tolerance="1e-10" jacobian="dense" cone="elliptic">
+    <flag filterparent="disable" autoreset="disable" />
+  </option>
+  <default>
+    <geom friction="0.65 0.005 0.0001" condim="3" solref="0.004 1" solimp="0.95 0.99 0.001" />
+  </default>
+  <asset>
+    <texture name="floor" type="2d" builtin="checker" width="128" height="128" rgb1=".23 .27 .31" rgb2=".29 .33 .37" />
+    <material name="floor" texture="floor" texrepeat="192 192" />
+    <mesh name="base_link_visual" file="../robot/mjcf/visual/base_link.obj" />
+    <mesh name="gimbal_yaw_visual" file="../robot/mjcf/visual/gimbal_yaw.obj" />
+    <mesh name="gimbal_pitch_visual" file="../robot/mjcf/visual/gimbal_pitch.obj" />
+    <mesh name="right_auxiliary_visual" file="../robot/mjcf/visual/right_auxiliary.obj" />
+    <mesh name="right_thigh_visual" file="../robot/mjcf/visual/right_thigh.obj" />
+    <mesh name="right_shin_visual" file="../robot/mjcf/visual/right_shin.obj" />
+    <mesh name="right_wheel_visual" file="../robot/mjcf/visual/right_wheel.obj" />
+    <mesh name="left_auxiliary_visual" file="../robot/mjcf/visual/left_auxiliary.obj" />
+    <mesh name="left_thigh_visual" file="../robot/mjcf/visual/left_thigh.obj" />
+    <mesh name="left_shin_visual" file="../robot/mjcf/visual/left_shin.obj" />
+    <mesh name="left_wheel_visual" file="../robot/mjcf/visual/left_wheel.obj" />
+  </asset>
+  <worldbody>
+    <light pos="0 -1 2" dir="0 0.4 -1" diffuse=".85 .85 .85" />
+    <geom name="ground" type="box" pos="0 0 -.05" size="60 60 .05" material="floor" />
+    <body name="base_link" pos="0 0 0.291406668145" quat="1 0 0 0">
+      <freejoint name="floating_base" />
+      <inertial pos="0.0058039534477 0.0030409069557 0.0047839363487" mass="4.528162237" diaginertia="0.02901207433318031 0.0403706366036833 0.04683558011833638" quat="0.6336372635634403 -0.2058409371110435 -0.1924168321571071 0.7204922550143797" />
+      <geom name="base_link_visual" type="mesh" mesh="base_link_visual" pos="0 0 0" quat="1 0 0 0" rgba=".59 .64 .69 1" contype="0" conaffinity="0" group="2" />
+      <geom name="base_link_collision_01" type="box" size="0.1263665657255 0.0977 0.011" pos="0 0 -0.076" quat="1 0 0 0" rgba=".32 .68 .98 .32" group="3" />
+      <geom name="base_link_collision_02" type="box" size="0.1225 0.0977 0.006595" pos="0 0 0.050405" quat="1 0 0 0" rgba=".32 .68 .98 .32" group="3" />
+      <geom name="base_link_collision_03" type="box" size="0.11 0.08799999999999999 0.0555" pos="-0.005 0 -0.0095" quat="1 0 0 0" rgba=".32 .68 .98 .32" group="3" />
+      <geom name="base_link_collision_04" type="box" size="0.1205 0.007 0.06900000000000001" pos="0 0.094 -0.01" quat="1 0 0 0" rgba=".32 .68 .98 .32" group="3" />
+      <geom name="base_link_collision_05" type="cylinder" size="0.048 0.0195" pos="0 0.1225 0" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+      <geom name="base_link_collision_06" type="box" size="0.1205 0.007 0.06900000000000001" pos="0 -0.094 -0.01" quat="1 0 0 0" rgba=".32 .68 .98 .32" group="3" />
+      <geom name="base_link_collision_07" type="cylinder" size="0.048 0.0195" pos="0 -0.1225 0" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+      <geom name="base_link_collision_08" type="box" size="0.012685476274 0.044866533946 0.0131477794725" pos="0.123136505959 -1.11001e-06 -0.027420275614" quat="1 0 0 0" rgba=".32 .68 .98 .32" group="3" />
+      <geom name="base_link_collision_09" type="box" size="0.048 0.048 0.02325" pos="0.07 0 0.08325" quat="1 0 0 0" rgba=".32 .68 .98 .32" group="3" />
+      <geom name="base_link_collision_10" type="box" size="0.022 0.022 0.015" pos="-0.059 0.004 0.1076" quat="1 0 0 0" rgba=".32 .68 .98 .32" group="3" />
+      <body name="gimbal_yaw" pos="0.07 0 0.1055" quat="1 0 0 0">
+        <joint name="gimbal_yaw_joint" type="hinge" axis="0 0 1" ref="0.0" damping="0.01" frictionloss="0.008" limited="true" range="-2.35619449019234 2.35619449019234" solreflimit="0.004 1" solimplimit=".99 .999 .001" />
+        <inertial pos="-2.59277251e-05 0.0306330031424 0.0400134058407" mass="0.244366011" diaginertia="0.0002260122068720885 0.0006278321139106142 0.0007225222050172974" quat="0.4139506977265251 0.5735527338556539 -0.4140318946587005 -0.5729395007710286" />
+        <geom name="gimbal_yaw_visual" type="mesh" mesh="gimbal_yaw_visual" pos="0 0 0" quat="1 0 0 0" rgba=".59 .64 .69 1" contype="0" conaffinity="0" group="2" />
+        <geom name="gimbal_yaw_collision_01" type="box" size="0.037 0.053 0.003" pos="0 0 0.003" quat="1 0 0 0" rgba=".32 .68 .98 .32" group="3" />
+        <geom name="gimbal_yaw_collision_02" type="box" size="0.036 0.005 0.04" pos="0 0.049 0.044" quat="1 0 0 0" rgba=".32 .68 .98 .32" group="3" />
+        <geom name="gimbal_yaw_collision_03" type="box" size="0.036 0.005 0.04" pos="0 -0.049 0.044" quat="1 0 0 0" rgba=".32 .68 .98 .32" group="3" />
+        <geom name="gimbal_yaw_collision_04" type="cylinder" size="0.023 0.011" pos="0 0.061 0.065" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+        <body name="gimbal_pitch" pos="0 0 0.065" quat="1 0 0 0">
+          <joint name="gimbal_pitch_joint" type="hinge" axis="0 -1 0" ref="0.0" damping="0.006" frictionloss="0.004" limited="true" range="-1.0471975511966 1.0471975511966" solreflimit="0.004 1" solimplimit=".99 .999 .001" />
+          <inertial pos="0.0052572205062 0.0145765109615 -0.0021120379976" mass="0.204951985" diaginertia="0.0001348466158367032 0.000258060534074875 0.0002659227724884216" quat="0.3473003274574686 0.5646405499848254 0.6210379226422807 0.4181810977327041" />
+          <geom name="gimbal_pitch_visual" type="mesh" mesh="gimbal_pitch_visual" pos="0 0 0" quat="1 0 0 0" rgba=".59 .64 .69 1" contype="0" conaffinity="0" group="2" />
+          <geom name="gimbal_pitch_collision_01" type="box" size="0.026 0.035 0.03" pos="0.001 0 0" quat="1 0 0 0" rgba=".32 .68 .98 .32" group="3" />
+          <geom name="gimbal_pitch_collision_02" type="cylinder" size="0.011 0.006" pos="0.031 0 0" quat="0.7071067811865109 0 0.7071067811865841 0" rgba=".32 .68 .98 .32" group="3" />
+          <camera name="follow_rgbd" pos=".038 0 0" xyaxes="0 -1 0 0 0 1" fovy="65.0" />
+        </body>
+      </body>
+      <body name="right_auxiliary" pos="-0.0476394586860202 -0.1493 0.043653521107511" quat="0.9919075208536183 0 -0.1269624750626289 0">
+        <joint name="right_auxiliary_joint" type="hinge" axis="0 1 0" ref="-0.254612135843" damping="0.012" frictionloss="0.005" />
+        <inertial pos="-0.0286843333127 -0.000388113778 -0.0274440830746" mass="0.069802125" diaginertia="5.715544662469428e-06 0.0002100398013807604 0.0002144550749567701" quat="0.656910585670713 -0.6555464787430964 -0.2616648219921577 -0.2650637990618491" />
+        <geom name="right_auxiliary_visual" type="mesh" mesh="right_auxiliary_visual" pos="0 0 0" quat="1 0 0 0" rgba=".59 .64 .69 1" contype="0" conaffinity="0" group="2" />
+        <geom name="right_auxiliary_collision_01" type="cylinder" size="0.02 0.0065" pos="0 -0.0015 0" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+        <geom name="right_auxiliary_collision_02" type="box" size="0.054 0.0045 0.0065" pos="-0.052023967126 0 -0.049774560214" quat="0.3724546288010439 0 0.9280504024484213 0" rgba=".32 .68 .98 .32" group="3" />
+        <geom name="right_auxiliary_collision_03" type="cylinder" size="0.012 0.005" pos="-0.101157713856 0.006 -0.096783867083" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+        <site name="right_closure_joint_parent_0" pos="-0.1011577138557193 0.001000000000000005 -0.09678386708271475" size="0.001" rgba="0 0 0 0" />
+        <site name="right_closure_joint_parent_1" pos="-0.1011577138557193 0.01100000000000001 -0.09678386708271475" size="0.001" rgba="0 0 0 0" />
+      </body>
+      <body name="right_thigh" pos="0 -0.1443 0" quat="0.9914448613738202 0 -0.1305261922199775 0">
+        <joint name="right_hip_joint" type="hinge" axis="0 1 0" ref="-0.261799387799" damping="0.06" frictionloss="0.03" limited="true" range="-0.523598775598296 0" solreflimit="0.004 1" solimplimit=".99 .999 .001" />
+        <inertial pos="-0.0492613393572 -0.0057529397945 -0.028487584688" mass="0.267593408" diaginertia="9.493669658295503e-05 0.0009290864776014829 0.0009392042461155622" quat="-0.01377598393803672 0.9649999232648756 -0.03740256694032439 0.2592034304394865" />
+        <geom name="right_thigh_visual" type="mesh" mesh="right_thigh_visual" pos="0 0 0" quat="1 0 0 0" rgba=".59 .64 .69 1" contype="0" conaffinity="0" group="2" />
+        <geom name="right_thigh_collision_01" type="cylinder" size="0.036 0.013" pos="0 -0.006 0" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+        <geom name="right_thigh_collision_02" type="box" size="0.0515 0.0175 0.013" pos="-0.06625094339 -0.005 -0.03825" quat="0.2588190451027594 0 0.9659258262890044 0" rgba=".32 .68 .98 .32" group="3" />
+        <geom name="right_thigh_collision_03" type="cylinder" size="0.015 0.02" pos="-0.12124355653 -0.001 -0.07" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+        <body name="right_shin" pos="-0.121243556529822 0.0055 -0.0700000000000007" quat="0.9654581846102025 0 0.260558042994593 0">
+          <joint name="right_knee_joint" type="hinge" axis="0 1 0" ref="0.527200332642" damping="0.01" frictionloss="0.004" />
+          <inertial pos="0.1202153731712 0.000661313426 -0.073851786628" mass="0.689650368" diaginertia="0.0003841469653605554 0.002101597442383317 0.002422689883256128" quat="0.6810398354736992 -0.679838249682306 0.1922905991944996 0.1924292655192441" />
+          <geom name="right_shin_visual" type="mesh" mesh="right_shin_visual" pos="0 0 0" quat="1 0 0 0" rgba=".59 .64 .69 1" contype="0" conaffinity="0" group="2" />
+          <geom name="right_shin_collision_01" type="cylinder" size="0.016 0.008" pos="0 0.003 0" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+          <geom name="right_shin_collision_02" type="cylinder" size="0.013 0.007" pos="-0.027553616012 0 0.016869654025" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+          <geom name="right_shin_collision_03" type="box" size="0.059 0.0045 0.016" pos="0.054582401243 0.01 -0.033417981306" quat="0.9625097452537149 0 0.2712471019045712 0" rgba=".32 .68 .98 .32" group="3" />
+          <geom name="right_shin_collision_04" type="cylinder" size="0.052 0.011" pos="0.136456003107 0.005 -0.083544953266" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+          <body name="right_wheel" pos="0.136456003106638 -0.037 -0.0835449532656596" quat="1 0 0 0">
+            <joint name="right_wheel_joint" type="hinge" axis="0 1 0" ref="0.0" damping="0.006" frictionloss="0.015" />
+            <inertial pos="2.1342542e-06 0.005609181554 -1.2107756e-06" mass="0.811645753" diaginertia="0.00103701651809493 0.001037051375030955 0.001771456846474115" quat="0.6110206849240123 -0.6110362101443867 -0.3558665740138613 -0.3558756158927057" />
+            <geom name="right_wheel_visual" type="mesh" mesh="right_wheel_visual" pos="0 0 0" quat="1 0 0 0" rgba=".15 .16 .17 1" contype="0" conaffinity="0" group="2" />
+            <geom name="right_wheel_collision_01" type="cylinder" size="0.075 0.0173" pos="0 0 0" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+          </body>
+          <site name="right_closure_joint_child_0" pos="-0.02755361601191744 -0.009500000000000005 0.01686965402479667" size="0.001" rgba="0 0 0 0" />
+          <site name="right_closure_joint_child_1" pos="-0.02755361601191744 0.0004999999999999961 0.01686965402479667" size="0.001" rgba="0 0 0 0" />
+        </body>
+      </body>
+      <body name="left_auxiliary" pos="-0.0476394586860905 0.1493 0.0436535211075029" quat="0.9983185765749764 0 -0.05796567661395029 0">
+        <joint name="left_auxiliary_joint" type="hinge" axis="0 1 0" ref="-0.115996373525" damping="0.012" frictionloss="0.005" />
+        <inertial pos="-0.024617187437 0.000388113778 -0.0311442250841" mass="0.069802125" diaginertia="5.71554469726048e-06 0.0002100398013462429 0.0002144550749564966" quat="-0.30982559702444 -0.3065292487453334 -0.6356163164430816 0.637212537041919" />
+        <geom name="left_auxiliary_visual" type="mesh" mesh="left_auxiliary_visual" pos="0 0 0" quat="1 0 0 0" rgba=".59 .64 .69 1" contype="0" conaffinity="0" group="2" />
+        <geom name="left_auxiliary_collision_01" type="cylinder" size="0.02 0.0065" pos="0 0.0015 0" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+        <geom name="left_auxiliary_collision_02" type="box" size="0.054 0.0045 0.0065" pos="-0.044647499246 0 -0.056485403522" quat="0.4358301525855384 0 0.9000289318112314 0" rgba=".32 .68 .98 .32" group="3" />
+        <geom name="left_auxiliary_collision_03" type="cylinder" size="0.012 0.005" pos="-0.086814581867 -0.006 -0.109832729071" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+        <site name="left_closure_joint_parent_0" pos="-0.08681458186722023 -0.01100000000000001 -0.1098327290711672" size="0.001" rgba="0 0 0 0" />
+        <site name="left_closure_joint_parent_1" pos="-0.08681458186722023 -0.001000000000000005 -0.1098327290711672" size="0.001" rgba="0 0 0 0" />
+      </body>
+      <body name="left_thigh" pos="0 0.1443 0" quat="0.9983418166140176 0 -0.0575640269597541 0">
+        <joint name="left_hip_joint" type="hinge" axis="0 1 0" ref="-0.115191730632" damping="0.06" frictionloss="0.03" limited="true" range="-0.376991118430778 0.146607657167521" solreflimit="0.004 1" solimplimit=".99 .999 .001" />
+        <inertial pos="-0.0445679744945 0.0057529397945 -0.0353824554028" mass="0.267593408" diaginertia="9.493667066807612e-05 0.0009290860308763303 0.0009392044703555942" quat="0.9434190886124372 -0.01738966919232925 -0.3291865714423735 0.03597532250133145" />
+        <geom name="left_thigh_visual" type="mesh" mesh="left_thigh_visual" pos="0 0 0" quat="1 0 0 0" rgba=".59 .64 .69 1" contype="0" conaffinity="0" group="2" />
+        <geom name="left_thigh_collision_01" type="cylinder" size="0.036 0.013" pos="0 0.006 0" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+        <geom name="left_thigh_collision_02" type="box" size="0.0515 0.0175 0.013" pos="-0.059952549485 0.005 -0.047517805191" quat="0.3288666467385695 0 0.9443763702374859 0" rgba=".32 .68 .98 .32" group="3" />
+        <geom name="left_thigh_collision_03" type="cylinder" size="0.015 0.02" pos="-0.109717084026 0.001 -0.086960689239" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+        <body name="left_shin" pos="-0.109717084025621 -0.0055 -0.0869606892389654" quat="0.993322757140135 0 0.1153685405451614 0">
+          <joint name="left_knee_joint" type="hinge" axis="0 1 0" ref="0.231252019209" damping="0.01" frictionloss="0.004" />
+          <inertial pos="0.108163615397 -0.000661313426 -0.0905894841529" mass="0.689650368" diaginertia="0.0003841469653919365 0.002101597442451881 0.002422689883256182" quat="0.6641435765251249 0.6650376615356021 0.2410858306062148 -0.2419004770160342" />
+          <geom name="left_shin_visual" type="mesh" mesh="left_shin_visual" pos="0 0 0" quat="1 0 0 0" rgba=".59 .64 .69 1" contype="0" conaffinity="0" group="2" />
+          <geom name="left_shin_collision_01" type="cylinder" size="0.016 0.008" pos="0 -0.003 0" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+          <geom name="left_shin_collision_02" type="cylinder" size="0.013 0.007" pos="-0.024736956528 0 0.020781481275" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+          <geom name="left_shin_collision_03" type="box" size="0.059 0.0045 0.016" pos="0.049002732931 -0.01 -0.041167124812" quat="0.939592385571476 0 0.3422954118537127 0" rgba=".32 .68 .98 .32" group="3" />
+          <geom name="left_shin_collision_04" type="cylinder" size="0.052 0.011" pos="0.122506832328 -0.005 -0.10291781203" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+          <body name="left_wheel" pos="0.12250683232761 0.037 -0.10291781203006" quat="1 0 0 0">
+            <joint name="left_wheel_joint" type="hinge" axis="0 1 0" ref="0.0" damping="0.006" frictionloss="0.015" />
+            <inertial pos="5.464261e-07 -0.005609181554 -2.3921616e-06" mass="0.811645753" diaginertia="0.001037016518119353 0.001037051375006531 0.001771456846474117" quat="0.7026454371349008 0.7026632903197715 -0.07922553601676838 0.07922754920703186" />
+            <geom name="left_wheel_visual" type="mesh" mesh="left_wheel_visual" pos="0 0 0" quat="1 0 0 0" rgba=".15 .16 .17 1" contype="0" conaffinity="0" group="2" />
+            <geom name="left_wheel_collision_01" type="cylinder" size="0.075 0.0173" pos="0 0 0" quat="0.7071067811865109 -0.7071067811865841 0 0" rgba=".32 .68 .98 .32" group="3" />
+          </body>
+          <site name="left_closure_joint_child_0" pos="-0.02473695652769023 -0.0004999999999999961 0.02078148127530138" size="0.001" rgba="0 0 0 0" />
+          <site name="left_closure_joint_child_1" pos="-0.02473695652769023 0.009500000000000005 0.02078148127530138" size="0.001" rgba="0 0 0 0" />
+        </body>
+      </body>
+      <site name="base_imu" size="0.001" rgba="0 0 0 0" />
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="gimbal_yaw_joint" joint="gimbal_yaw_joint" gear="1" ctrllimited="true" ctrlrange="-1.3 1.3" />
+    <motor name="gimbal_pitch_joint" joint="gimbal_pitch_joint" gear="1" ctrllimited="true" ctrlrange="-0.2 0.2" />
+    <motor name="right_hip_joint" joint="right_hip_joint" gear="1" ctrllimited="true" ctrlrange="-12 12" />
+    <motor name="right_wheel_joint" joint="right_wheel_joint" gear="1" ctrllimited="true" ctrlrange="-2.42 2.42" />
+    <motor name="left_hip_joint" joint="left_hip_joint" gear="1" ctrllimited="true" ctrlrange="-12 12" />
+    <motor name="left_wheel_joint" joint="left_wheel_joint" gear="1" ctrllimited="true" ctrlrange="-2.42 2.42" />
+  </actuator>
+  <sensor>
+    <jointpos name="gimbal_yaw_joint_position" joint="gimbal_yaw_joint" />
+    <jointvel name="gimbal_yaw_joint_velocity" joint="gimbal_yaw_joint" />
+    <jointpos name="gimbal_pitch_joint_position" joint="gimbal_pitch_joint" />
+    <jointvel name="gimbal_pitch_joint_velocity" joint="gimbal_pitch_joint" />
+    <jointpos name="right_hip_joint_position" joint="right_hip_joint" />
+    <jointvel name="right_hip_joint_velocity" joint="right_hip_joint" />
+    <jointpos name="right_wheel_joint_position" joint="right_wheel_joint" />
+    <jointvel name="right_wheel_joint_velocity" joint="right_wheel_joint" />
+    <jointpos name="left_hip_joint_position" joint="left_hip_joint" />
+    <jointvel name="left_hip_joint_velocity" joint="left_hip_joint" />
+    <jointpos name="left_wheel_joint_position" joint="left_wheel_joint" />
+    <jointvel name="left_wheel_joint_velocity" joint="left_wheel_joint" />
+    <accelerometer name="base_imu_accel" site="base_imu" />
+    <gyro name="base_imu_gyro" site="base_imu" />
+  </sensor>
+  <contact>
+    <exclude body1="base_link" body2="left_thigh" />
+    <exclude body1="base_link" body2="left_auxiliary" />
+    <exclude body1="left_thigh" body2="left_shin" />
+    <exclude body1="left_auxiliary" body2="left_shin" />
+    <exclude body1="left_shin" body2="left_wheel" />
+    <exclude body1="base_link" body2="right_thigh" />
+    <exclude body1="base_link" body2="right_auxiliary" />
+    <exclude body1="right_thigh" body2="right_shin" />
+    <exclude body1="right_auxiliary" body2="right_shin" />
+    <exclude body1="right_shin" body2="right_wheel" />
+    <exclude body1="base_link" body2="gimbal_yaw" />
+    <exclude body1="gimbal_yaw" body2="gimbal_pitch" />
+  </contact>
+  <equality>
+    <connect name="left_closure_joint_0" site1="left_closure_joint_parent_0" site2="left_closure_joint_child_0" solref="0.002 1" solimp=".99 .999 .001" />
+    <connect name="left_closure_joint_1" site1="left_closure_joint_parent_1" site2="left_closure_joint_child_1" solref="0.002 1" solimp=".99 .999 .001" />
+    <connect name="right_closure_joint_0" site1="right_closure_joint_parent_0" site2="right_closure_joint_child_0" solref="0.002 1" solimp=".99 .999 .001" />
+    <connect name="right_closure_joint_1" site1="right_closure_joint_parent_1" site2="right_closure_joint_child_1" solref="0.002 1" solimp=".99 .999 .001" />
+  </equality>
+</mujoco>

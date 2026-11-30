@@ -1,0 +1,586 @@
+status: D3_approximate_contact_geometry
+units:
+  length: m
+  angle: rad
+frame: Link-local right-handed ROS XYZ axes in the D2 CAD zero pose
+links:
+  base_link:
+  - name: lower_platform
+    type: box
+    xyz_m:
+    - 0.0
+    - 0.0
+    - -0.076
+    rpy_rad:
+    - 0
+    - 0
+    - 0
+    size_m:
+    - 0.252733131451
+    - 0.1954
+    - 0.022
+  - name: upper_platform
+    type: box
+    xyz_m:
+    - 0.0
+    - 0.0
+    - 0.050405
+    rpy_rad:
+    - 0
+    - 0
+    - 0
+    size_m:
+    - 0.245
+    - 0.1954
+    - 0.01319
+  - name: chassis_core
+    type: box
+    xyz_m:
+    - -0.005
+    - 0.0
+    - -0.0095
+    rpy_rad:
+    - 0
+    - 0
+    - 0
+    size_m:
+    - 0.22
+    - 0.176
+    - 0.111
+  - name: left_outer_panel
+    type: box
+    xyz_m:
+    - 0.0
+    - 0.094
+    - -0.01
+    rpy_rad:
+    - 0
+    - 0
+    - 0
+    size_m:
+    - 0.241
+    - 0.014
+    - 0.138
+  - name: left_hip_housing
+    type: cylinder
+    xyz_m:
+    - 0.0
+    - 0.1225
+    - 0.0
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.048
+    length_m: 0.039
+  - name: right_outer_panel
+    type: box
+    xyz_m:
+    - 0.0
+    - -0.094
+    - -0.01
+    rpy_rad:
+    - 0
+    - 0
+    - 0
+    size_m:
+    - 0.241
+    - 0.014
+    - 0.138
+  - name: right_hip_housing
+    type: cylinder
+    xyz_m:
+    - 0.0
+    - -0.1225
+    - 0.0
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.048
+    length_m: 0.039
+  - name: rmsl321_envelope
+    type: box
+    xyz_m:
+    - 0.123136505959
+    - -1.11001e-06
+    - -0.027420275614
+    rpy_rad:
+    - 0
+    - 0
+    - 0
+    size_m:
+    - 0.025370952548
+    - 0.089733067892
+    - 0.026295558945
+  - name: gimbal_foot_envelope
+    type: box
+    xyz_m:
+    - 0.07
+    - 0.0
+    - 0.08325
+    rpy_rad:
+    - 0
+    - 0
+    - 0
+    size_m:
+    - 0.096
+    - 0.096
+    - 0.0465
+  - name: board_fan_envelope
+    type: box
+    xyz_m:
+    - -0.059
+    - 0.004
+    - 0.1076
+    rpy_rad:
+    - 0
+    - 0
+    - 0
+    size_m:
+    - 0.044
+    - 0.044
+    - 0.03
+  left_thigh:
+  - name: hip_output_root
+    type: cylinder
+    xyz_m:
+    - 0.0
+    - 0.006
+    - 0.0
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.036
+    length_m: 0.026
+  - name: thigh_beam
+    type: box
+    xyz_m:
+    - -0.059952549485
+    - 0.005
+    - -0.047517805191
+    rpy_rad:
+    - 0.0
+    - 2.471386220824
+    - 0.0
+    size_m:
+    - 0.10300000000000001
+    - 0.035
+    - 0.026
+  - name: knee_fork_envelope
+    type: cylinder
+    xyz_m:
+    - -0.109717084026
+    - 0.001
+    - -0.086960689239
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.015
+    length_m: 0.04
+  left_auxiliary:
+  - name: base_clevis
+    type: cylinder
+    xyz_m:
+    - 0.0
+    - 0.0015
+    - 0.0
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.02
+    length_m: 0.013
+  - name: auxiliary_beam
+    type: box
+    xyz_m:
+    - -0.044647499246
+    - 0.0
+    - -0.056485403522
+    rpy_rad:
+    - 0.0
+    - 2.239671787349
+    - 0.0
+    size_m:
+    - 0.108
+    - 0.009
+    - 0.013
+  - name: d_clevis
+    type: cylinder
+    xyz_m:
+    - -0.086814581867
+    - -0.006
+    - -0.109832729071
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.012
+    length_m: 0.01
+  left_shin:
+  - name: knee_end
+    type: cylinder
+    xyz_m:
+    - 0.0
+    - -0.003
+    - 0.0
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.016
+    length_m: 0.016
+  - name: d_end
+    type: cylinder
+    xyz_m:
+    - -0.024736956528
+    - 0.0
+    - 0.020781481275
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.013
+    length_m: 0.014
+  - name: shin_beam
+    type: box
+    xyz_m:
+    - 0.049002732931
+    - -0.01
+    - -0.041167124812
+    rpy_rad:
+    - 0.0
+    - 0.69871760134
+    - 0.0
+    size_m:
+    - 0.118
+    - 0.009
+    - 0.032
+  - name: wheel_mount
+    type: cylinder
+    xyz_m:
+    - 0.122506832328
+    - -0.005
+    - -0.10291781203
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.052
+    length_m: 0.022
+  left_wheel:
+  - name: tread
+    type: cylinder
+    xyz_m:
+    - 0
+    - 0
+    - 0
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.075
+    length_m: 0.0346
+  right_thigh:
+  - name: hip_output_root
+    type: cylinder
+    xyz_m:
+    - 0.0
+    - -0.006
+    - 0.0
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.036
+    length_m: 0.026
+  - name: thigh_beam
+    type: box
+    xyz_m:
+    - -0.06625094339
+    - -0.005
+    - -0.03825
+    rpy_rad:
+    - 0.0
+    - 2.617993877991
+    - 0.0
+    size_m:
+    - 0.10300000000000001
+    - 0.035
+    - 0.026
+  - name: knee_fork_envelope
+    type: cylinder
+    xyz_m:
+    - -0.12124355653
+    - -0.001
+    - -0.07
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.015
+    length_m: 0.04
+  right_auxiliary:
+  - name: base_clevis
+    type: cylinder
+    xyz_m:
+    - 0.0
+    - -0.0015
+    - 0.0
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.02
+    length_m: 0.013
+  - name: auxiliary_beam
+    type: box
+    xyz_m:
+    - -0.052023967126
+    - 0.0
+    - -0.049774560214
+    rpy_rad:
+    - 0.0
+    - 2.378287549667
+    - 0.0
+    size_m:
+    - 0.108
+    - 0.009
+    - 0.013
+  - name: d_clevis
+    type: cylinder
+    xyz_m:
+    - -0.101157713856
+    - 0.006
+    - -0.096783867083
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.012
+    length_m: 0.01
+  right_shin:
+  - name: knee_end
+    type: cylinder
+    xyz_m:
+    - 0.0
+    - 0.003
+    - 0.0
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.016
+    length_m: 0.016
+  - name: d_end
+    type: cylinder
+    xyz_m:
+    - -0.027553616012
+    - -0.0
+    - 0.016869654025
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.013
+    length_m: 0.014
+  - name: shin_beam
+    type: box
+    xyz_m:
+    - 0.054582401243
+    - 0.01
+    - -0.033417981306
+    rpy_rad:
+    - 0.0
+    - 0.549376945075
+    - 0.0
+    size_m:
+    - 0.118
+    - 0.009
+    - 0.032
+  - name: wheel_mount
+    type: cylinder
+    xyz_m:
+    - 0.136456003107
+    - 0.005
+    - -0.083544953266
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.052
+    length_m: 0.022
+  right_wheel:
+  - name: tread
+    type: cylinder
+    xyz_m:
+    - 0
+    - 0
+    - 0
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.075
+    length_m: 0.0346
+  gimbal_yaw:
+  - name: u_frame_bottom
+    type: box
+    xyz_m:
+    - 0.0
+    - 0.0
+    - 0.003
+    rpy_rad:
+    - 0
+    - 0
+    - 0
+    size_m:
+    - 0.074
+    - 0.106
+    - 0.006
+  - name: left_u_frame_arm
+    type: box
+    xyz_m:
+    - 0.0
+    - 0.049
+    - 0.044
+    rpy_rad:
+    - 0
+    - 0
+    - 0
+    size_m:
+    - 0.072
+    - 0.01
+    - 0.08
+  - name: right_u_frame_arm
+    type: box
+    xyz_m:
+    - 0.0
+    - -0.049
+    - 0.044
+    rpy_rad:
+    - 0
+    - 0
+    - 0
+    size_m:
+    - 0.072
+    - 0.01
+    - 0.08
+  - name: pitch_motor_envelope
+    type: cylinder
+    xyz_m:
+    - 0.0
+    - 0.061
+    - 0.065
+    rpy_rad:
+    - -1.570796326795
+    - 0.0
+    - 0.0
+    radius_m: 0.023
+    length_m: 0.022
+  gimbal_pitch:
+  - name: camera_envelope
+    type: box
+    xyz_m:
+    - 0.001
+    - 0.0
+    - 0.0
+    rpy_rad:
+    - 0
+    - 0
+    - 0
+    size_m:
+    - 0.052
+    - 0.07
+    - 0.06
+  - name: front_lens
+    type: cylinder
+    xyz_m:
+    - 0.031
+    - 0.0
+    - 0.0
+    rpy_rad:
+    - 0.0
+    - 1.570796326795
+    - 0.0
+    radius_m: 0.011
+    length_m: 0.012
+filtered_pairs:
+- &id001
+  - base_link
+  - left_thigh
+- &id002
+  - base_link
+  - left_auxiliary
+- &id003
+  - left_thigh
+  - left_shin
+- &id004
+  - left_auxiliary
+  - left_shin
+- &id005
+  - left_shin
+  - left_wheel
+- &id006
+  - base_link
+  - right_thigh
+- &id007
+  - base_link
+  - right_auxiliary
+- &id008
+  - right_thigh
+  - right_shin
+- &id009
+  - right_auxiliary
+  - right_shin
+- &id010
+  - right_shin
+  - right_wheel
+- &id011
+  - base_link
+  - gimbal_yaw
+- &id012
+  - gimbal_yaw
+  - gimbal_pitch
+filter_evidence:
+- pair: *id001
+  joint: left_hip_joint
+  reason: coincident joint bearing and mating structural envelopes
+- pair: *id002
+  joint: left_auxiliary_joint
+  reason: coincident joint bearing and mating structural envelopes
+- pair: *id003
+  joint: left_knee_joint
+  reason: coincident joint bearing and mating structural envelopes
+- pair: *id004
+  joint: left_closure_joint
+  reason: coincident joint bearing and mating structural envelopes
+- pair: *id005
+  joint: left_wheel_joint
+  reason: coincident joint bearing and mating structural envelopes
+- pair: *id006
+  joint: right_hip_joint
+  reason: coincident joint bearing and mating structural envelopes
+- pair: *id007
+  joint: right_auxiliary_joint
+  reason: coincident joint bearing and mating structural envelopes
+- pair: *id008
+  joint: right_knee_joint
+  reason: coincident joint bearing and mating structural envelopes
+- pair: *id009
+  joint: right_closure_joint
+  reason: coincident joint bearing and mating structural envelopes
+- pair: *id010
+  joint: right_wheel_joint
+  reason: coincident joint bearing and mating structural envelopes
+- pair: *id011
+  joint: gimbal_yaw_joint
+  reason: coincident joint bearing and mating structural envelopes
+- pair: *id012
+  joint: gimbal_pitch_joint
+  reason: coincident joint bearing and mating structural envelopes
+wheel_note: Tread cylinder has the measured 150 x 34.6 mm envelope; axle along +Y.
+proxy_scope: Reduced analytic collision envelopes for platforms, panels, rods, hubs,
+  and camera. Internal fasteners and clearances are not represented.

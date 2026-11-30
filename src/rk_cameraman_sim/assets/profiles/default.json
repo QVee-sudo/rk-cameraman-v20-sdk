@@ -1,0 +1,96 @@
+{
+  "physics_hz": 960,
+  "control_hz": 120,
+  "Q_diagonal": [
+    40,
+    2,
+    200,
+    5
+  ],
+  "R": 1.0,
+  "K": [
+    -5.1984842904087145,
+    -6.040951970445007,
+    -23.600227728854474,
+    -3.6322256473526706
+  ],
+  "attitude_time_s": 2.0,
+  "gimbal_pitch_kd_nm_per_rad_s": 0.01,
+  "equilibrium": {
+    "pitch_deg": 2.224228841439563,
+    "normal_force_n": {
+      "left": 42.102276688578755,
+      "right": 42.81783727349981
+    },
+    "hold_torque_nm": {
+      "left_hip_joint": -5.763744471254822,
+      "right_hip_joint": -5.891996320814155,
+      "gimbal_yaw_joint": 0.0033134318538351605,
+      "gimbal_pitch_joint": 0.01039516933065751
+    }
+  },
+  "analytic": {
+    "A_c": [
+      [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        -11.190520488685456,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      [
+        0.0,
+        0.0,
+        79.37601771998139,
+        0.0
+      ]
+    ],
+    "B_c": [
+      [
+        0.0
+      ],
+      [
+        3.945662189154915
+      ],
+      [
+        0.0
+      ],
+      [
+        -17.801036438628834
+      ]
+    ]
+  },
+  "posture_pitch_deg": {
+    "45": 2.224228841439563,
+    "43": 1.8905665377269716,
+    "47": 2.5458499863192
+  },
+  "world_profiles": {
+    "flat": {
+      "speed_limit": 0.25,
+      "acceleration_limit": 0.3
+    },
+    "track": {
+      "speed_limit": 3.6,
+      "acceleration_limit": 0.74,
+      "speed_ramp_share": 0.6,
+      "speed_window_s": 1.7
+    },
+    "follow_room": {
+      "speed_limit": 0.32,
+      "acceleration_limit": 0.24,
+      "speed_smoothing_s": 0.4
+    }
+  }
+}

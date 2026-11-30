@@ -1,0 +1,169 @@
+#usda 1.0
+(
+    defaultPrim = "Robot"
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    subLayers = [
+        @./rk_cameraman_v20.usdc@
+    ]
+    upAxis = "Z"
+)
+
+over "Robot" (
+    customData = {
+        dictionary rk = {
+            double startupHipDesignDeg = 45
+        }
+    }
+)
+{
+    over "base_link"
+    {
+        quatd xformOp:orient = (1, 0, 0, 0)
+        double3 xformOp:translate = (0, 0, 0.291406668145)
+    }
+
+    over "left_thigh"
+    {
+        quatd xformOp:orient = (0.9983418166140176, 0, -0.057564026959754544, 0)
+        double3 xformOp:translate = (0, 0.1443, 0.291406668145)
+    }
+
+    over "left_auxiliary"
+    {
+        quatd xformOp:orient = (0.9983185765749764, 0, -0.057965676613950315, 0)
+        double3 xformOp:translate = (-0.0476394586860905, 0.14930000000000002, 0.3350601892525029)
+    }
+
+    over "right_thigh"
+    {
+        quatd xformOp:orient = (0.9914448613738202, 0, -0.1305261922199776, 0)
+        double3 xformOp:translate = (0, -0.1443, 0.291406668145)
+    }
+
+    over "right_auxiliary"
+    {
+        quatd xformOp:orient = (0.9919075208536184, 0, -0.12696247506262823, 0)
+        double3 xformOp:translate = (-0.0476394586860202, -0.14930000000000002, 0.33506018925251096)
+    }
+
+    over "gimbal_yaw"
+    {
+        quatd xformOp:orient = (1, 0, 0, 0)
+        double3 xformOp:translate = (0.07, 0, 0.396906668145)
+    }
+
+    over "left_shin"
+    {
+        quatd xformOp:orient = (0.9983167236255761, 0, 0.05799758037621131, 0)
+        double3 xformOp:translate = (-0.09899494936608245, 0.1388, 0.19241171877884397)
+    }
+
+    over "right_shin"
+    {
+        quatd xformOp:orient = (0.9912082052074557, 0, 0.13231135223182644, 0)
+        double3 xformOp:translate = (-0.09899494936613175, -0.1388, 0.19241171877889734)
+    }
+
+    over "gimbal_pitch"
+    {
+        quatd xformOp:orient = (1, 0, 0, 0)
+        double3 xformOp:translate = (0.07, 0, 0.461906668145)
+    }
+
+    over "left_wheel"
+    {
+        quatd xformOp:orient = (0.9983167236255761, 0, 0.05799758037621131, 0)
+        double3 xformOp:translate = (0.01076985251076873, 0.1758, 0.07600000000046823)
+    }
+
+    over "right_wheel"
+    {
+        quatd xformOp:orient = (0.9912082052074557, 0, 0.13231135223182644, 0)
+        double3 xformOp:translate = (0.010769852510587721, -0.1758, 0.07600000000039739)
+    }
+
+    over "Joints"
+    {
+        over "left_hip_joint" (
+            prepend apiSchemas = ["PhysicsJointStateAPI:angular"]
+        )
+        {
+            float state:angular:physics:position = -6.6
+            float state:angular:physics:velocity = 0
+        }
+
+        over "left_auxiliary_joint" (
+            prepend apiSchemas = ["PhysicsJointStateAPI:angular"]
+        )
+        {
+            float state:angular:physics:position = -6.6461024
+            float state:angular:physics:velocity = 0
+        }
+
+        over "left_knee_joint" (
+            prepend apiSchemas = ["PhysicsJointStateAPI:angular"]
+        )
+        {
+            float state:angular:physics:position = 13.249764
+            float state:angular:physics:velocity = 0
+        }
+
+        over "left_wheel_joint" (
+            prepend apiSchemas = ["PhysicsJointStateAPI:angular"]
+        )
+        {
+            float state:angular:physics:position = 0
+            float state:angular:physics:velocity = 0
+        }
+
+        over "right_hip_joint" (
+            prepend apiSchemas = ["PhysicsJointStateAPI:angular"]
+        )
+        {
+            float state:angular:physics:position = -15
+            float state:angular:physics:velocity = 0
+        }
+
+        over "right_auxiliary_joint" (
+            prepend apiSchemas = ["PhysicsJointStateAPI:angular"]
+        )
+        {
+            float state:angular:physics:position = -14.588201
+            float state:angular:physics:velocity = 0
+        }
+
+        over "right_knee_joint" (
+            prepend apiSchemas = ["PhysicsJointStateAPI:angular"]
+        )
+        {
+            float state:angular:physics:position = 30.206354
+            float state:angular:physics:velocity = 0
+        }
+
+        over "right_wheel_joint" (
+            prepend apiSchemas = ["PhysicsJointStateAPI:angular"]
+        )
+        {
+            float state:angular:physics:position = 0
+            float state:angular:physics:velocity = 0
+        }
+
+        over "gimbal_yaw_joint" (
+            prepend apiSchemas = ["PhysicsJointStateAPI:angular"]
+        )
+        {
+            float state:angular:physics:position = 0
+            float state:angular:physics:velocity = 0
+        }
+
+        over "gimbal_pitch_joint" (
+            prepend apiSchemas = ["PhysicsJointStateAPI:angular"]
+        )
+        {
+            float state:angular:physics:position = 0
+            float state:angular:physics:velocity = 0
+        }
+    }
+}
+

@@ -1,0 +1,150 @@
+﻿# Cylinder selectors and axial datums reviewed against this STEP revision.
+joints:
+  - name: "left_hip_joint"
+    label: "L-A"
+    point: "A"
+    parent: "base_link"
+    child: "left_thigh"
+    axis_cad: [0,0,1]
+    datum_mm: 144.3
+    datum_note: "GO 输出盘与大腿的接触面"
+    cylinders: [["Part__Feature001",20],["Part__Feature128",34],["Part__Feature145",7.75]]
+    type: "revolute"
+    active: true
+    positive_direction: "髋角增加，大腿由竖直向下朝车尾收起"
+    nominal_design_range_deg: [30,60]
+  - name: "left_auxiliary_joint"
+    label: "L-B"
+    point: "B"
+    parent: "base_link"
+    child: "left_auxiliary"
+    axis_cad: [0,0,1]
+    datum_mm: 149.3
+    datum_note: "6002ZZ 轴承轴向中面"
+    cylinders: [["Part__Feature195",16],["Part__Feature128",7.5],["Part__Feature147",16]]
+    type: "revolute"
+    active: false
+    positive_direction: "绕 ROS +Y 的右手方向"
+  - name: "left_knee_joint"
+    label: "L-C"
+    point: "C"
+    parent: "left_thigh"
+    child: "left_shin"
+    axis_cad: [0,0,1]
+    datum_mm: 138.8
+    datum_note: "C 点双轴承中面"
+    cylinders: [["Part__Feature148",8],["Part__Feature146",8],["Part__Feature145",4.1],["Part__Feature153",3.985],["Part__Feature149",8]]
+    type: "revolute"
+    active: false
+    positive_direction: "绕 ROS +Y 的右手方向"
+  - name: "left_closure_joint"
+    label: "L-D"
+    point: "D"
+    parent: "left_auxiliary"
+    child: "left_shin"
+    axis_cad: [0,0,1]
+    datum_mm: 143.3
+    datum_note: "小腿与副连杆 2 mm 轴向间隙中面"
+    cylinders: [["Part__Feature010",4],["Part__Feature008",6],["Part__Feature147",6],["Part__Feature146",4.1]]
+    type: "revolute"
+    active: false
+    positive_direction: "绕 ROS +Y 的右手方向"
+  - name: "left_wheel_joint"
+    label: "L-W"
+    point: "W"
+    parent: "left_shin"
+    child: "left_wheel"
+    axis_cad: [0,0,1]
+    datum_mm: 175.8
+    datum_note: "轮胎轴向中面"
+    cylinders: [["Part__Feature209",75],["Part__Feature004",44.5],["Part__Feature005",44.5],["Part__Feature146",36]]
+    type: "continuous"
+    active: true
+    positive_direction: "两侧统一以前滚为正（ROS +Y）"
+  - name: "right_hip_joint"
+    label: "R-A"
+    point: "A"
+    parent: "base_link"
+    child: "right_thigh"
+    axis_cad: [0,0,1]
+    datum_mm: -144.3
+    datum_note: "GO 输出盘与大腿的接触面"
+    cylinders: [["Part__Feature003",20],["Part__Feature111",34],["Part__Feature158",7.75]]
+    type: "revolute"
+    active: true
+    positive_direction: "髋角增加，大腿由竖直向下朝车尾收起"
+    nominal_design_range_deg: [30,60]
+  - name: "right_auxiliary_joint"
+    label: "R-B"
+    point: "B"
+    parent: "base_link"
+    child: "right_auxiliary"
+    axis_cad: [0,0,1]
+    datum_mm: -149.3
+    datum_note: "6002ZZ 轴承轴向中面"
+    cylinders: [["Part__Feature201",16],["Part__Feature111",7.5],["Part__Feature160",16]]
+    type: "revolute"
+    active: false
+    positive_direction: "绕 ROS +Y 的右手方向"
+  - name: "right_knee_joint"
+    label: "R-C"
+    point: "C"
+    parent: "right_thigh"
+    child: "right_shin"
+    axis_cad: [0,0,1]
+    datum_mm: -138.8
+    datum_note: "C 点双轴承中面"
+    cylinders: [["Part__Feature161",8],["Part__Feature159",8],["Part__Feature158",4.1],["Part__Feature166",3.985],["Part__Feature162",8]]
+    type: "revolute"
+    active: false
+    positive_direction: "绕 ROS +Y 的右手方向"
+  - name: "right_closure_joint"
+    label: "R-D"
+    point: "D"
+    parent: "right_auxiliary"
+    child: "right_shin"
+    axis_cad: [0,0,1]
+    datum_mm: -143.3
+    datum_note: "小腿与副连杆 2 mm 轴向间隙中面"
+    cylinders: [["Part__Feature014",4],["Part__Feature012",6],["Part__Feature160",6],["Part__Feature159",4.1]]
+    type: "revolute"
+    active: false
+    positive_direction: "绕 ROS +Y 的右手方向"
+  - name: "right_wheel_joint"
+    label: "R-W"
+    point: "W"
+    parent: "right_shin"
+    child: "right_wheel"
+    axis_cad: [0,0,1]
+    datum_mm: -175.8
+    datum_note: "轮胎轴向中面"
+    cylinders: [["Part__Feature254",75],["Part__Feature006",44.5],["Part__Feature007",44.5],["Part__Feature159",36]]
+    type: "continuous"
+    active: true
+    positive_direction: "两侧统一以前滚为正（ROS +Y）"
+  - name: "gimbal_yaw_joint"
+    label: "Yaw"
+    point: "Yaw"
+    parent: "base_link"
+    child: "gimbal_yaw"
+    axis_cad: [0,1,0]
+    datum_mm: 170.5
+    datum_note: "DM-G6220 顶面和 U 架底面水平接口"
+    cylinders: [["Part__Feature057",8],["Part__Feature319",8.1],["Part__Feature320",36]]
+    type: "revolute"
+    active: true
+    positive_direction: "绕 ROS +Z 右手旋转，朝机器左侧为正"
+    nominal_design_range_deg: [-135,135]
+  - name: "gimbal_pitch_joint"
+    label: "Pitch"
+    point: "Pitch"
+    parent: "gimbal_yaw"
+    child: "gimbal_pitch"
+    axis_cad: [0,0,-1]
+    datum_mm: 0
+    datum_note: "取相机与机身纵向对称面作为轴向基准"
+    cylinders: [["Part__Feature058",13],["Part__Feature059",18],["Part__Feature060",24.5],["Part__Feature062",17],["Part__Feature319",13]]
+    type: "revolute"
+    active: true
+    positive_direction: "绕 ROS -Y 右手旋转，抬头为正"
+    nominal_design_range_deg: [-60,60]

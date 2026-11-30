@@ -1,0 +1,18 @@
+#usda 1.0
+(
+    defaultPrim = "Robot"
+    metersPerUnit = 1
+    upAxis = "Z"
+    subLayers = [
+        @./rk_cameraman_v20_flat_ground.usda@
+    ]
+)
+
+over "Environment"
+{
+    over "Physics"
+    {
+        bool physxScene:enableGPUDynamics = 0
+        uniform token physxScene:broadphaseType = "MBP"
+    }
+}

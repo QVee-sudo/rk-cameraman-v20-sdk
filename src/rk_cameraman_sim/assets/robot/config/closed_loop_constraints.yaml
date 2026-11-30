@@ -1,0 +1,52 @@
+status: provisional_D2_geometry
+constraints:
+- name: left_closure_joint
+  parent: left_auxiliary
+  child: left_shin
+  type: revolute
+  axis_parent: &id001
+  - 0.0
+  - 1.0
+  - 0.0
+  axis_child: *id001
+  parent_origin_xyz_m:
+  - -0.08681458186722023
+  - -0.006000000000000005
+  - -0.10983272907116724
+  child_origin_xyz_m:
+  - -0.02473695652769023
+  - 0.004500000000000004
+  - 0.020781481275301383
+  parent_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  child_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+- name: right_closure_joint
+  parent: right_auxiliary
+  child: right_shin
+  type: revolute
+  axis_parent: &id002
+  - 0.0
+  - 1.0
+  - 0.0
+  axis_child: *id002
+  parent_origin_xyz_m:
+  - -0.10115771385571934
+  - 0.006000000000000005
+  - -0.09678386708271475
+  child_origin_xyz_m:
+  - -0.027553616011917442
+  - -0.004500000000000004
+  - 0.01686965402479667
+  parent_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  child_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0

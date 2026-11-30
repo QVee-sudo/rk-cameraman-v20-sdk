@@ -1,0 +1,43 @@
+"""Command-line launchers for the installed SDK."""
+import argparse
+import json
+import math
+from dataclasses import asdict
+
+from .session import Simulation
+from .types import MotionCommand
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--world", default="flat", help="flat, track, follow_room or a V20 MJCF path")
+    parser.add_argument("--feedback", default="sensor", choices=("sensor", "oracle"))
+    parser.add_argument("--headless", action="store_true")
+    parser.add_argument("--seconds", type=float, help="Simulated seconds in Headless, wall seconds in GUI")
+    parser.add_argument("--speed", default=0., type=float, help="Headless forward speed in m/s")
+    parser.add_argument("--yaw-rate", default=0., type=float, help="Headless left turn rate in rad/s")
+    parser.add_argument("--rgbd", action="store_true", help="Read a first-person RGB-D frame at the end")
+    args = parser.parse_args()
+    if args.seconds is not None and (not math.isfinite(args.seconds) or args.seconds <= 0):
+        parser.error("--seconds must be positive and finite")
+    with Simulation(args.world, feedback=args.feedback) as sim:
+        if not args.headless:
+            from .viewer import show
+            show(sim, args.seconds)
+            return
+        command = MotionCommand(args.speed, args.yaw_rate)
+        ticks = max(1, round((args.seconds or 5.)*sim.control_hz))
+        for _ in range(ticks):
+            observation = sim.step(command)
+        result = {"time_s": observation.time_s, "odometry": asdict(observation.odometry),
+                  "physics_hz": sim.physics_hz, "control_hz": sim.control_hz, "guards": observation.guards}
+        if args.rgbd:
+            frame = sim.read_rgbd()
+            if frame is None:
+                raise RuntimeError("This world has no follow_rgbd camera")
+            result["rgbd"] = {"time_s": frame.time_s, "rgb_shape": frame.rgb.shape, "depth_shape": frame.depth_m.shape}
+        print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()

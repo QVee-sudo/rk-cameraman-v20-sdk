@@ -1,0 +1,4170 @@
+status: D0_D2_manual_gate
+source_sha256: 027b9c83522f735d96bebf298293fecb9b2917c4c6f74612a1d76fd75d3a2571
+placement_audit:
+  max_translation_component_error_mm: 0.0
+  max_rotation_matrix_component_error: 4.440892098500626e-16
+exact_bbox_volume_face_signature_duplicates: 0
+colors:
+  base_link: '#65748e'
+  left_thigh: '#e5a036'
+  left_auxiliary: '#23a987'
+  left_shin: '#36a4dd'
+  left_wheel: '#344b88'
+  right_thigh: '#df6b45'
+  right_auxiliary: '#9e66d0'
+  right_shin: '#d64d85'
+  right_wheel: '#523777'
+  gimbal_yaw: '#8cab42'
+  gimbal_pitch: '#26b8c1'
+summary:
+  base_link:
+    step_instances: 156
+    geometry_instances: 149
+    solids: 354
+  left_thigh:
+    step_instances: 22
+    geometry_instances: 22
+    solids: 30
+  left_auxiliary:
+    step_instances: 4
+    geometry_instances: 4
+    solids: 4
+  left_shin:
+    step_instances: 21
+    geometry_instances: 21
+    solids: 58
+  left_wheel:
+    step_instances: 34
+    geometry_instances: 34
+    solids: 34
+  right_thigh:
+    step_instances: 22
+    geometry_instances: 22
+    solids: 30
+  right_auxiliary:
+    step_instances: 4
+    geometry_instances: 4
+    solids: 4
+  right_shin:
+    step_instances: 21
+    geometry_instances: 21
+    solids: 58
+  right_wheel:
+    step_instances: 34
+    geometry_instances: 34
+    solids: 34
+  gimbal_yaw:
+    step_instances: 24
+    geometry_instances: 24
+    solids: 481
+  gimbal_pitch:
+    step_instances: 30
+    geometry_instances: 30
+    solids: 33
+links:
+  base_link:
+  - step_occurrence: 1176
+    step_path:
+    - 2154996
+    - 1176
+    label: 00_钢底板_装配基准
+    geometry_id: null
+    solid_count: 0
+    status: no_source_geometry
+    reason: STEP 产品定义仅含放置，无关联 B-rep。基座是按部件用途记录的候选归属
+  - step_occurrence: 1177
+    step_path:
+    - 2154996
+    - 1177
+    label: GOH_左_安装板_一体底脚加强筋
+    geometry_id: null
+    solid_count: 0
+    status: no_source_geometry
+    reason: STEP 产品定义仅含放置，无关联 B-rep。基座是按部件用途记录的候选归属
+  - step_occurrence: 1178
+    step_path:
+    - 2154996
+    - 1178
+    label: GOH_左_GO电机壳体_厂家STEP
+    geometry_id: Part__Feature
+    solid_count: 25
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GOH_左_GO电机壳体_厂家STEP
+    volume_mm3: 184530.628193189
+  - step_occurrence: 1180
+    step_path:
+    - 2154996
+    - 1180
+    label: GOH_右_安装板_一体底脚加强筋
+    geometry_id: null
+    solid_count: 0
+    status: no_source_geometry
+    reason: STEP 产品定义仅含放置，无关联 B-rep。基座是按部件用途记录的候选归属
+  - step_occurrence: 1181
+    step_path:
+    - 2154996
+    - 1181
+    label: GOH_右_GO电机壳体_厂家STEP
+    geometry_id: Part__Feature002
+    solid_count: 25
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GOH_右_GO电机壳体_厂家STEP
+    volume_mm3: 184530.628193189
+  - step_occurrence: 1199
+    step_path:
+    - 2154996
+    - 1199
+    label: BB1_固定框架_导轨_前止挡
+    geometry_id: Part__Feature020
+    solid_count: 6
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB1_固定框架_导轨_前止挡
+    volume_mm3: 20351.417714907
+  - step_occurrence: 1200
+    step_path:
+    - 2154996
+    - 1200
+    label: BB1_动力_快拆托盘
+    geometry_id: Part__Feature021
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB1_动力_快拆托盘
+    volume_mm3: 46891.989383113
+  - step_occurrence: 1201
+    step_path:
+    - 2154996
+    - 1201
+    label: BB1_动力_拉手_占位
+    geometry_id: Part__Feature022
+    solid_count: 3
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB1_动力_拉手_占位
+    volume_mm3: 1056.0
+  - step_occurrence: 1202
+    step_path:
+    - 2154996
+    - 1202
+    label: BB1_动力_底部软垫_2mm
+    geometry_id: Part__Feature023
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB1_动力_底部软垫_2mm
+    volume_mm3: 23364.0
+  - step_occurrence: 1203
+    step_path:
+    - 2154996
+    - 1203
+    label: BB1_动力_电池包络_非厂家CAD
+    geometry_id: Part__Feature024
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB1_动力_电池包络_非厂家CAD
+    volume_mm3: 677556.0
+  - step_occurrence: 1204
+    step_path:
+    - 2154996
+    - 1204
+    label: BB1_动力_绑带_随托盘
+    geometry_id: Part__Feature025
+    solid_count: 2
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB1_动力_绑带_随托盘
+    volume_mm3: 7878.0
+  - step_occurrence: 1205
+    step_path:
+    - 2154996
+    - 1205
+    label: BB1_电子_快拆托盘
+    geometry_id: Part__Feature026
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB1_电子_快拆托盘
+    volume_mm3: 20012.789383113
+  - step_occurrence: 1206
+    step_path:
+    - 2154996
+    - 1206
+    label: BB1_电子_拉手_占位
+    geometry_id: Part__Feature027
+    solid_count: 3
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB1_电子_拉手_占位
+    volume_mm3: 1056.0
+  - step_occurrence: 1207
+    step_path:
+    - 2154996
+    - 1207
+    label: BB1_电子_底部软垫_2mm
+    geometry_id: Part__Feature028
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB1_电子_底部软垫_2mm
+    volume_mm3: 6708.0
+  - step_occurrence: 1208
+    step_path:
+    - 2154996
+    - 1208
+    label: BB1_电子_电池包络_非厂家CAD
+    geometry_id: Part__Feature029
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB1_电子_电池包络_非厂家CAD
+    volume_mm3: 144222.0
+  - step_occurrence: 1209
+    step_path:
+    - 2154996
+    - 1209
+    label: BB1_电子_绑带_随托盘
+    geometry_id: Part__Feature030
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB1_电子_绑带_随托盘
+    volume_mm3: 2799.0
+  - step_occurrence: 1210
+    step_path:
+    - 2154996
+    - 1210
+    label: BB1_上层隔板_需结构校核
+    geometry_id: null
+    solid_count: 0
+    status: no_source_geometry
+    reason: STEP 产品定义仅含放置，无关联 B-rep。基座是按部件用途记录的候选归属
+  - step_occurrence: 1211
+    step_path:
+    - 2154996
+    - 1211
+    label: BB2_动力_定位销导套_安装孔待配螺钉
+    geometry_id: Part__Feature031
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB2_动力_定位销导套_安装孔待配螺钉
+    volume_mm3: 506.479636297
+  - step_occurrence: 1212
+    step_path:
+    - 2154996
+    - 1212
+    label: BB2_动力_退销机构_弹簧防松待选型
+    geometry_id: Part__Feature032
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB2_动力_退销机构_弹簧防松待选型
+    volume_mm3: 449.247749463
+  - step_occurrence: 1213
+    step_path:
+    - 2154996
+    - 1213
+    label: BB2_电子_定位销导套_安装孔待配螺钉
+    geometry_id: Part__Feature033
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB2_电子_定位销导套_安装孔待配螺钉
+    volume_mm3: 506.479636297
+  - step_occurrence: 1214
+    step_path:
+    - 2154996
+    - 1214
+    label: BB2_电子_退销机构_弹簧防松待选型
+    geometry_id: Part__Feature034
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: BB2_电子_退销机构_弹簧防松待选型
+    volume_mm3: 442.964564156
+  - step_occurrence: 1215
+    step_path:
+    - 2154996
+    - 1215
+    label: E1_RM电调中心板2_上层轮毂及云台_官方STEP
+    geometry_id: Part__Feature035
+    solid_count: 37
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: E1_RM电调中心板2_上层轮毂及云台_官方STEP
+    volume_mm3: 15304.189846326
+  - step_occurrence: 1216
+    step_path:
+    - 2154996
+    - 1216
+    label: E1_双极端子座_固定带待选
+    geometry_id: Part__Feature036
+    solid_count: 5
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: E1_双极端子座_固定带待选
+    volume_mm3: 4146.4
+  - step_occurrence: 1217
+    step_path:
+    - 2154996
+    - 1217
+    label: E1_FS0612_正极_外形包络
+    geometry_id: Part__Feature037
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: E1_FS0612_正极_外形包络
+    volume_mm3: 11286.0
+  - step_occurrence: 1218
+    step_path:
+    - 2154996
+    - 1218
+    label: E1_FS0612_负极_外形包络
+    geometry_id: Part__Feature038
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: E1_FS0612_负极_外形包络
+    volume_mm3: 11286.0
+  - step_occurrence: 1219
+    step_path:
+    - 2154996
+    - 1219
+    label: E1_DCP3512_V2_PCB尺寸已知_厚度暂定
+    geometry_id: Part__Feature039
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: E1_DCP3512_V2_PCB尺寸已知_厚度暂定
+    volume_mm3: 4269.6
+  - step_occurrence: 1220
+    step_path:
+    - 2154996
+    - 1220
+    label: E2_前舱支撑框_连接件待细化
+    geometry_id: null
+    solid_count: 0
+    status: no_source_geometry
+    reason: STEP 产品定义仅含放置，无关联 B-rep。基座是按部件用途记录的候选归属
+  - step_occurrence: 1221
+    step_path:
+    - 2154996
+    - 1221
+    label: E2_上层前延平台_云台与EVB同层
+    geometry_id: null
+    solid_count: 0
+    status: no_source_geometry
+    reason: STEP 产品定义仅含放置，无关联 B-rep。基座是按部件用途记录的候选归属
+  - step_occurrence: 1159
+    step_path:
+    - 2154996
+    - 1222
+    - 1159
+    label: 01_主PCB_图面估算120x130x1p6
+    geometry_id: Part__Feature040
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: 01_主PCB_图面估算120x130x1p6
+    volume_mm3: 24960.0
+  - step_occurrence: 1160
+    step_path:
+    - 2154996
+    - 1222
+    - 1160
+    label: J9500_RS485_0_朝后
+    geometry_id: Part__Feature041
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: J9500_RS485_0_朝后
+    volume_mm3: 340.0
+  - step_occurrence: 1161
+    step_path:
+    - 2154996
+    - 1222
+    - 1161
+    label: J9501_RS485_1_朝后
+    geometry_id: Part__Feature042
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: J9501_RS485_1_朝后
+    volume_mm3: 340.0
+  - step_occurrence: 1162
+    step_path:
+    - 2154996
+    - 1222
+    - 1162
+    label: J9400_CAN0_朝后
+    geometry_id: Part__Feature043
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: J9400_CAN0_朝后
+    volume_mm3: 340.0
+  - step_occurrence: 1163
+    step_path:
+    - 2154996
+    - 1222
+    - 1163
+    label: J9401_CAN1_朝后
+    geometry_id: Part__Feature044
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: J9401_CAN1_朝后
+    volume_mm3: 340.0
+  - step_occurrence: 1164
+    step_path:
+    - 2154996
+    - 1222
+    - 1164
+    label: J2601_USB3_双层_朝前
+    geometry_id: Part__Feature045
+    solid_count: 3
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: J2601_USB3_双层_朝前
+    volume_mm3: 2847.28
+  - step_occurrence: 1165
+    step_path:
+    - 2154996
+    - 1222
+    - 1165
+    label: J2600_USB3_双层_朝前
+    geometry_id: Part__Feature046
+    solid_count: 3
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: J2600_USB3_双层_朝前
+    volume_mm3: 2847.28
+  - step_occurrence: 1166
+    step_path:
+    - 2154996
+    - 1222
+    - 1166
+    label: J2501_USB2_双层_朝前
+    geometry_id: Part__Feature047
+    solid_count: 3
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: J2501_USB2_双层_朝前
+    volume_mm3: 2847.28
+  - step_occurrence: 1167
+    step_path:
+    - 2154996
+    - 1222
+    - 1167
+    label: J2500_USB_TypeC_侧向
+    geometry_id: Part__Feature048
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: J2500_USB_TypeC_侧向
+    volume_mm3: 233.1
+  - step_occurrence: 1168
+    step_path:
+    - 2154996
+    - 1222
+    - 1168
+    label: J2000_DC_IN_12V_侧向
+    geometry_id: Part__Feature049
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: J2000_DC_IN_12V_侧向
+    volume_mm3: 1045.530995059
+  - step_occurrence: 1169
+    step_path:
+    - 2154996
+    - 1222
+    - 1169
+    label: U9100_IMU_I2C4_位置标记
+    geometry_id: Part__Feature050
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: U9100_IMU_I2C4_位置标记
+    volume_mm3: 8.1
+  - step_occurrence: 1170
+    step_path:
+    - 2154996
+    - 1222
+    - 1170
+    label: 风扇与散热器_上方总高30_示意
+    geometry_id: Part__Feature051
+    solid_count: 17
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: 风扇与散热器_上方总高30_示意
+    volume_mm3: 34010.744846041
+  - step_occurrence: 1171
+    step_path:
+    - 2154996
+    - 1222
+    - 1171
+    label: J8700_红框内_PCIe2p0_MKey_RK182X
+    geometry_id: Part__Feature052
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: J8700_红框内_PCIe2p0_MKey_RK182X
+    volume_mm3: 563.2
+  - step_occurrence: 1172
+    step_path:
+    - 2154996
+    - 1222
+    - 1172
+    label: J8600_相邻PCIe2p0_MKey
+    geometry_id: Part__Feature053
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: J8600_相邻PCIe2p0_MKey
+    volume_mm3: 563.2
+  - step_occurrence: 1173
+    step_path:
+    - 2154996
+    - 1222
+    - 1173
+    label: RK182X_红框估算87x25_含散热片下探30
+    geometry_id: Part__Feature054
+    solid_count: 8
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: RK182X_红框估算87x25_含散热片下探30
+    volume_mm3: 33927.0
+  - step_occurrence: 1174
+    step_path:
+    - 2154996
+    - 1222
+    - 1174
+    label: J4700_板底_CSI0_RX_SerDes相机
+    geometry_id: Part__Feature055
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: J4700_板底_CSI0_RX_SerDes相机
+    volume_mm3: 477.4
+  - step_occurrence: 1175
+    step_path:
+    - 2154996
+    - 1222
+    - 1175
+    label: MAX96712_解串扩展板_按图中轮廓估算50x35
+    geometry_id: Part__Feature056
+    solid_count: 2
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: MAX96712_解串扩展板_按图中轮廓估算50x35
+    volume_mm3: 3280.0
+  - step_occurrence: 1223
+    step_path:
+    - 2154996
+    - 1223
+    label: G1_DM_G6220_厂家STEP_合并实体固定参考
+    geometry_id: Part__Feature057
+    solid_count: 1
+    status: review
+    reason: Yaw 电机单一融合实体，预览暂归固定侧，待定转子拆分
+    freecad_label: G1_DM_G6220_厂家STEP_合并实体固定参考
+    volume_mm3: 119465.6257916
+  - step_occurrence: 1233
+    step_path:
+    - 2154996
+    - 1233
+    label: G1_Yaw限位销_4轴径_可拆肩销示意
+    geometry_id: Part__Feature067
+    solid_count: 1
+    status: review
+    reason: Yaw 限位销候选固定于下座，销的真实安装件待人工确认
+    freecad_label: G1_Yaw限位销_4轴径_可拆肩销示意
+    volume_mm3: 213.628300444
+  - step_occurrence: 1234
+    step_path:
+    - 2154996
+    - 1234
+    label: SC2_RMSL321_第一层前置结构光相机_用户STEP
+    geometry_id: Part__Feature068
+    solid_count: 3
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: SC2_RMSL321_第一层前置结构光相机_用户STEP
+    volume_mm3: 22485.743893766
+  - step_occurrence: 1235
+    step_path:
+    - 2154996
+    - 1235
+    label: V09_云台96方转接板
+    geometry_id: Part__Feature069
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V09_云台96方转接板
+    volume_mm3: 25568.688213356
+  - step_occurrence: 1236
+    step_path:
+    - 2154996
+    - 1236
+    label: V09_结构光短支架_M3后壳45孔距
+    geometry_id: Part__Feature070
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V09_结构光短支架_M3后壳45孔距
+    volume_mm3: 7474.58077016
+  - step_occurrence: 1237
+    step_path:
+    - 2154996
+    - 1237
+    label: V09_EVB板边承托_安装孔位待实测
+    geometry_id: Part__Feature071
+    solid_count: 8
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V09_EVB板边承托_安装孔位待实测
+    volume_mm3: 6113.90979728
+  - step_occurrence: 1238
+    step_path:
+    - 2154996
+    - 1238
+    label: V09_DC模块可拆边夹_长孔固定
+    geometry_id: Part__Feature072
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V09_DC模块可拆边夹_长孔固定
+    volume_mm3: 3083.718377849
+  - step_occurrence: 1239
+    step_path:
+    - 2154996
+    - 1239
+    label: V09_端子板下吊架_长孔固定
+    geometry_id: Part__Feature073
+    solid_count: 5
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V09_端子板下吊架_长孔固定
+    volume_mm3: 9722.236603682
+  - step_occurrence: 1240
+    step_path:
+    - 2154996
+    - 1240
+    label: V09_RM髋部供电_厂家模型_板下
+    geometry_id: Part__Feature074
+    solid_count: 37
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V09_RM髋部供电_厂家模型_板下
+    volume_mm3: 15304.189846326
+  - step_occurrence: 1241
+    step_path:
+    - 2154996
+    - 1241
+    label: V10_层板M4连接件_20组_初选
+    geometry_id: Part__Feature075
+    solid_count: 20
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V10_层板M4连接件_20组_初选
+    volume_mm3: 4354.589697364
+  - step_occurrence: 1242
+    step_path:
+    - 2154996
+    - 1242
+    label: V10_髋部及副杆压缩套垫圈_尺寸初设
+    geometry_id: null
+    solid_count: 0
+    status: no_source_geometry
+    reason: STEP 产品定义仅含放置，无关联 B-rep。基座是按部件用途记录的候选归属
+  - step_occurrence: 1243
+    step_path:
+    - 2154996
+    - 1243
+    label: V10_层板M4平垫_9x4p3x0p8_初选
+    geometry_id: Part__Feature076
+    solid_count: 10
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V10_层板M4平垫_9x4p3x0p8_初选
+    volume_mm3: 392.761913552
+  - step_occurrence: 1244
+    step_path:
+    - 2154996
+    - 1244
+    label: V12_AB_右_-180_76_M4x20螺钉_初选
+    geometry_id: Part__Feature077
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_-180_76_M4x20螺钉_初选
+    volume_mm3: 386.769325565
+  - step_occurrence: 1245
+    step_path:
+    - 2154996
+    - 1245
+    label: V12_AB_右_-180_76_上平垫_12x4p3x1_初选
+    geometry_id: Part__Feature078
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_-180_76_上平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1246
+    step_path:
+    - 2154996
+    - 1246
+    label: V12_AB_右_-180_76_下平垫_12x4p3x1_初选
+    geometry_id: Part__Feature079
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_-180_76_下平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1247
+    step_path:
+    - 2154996
+    - 1247
+    label: V12_AB_右_-180_76_M4六角螺母_初选
+    geometry_id: Part__Feature080
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_-180_76_M4六角螺母_初选
+    volume_mm3: 94.568677886
+  - step_occurrence: 1248
+    step_path:
+    - 2154996
+    - 1248
+    label: V12_AB_右_-180_91_M4x20螺钉_初选
+    geometry_id: Part__Feature081
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_-180_91_M4x20螺钉_初选
+    volume_mm3: 386.769325565
+  - step_occurrence: 1249
+    step_path:
+    - 2154996
+    - 1249
+    label: V12_AB_右_-180_91_上平垫_12x4p3x1_初选
+    geometry_id: Part__Feature082
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_-180_91_上平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1250
+    step_path:
+    - 2154996
+    - 1250
+    label: V12_AB_右_-180_91_下平垫_12x4p3x1_初选
+    geometry_id: Part__Feature083
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_-180_91_下平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1251
+    step_path:
+    - 2154996
+    - 1251
+    label: V12_AB_右_-180_91_M4六角螺母_初选
+    geometry_id: Part__Feature084
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_-180_91_M4六角螺母_初选
+    volume_mm3: 94.568677886
+  - step_occurrence: 1252
+    step_path:
+    - 2154996
+    - 1252
+    label: V12_AB_右_35_76_M4x20螺钉_初选
+    geometry_id: Part__Feature085
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_35_76_M4x20螺钉_初选
+    volume_mm3: 386.769325565
+  - step_occurrence: 1253
+    step_path:
+    - 2154996
+    - 1253
+    label: V12_AB_右_35_76_上平垫_12x4p3x1_初选
+    geometry_id: Part__Feature086
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_35_76_上平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1254
+    step_path:
+    - 2154996
+    - 1254
+    label: V12_AB_右_35_76_下平垫_12x4p3x1_初选
+    geometry_id: Part__Feature087
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_35_76_下平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1255
+    step_path:
+    - 2154996
+    - 1255
+    label: V12_AB_右_35_76_M4六角螺母_初选
+    geometry_id: Part__Feature088
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_35_76_M4六角螺母_初选
+    volume_mm3: 94.568677886
+  - step_occurrence: 1256
+    step_path:
+    - 2154996
+    - 1256
+    label: V12_AB_右_35_91_M4x20螺钉_初选
+    geometry_id: Part__Feature089
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_35_91_M4x20螺钉_初选
+    volume_mm3: 386.769325565
+  - step_occurrence: 1257
+    step_path:
+    - 2154996
+    - 1257
+    label: V12_AB_右_35_91_上平垫_12x4p3x1_初选
+    geometry_id: Part__Feature090
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_35_91_上平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1258
+    step_path:
+    - 2154996
+    - 1258
+    label: V12_AB_右_35_91_下平垫_12x4p3x1_初选
+    geometry_id: Part__Feature091
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_35_91_下平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1259
+    step_path:
+    - 2154996
+    - 1259
+    label: V12_AB_右_35_91_M4六角螺母_初选
+    geometry_id: Part__Feature092
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_右_35_91_M4六角螺母_初选
+    volume_mm3: 94.568677886
+  - step_occurrence: 1260
+    step_path:
+    - 2154996
+    - 1260
+    label: V12_AB_左_-180_76_M4x20螺钉_初选
+    geometry_id: Part__Feature093
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_-180_76_M4x20螺钉_初选
+    volume_mm3: 386.769325565
+  - step_occurrence: 1261
+    step_path:
+    - 2154996
+    - 1261
+    label: V12_AB_左_-180_76_上平垫_12x4p3x1_初选
+    geometry_id: Part__Feature094
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_-180_76_上平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1262
+    step_path:
+    - 2154996
+    - 1262
+    label: V12_AB_左_-180_76_下平垫_12x4p3x1_初选
+    geometry_id: Part__Feature095
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_-180_76_下平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1263
+    step_path:
+    - 2154996
+    - 1263
+    label: V12_AB_左_-180_76_M4六角螺母_初选
+    geometry_id: Part__Feature096
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_-180_76_M4六角螺母_初选
+    volume_mm3: 94.568677886
+  - step_occurrence: 1264
+    step_path:
+    - 2154996
+    - 1264
+    label: V12_AB_左_-180_91_M4x20螺钉_初选
+    geometry_id: Part__Feature097
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_-180_91_M4x20螺钉_初选
+    volume_mm3: 386.769325565
+  - step_occurrence: 1265
+    step_path:
+    - 2154996
+    - 1265
+    label: V12_AB_左_-180_91_上平垫_12x4p3x1_初选
+    geometry_id: Part__Feature098
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_-180_91_上平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1266
+    step_path:
+    - 2154996
+    - 1266
+    label: V12_AB_左_-180_91_下平垫_12x4p3x1_初选
+    geometry_id: Part__Feature099
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_-180_91_下平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1267
+    step_path:
+    - 2154996
+    - 1267
+    label: V12_AB_左_-180_91_M4六角螺母_初选
+    geometry_id: Part__Feature100
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_-180_91_M4六角螺母_初选
+    volume_mm3: 94.568677886
+  - step_occurrence: 1268
+    step_path:
+    - 2154996
+    - 1268
+    label: V12_AB_左_35_76_M4x20螺钉_初选
+    geometry_id: Part__Feature101
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_35_76_M4x20螺钉_初选
+    volume_mm3: 386.769325565
+  - step_occurrence: 1269
+    step_path:
+    - 2154996
+    - 1269
+    label: V12_AB_左_35_76_上平垫_12x4p3x1_初选
+    geometry_id: Part__Feature102
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_35_76_上平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1270
+    step_path:
+    - 2154996
+    - 1270
+    label: V12_AB_左_35_76_下平垫_12x4p3x1_初选
+    geometry_id: Part__Feature103
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_35_76_下平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1271
+    step_path:
+    - 2154996
+    - 1271
+    label: V12_AB_左_35_76_M4六角螺母_初选
+    geometry_id: Part__Feature104
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_35_76_M4六角螺母_初选
+    volume_mm3: 94.568677886
+  - step_occurrence: 1272
+    step_path:
+    - 2154996
+    - 1272
+    label: V12_AB_左_35_91_M4x20螺钉_初选
+    geometry_id: Part__Feature105
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_35_91_M4x20螺钉_初选
+    volume_mm3: 386.769325565
+  - step_occurrence: 1273
+    step_path:
+    - 2154996
+    - 1273
+    label: V12_AB_左_35_91_上平垫_12x4p3x1_初选
+    geometry_id: Part__Feature106
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_35_91_上平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1274
+    step_path:
+    - 2154996
+    - 1274
+    label: V12_AB_左_35_91_下平垫_12x4p3x1_初选
+    geometry_id: Part__Feature107
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_35_91_下平垫_12x4p3x1_初选
+    volume_mm3: 98.575323488
+  - step_occurrence: 1275
+    step_path:
+    - 2154996
+    - 1275
+    label: V12_AB_左_35_91_M4六角螺母_初选
+    geometry_id: Part__Feature108
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_AB_左_35_91_M4六角螺母_初选
+    volume_mm3: 94.568677886
+  - step_occurrence: 1276
+    step_path:
+    - 2154996
+    - 1276
+    label: V12_二层板_AB八孔_底部定位槽
+    geometry_id: Part__Feature109
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V12_二层板_AB八孔_底部定位槽
+    volume_mm3: 234189.824874797
+  - step_occurrence: 1277
+    step_path:
+    - 2154996
+    - 1277
+    label: V13_一层底板_纵筋8厚_圆角避让槽
+    geometry_id: Part__Feature110
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V13_一层底板_纵筋8厚_圆角避让槽
+    volume_mm3: 431937.983015681
+  - step_occurrence: 1278
+    step_path:
+    - 2154996
+    - 1278
+    label: V14_右侧板_GO定位_B一体轴承支座
+    geometry_id: Part__Feature111
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右侧板_GO定位_B一体轴承支座
+    volume_mm3: 482759.400255741
+  - step_occurrence: 1279
+    step_path:
+    - 2154996
+    - 1279
+    label: V14_右_髋垫片_01_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature112
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋垫片_01_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1280
+    step_path:
+    - 2154996
+    - 1280
+    label: V14_右_髋固定_01_M3p5x16_长度待确认
+    geometry_id: Part__Feature113
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋固定_01_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1281
+    step_path:
+    - 2154996
+    - 1281
+    label: V14_右_髋垫片_02_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature114
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋垫片_02_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1282
+    step_path:
+    - 2154996
+    - 1282
+    label: V14_右_髋固定_02_M3p5x16_长度待确认
+    geometry_id: Part__Feature115
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋固定_02_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1283
+    step_path:
+    - 2154996
+    - 1283
+    label: V14_右_髋垫片_03_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature116
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋垫片_03_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1284
+    step_path:
+    - 2154996
+    - 1284
+    label: V14_右_髋固定_03_M3p5x16_长度待确认
+    geometry_id: Part__Feature117
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋固定_03_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1285
+    step_path:
+    - 2154996
+    - 1285
+    label: V14_右_髋垫片_04_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature118
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋垫片_04_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1286
+    step_path:
+    - 2154996
+    - 1286
+    label: V14_右_髋固定_04_M3p5x16_长度待确认
+    geometry_id: Part__Feature119
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋固定_04_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1287
+    step_path:
+    - 2154996
+    - 1287
+    label: V14_右_髋垫片_05_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature120
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋垫片_05_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1288
+    step_path:
+    - 2154996
+    - 1288
+    label: V14_右_髋固定_05_M3p5x16_长度待确认
+    geometry_id: Part__Feature121
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋固定_05_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1289
+    step_path:
+    - 2154996
+    - 1289
+    label: V14_右_髋垫片_06_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature122
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋垫片_06_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1290
+    step_path:
+    - 2154996
+    - 1290
+    label: V14_右_髋固定_06_M3p5x16_长度待确认
+    geometry_id: Part__Feature123
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋固定_06_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1291
+    step_path:
+    - 2154996
+    - 1291
+    label: V14_右_髋垫片_07_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature124
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋垫片_07_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1292
+    step_path:
+    - 2154996
+    - 1292
+    label: V14_右_髋固定_07_M3p5x16_长度待确认
+    geometry_id: Part__Feature125
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋固定_07_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1293
+    step_path:
+    - 2154996
+    - 1293
+    label: V14_右_髋垫片_08_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature126
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋垫片_08_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1294
+    step_path:
+    - 2154996
+    - 1294
+    label: V14_右_髋固定_08_M3p5x16_长度待确认
+    geometry_id: Part__Feature127
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_右_髋固定_08_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1295
+    step_path:
+    - 2154996
+    - 1295
+    label: V14_左侧板_GO定位_B一体轴承支座
+    geometry_id: Part__Feature128
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左侧板_GO定位_B一体轴承支座
+    volume_mm3: 482759.456233321
+  - step_occurrence: 1296
+    step_path:
+    - 2154996
+    - 1296
+    label: V14_左_髋垫片_01_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature129
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋垫片_01_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1297
+    step_path:
+    - 2154996
+    - 1297
+    label: V14_左_髋固定_01_M3p5x16_长度待确认
+    geometry_id: Part__Feature130
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋固定_01_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1298
+    step_path:
+    - 2154996
+    - 1298
+    label: V14_左_髋垫片_02_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature131
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋垫片_02_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1299
+    step_path:
+    - 2154996
+    - 1299
+    label: V14_左_髋固定_02_M3p5x16_长度待确认
+    geometry_id: Part__Feature132
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋固定_02_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1300
+    step_path:
+    - 2154996
+    - 1300
+    label: V14_左_髋垫片_03_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature133
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋垫片_03_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1301
+    step_path:
+    - 2154996
+    - 1301
+    label: V14_左_髋固定_03_M3p5x16_长度待确认
+    geometry_id: Part__Feature134
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋固定_03_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1302
+    step_path:
+    - 2154996
+    - 1302
+    label: V14_左_髋垫片_04_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature135
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋垫片_04_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1303
+    step_path:
+    - 2154996
+    - 1303
+    label: V14_左_髋固定_04_M3p5x16_长度待确认
+    geometry_id: Part__Feature136
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋固定_04_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1304
+    step_path:
+    - 2154996
+    - 1304
+    label: V14_左_髋垫片_05_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature137
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋垫片_05_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1305
+    step_path:
+    - 2154996
+    - 1305
+    label: V14_左_髋固定_05_M3p5x16_长度待确认
+    geometry_id: Part__Feature138
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋固定_05_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1306
+    step_path:
+    - 2154996
+    - 1306
+    label: V14_左_髋垫片_06_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature139
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋垫片_06_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1307
+    step_path:
+    - 2154996
+    - 1307
+    label: V14_左_髋固定_06_M3p5x16_长度待确认
+    geometry_id: Part__Feature140
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋固定_06_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1308
+    step_path:
+    - 2154996
+    - 1308
+    label: V14_左_髋垫片_07_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature141
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋垫片_07_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1309
+    step_path:
+    - 2154996
+    - 1309
+    label: V14_左_髋固定_07_M3p5x16_长度待确认
+    geometry_id: Part__Feature142
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋固定_07_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1310
+    step_path:
+    - 2154996
+    - 1310
+    label: V14_左_髋垫片_08_M4平垫9x4p3x0p8
+    geometry_id: Part__Feature143
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋垫片_08_M4平垫9x4p3x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1311
+    step_path:
+    - 2154996
+    - 1311
+    label: V14_左_髋固定_08_M3p5x16_长度待确认
+    geometry_id: Part__Feature144
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: V14_左_髋固定_08_M3p5x16_长度待确认
+    volume_mm3: 242.072891067
+  - step_occurrence: 1363
+    step_path:
+    - 2154996
+    - 1363
+    label: V18_BI_左_DIN9021_M6_外垫圈6p4x18x1p6
+    geometry_id: Part__Feature196
+    solid_count: 1
+    status: mapped
+    reason: B 点侧板 Φ15 轴颈、贯穿紧固件夹紧轴承内圈
+    freecad_label: V18_BI_左_DIN9021_M6_外垫圈6p4x18x1p6
+    volume_mm3: 355.678553869
+  - step_occurrence: 1364
+    step_path:
+    - 2154996
+    - 1364
+    label: V18_BI_左_DIN9021_M6_舱内垫圈6p4x18x1p6
+    geometry_id: Part__Feature197
+    solid_count: 1
+    status: mapped
+    reason: B 点侧板 Φ15 轴颈、贯穿紧固件夹紧轴承内圈
+    freecad_label: V18_BI_左_DIN9021_M6_舱内垫圈6p4x18x1p6
+    volume_mm3: 355.678553869
+  - step_occurrence: 1365
+    step_path:
+    - 2154996
+    - 1365
+    label: V18_BI_左_ISO4762_M6x70_贯通螺钉
+    geometry_id: Part__Feature198
+    solid_count: 1
+    status: mapped
+    reason: B 点侧板 Φ15 轴颈、贯穿紧固件夹紧轴承内圈
+    freecad_label: V18_BI_左_ISO4762_M6x70_贯通螺钉
+    volume_mm3: 2385.490364516
+  - step_occurrence: 1366
+    step_path:
+    - 2154996
+    - 1366
+    label: V18_BI_左_DIN985_M6_舱内防松螺母
+    geometry_id: Part__Feature199
+    solid_count: 1
+    status: mapped
+    reason: B 点侧板 Φ15 轴颈、贯穿紧固件夹紧轴承内圈
+    freecad_label: V18_BI_左_DIN985_M6_舱内防松螺母
+    volume_mm3: 344.267248311
+  - step_occurrence: 1369
+    step_path:
+    - 2154996
+    - 1369
+    label: V18_BI_右_DIN9021_M6_外垫圈6p4x18x1p6
+    geometry_id: Part__Feature202
+    solid_count: 1
+    status: mapped
+    reason: B 点侧板 Φ15 轴颈、贯穿紧固件夹紧轴承内圈
+    freecad_label: V18_BI_右_DIN9021_M6_外垫圈6p4x18x1p6
+    volume_mm3: 355.678553869
+  - step_occurrence: 1370
+    step_path:
+    - 2154996
+    - 1370
+    label: V18_BI_右_DIN9021_M6_舱内垫圈6p4x18x1p6
+    geometry_id: Part__Feature203
+    solid_count: 1
+    status: mapped
+    reason: B 点侧板 Φ15 轴颈、贯穿紧固件夹紧轴承内圈
+    freecad_label: V18_BI_右_DIN9021_M6_舱内垫圈6p4x18x1p6
+    volume_mm3: 355.678553869
+  - step_occurrence: 1371
+    step_path:
+    - 2154996
+    - 1371
+    label: V18_BI_右_ISO4762_M6x70_贯通螺钉
+    geometry_id: Part__Feature204
+    solid_count: 1
+    status: mapped
+    reason: B 点侧板 Φ15 轴颈、贯穿紧固件夹紧轴承内圈
+    freecad_label: V18_BI_右_ISO4762_M6x70_贯通螺钉
+    volume_mm3: 2385.490364516
+  - step_occurrence: 1372
+    step_path:
+    - 2154996
+    - 1372
+    label: V18_BI_右_DIN985_M6_舱内防松螺母
+    geometry_id: Part__Feature205
+    solid_count: 1
+    status: mapped
+    reason: B 点侧板 Φ15 轴颈、贯穿紧固件夹紧轴承内圈
+    freecad_label: V18_BI_右_DIN985_M6_舱内防松螺母
+    volume_mm3: 344.267248311
+  - step_occurrence: 1464
+    step_path:
+    - 2154996
+    - 1464
+    label: GF19_Yaw固定端_1_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature297
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_Yaw固定端_1_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1465
+    step_path:
+    - 2154996
+    - 1465
+    label: GF19_Yaw固定端_1_ISO4762_M4x8
+    geometry_id: Part__Feature298
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_Yaw固定端_1_ISO4762_M4x8
+    volume_mm3: 238.880547673
+  - step_occurrence: 1466
+    step_path:
+    - 2154996
+    - 1466
+    label: GF19_Yaw固定端_2_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature299
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_Yaw固定端_2_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1467
+    step_path:
+    - 2154996
+    - 1467
+    label: GF19_Yaw固定端_2_ISO4762_M4x8
+    geometry_id: Part__Feature300
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_Yaw固定端_2_ISO4762_M4x8
+    volume_mm3: 238.880547673
+  - step_occurrence: 1468
+    step_path:
+    - 2154996
+    - 1468
+    label: GF19_Yaw固定端_3_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature301
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_Yaw固定端_3_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1469
+    step_path:
+    - 2154996
+    - 1469
+    label: GF19_Yaw固定端_3_ISO4762_M4x8
+    geometry_id: Part__Feature302
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_Yaw固定端_3_ISO4762_M4x8
+    volume_mm3: 238.880547673
+  - step_occurrence: 1470
+    step_path:
+    - 2154996
+    - 1470
+    label: GF19_机架_1_ISO4762_M4x60
+    geometry_id: Part__Feature303
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_1_ISO4762_M4x60
+    volume_mm3: 892.331819619
+  - step_occurrence: 1471
+    step_path:
+    - 2154996
+    - 1471
+    label: GF19_机架_1_上_ISO7089_M4
+    geometry_id: Part__Feature304
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_1_上_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1472
+    step_path:
+    - 2154996
+    - 1472
+    label: GF19_机架_1_下_ISO7089_M4
+    geometry_id: Part__Feature305
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_1_下_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1473
+    step_path:
+    - 2154996
+    - 1473
+    label: GF19_机架_1_DIN985_M4_AF7_H5_包络
+    geometry_id: Part__Feature306
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_1_DIN985_M4_AF7_H5_包络
+    volume_mm3: 149.344370855
+  - step_occurrence: 1474
+    step_path:
+    - 2154996
+    - 1474
+    label: GF19_机架_2_ISO4762_M4x60
+    geometry_id: Part__Feature307
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_2_ISO4762_M4x60
+    volume_mm3: 892.331819619
+  - step_occurrence: 1475
+    step_path:
+    - 2154996
+    - 1475
+    label: GF19_机架_2_上_ISO7089_M4
+    geometry_id: Part__Feature308
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_2_上_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1476
+    step_path:
+    - 2154996
+    - 1476
+    label: GF19_机架_2_下_ISO7089_M4
+    geometry_id: Part__Feature309
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_2_下_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1477
+    step_path:
+    - 2154996
+    - 1477
+    label: GF19_机架_2_DIN985_M4_AF7_H5_包络
+    geometry_id: Part__Feature310
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_2_DIN985_M4_AF7_H5_包络
+    volume_mm3: 149.344370855
+  - step_occurrence: 1478
+    step_path:
+    - 2154996
+    - 1478
+    label: GF19_机架_3_ISO4762_M4x60
+    geometry_id: Part__Feature311
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_3_ISO4762_M4x60
+    volume_mm3: 892.331819619
+  - step_occurrence: 1479
+    step_path:
+    - 2154996
+    - 1479
+    label: GF19_机架_3_上_ISO7089_M4
+    geometry_id: Part__Feature312
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_3_上_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1480
+    step_path:
+    - 2154996
+    - 1480
+    label: GF19_机架_3_下_ISO7089_M4
+    geometry_id: Part__Feature313
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_3_下_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1481
+    step_path:
+    - 2154996
+    - 1481
+    label: GF19_机架_3_DIN985_M4_AF7_H5_包络
+    geometry_id: Part__Feature314
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_3_DIN985_M4_AF7_H5_包络
+    volume_mm3: 149.344370855
+  - step_occurrence: 1482
+    step_path:
+    - 2154996
+    - 1482
+    label: GF19_机架_4_ISO4762_M4x60
+    geometry_id: Part__Feature315
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_4_ISO4762_M4x60
+    volume_mm3: 892.331819619
+  - step_occurrence: 1483
+    step_path:
+    - 2154996
+    - 1483
+    label: GF19_机架_4_上_ISO7089_M4
+    geometry_id: Part__Feature316
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_4_上_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1484
+    step_path:
+    - 2154996
+    - 1484
+    label: GF19_机架_4_下_ISO7089_M4
+    geometry_id: Part__Feature317
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_4_下_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1485
+    step_path:
+    - 2154996
+    - 1485
+    label: GF19_机架_4_DIN985_M4_AF7_H5_包络
+    geometry_id: Part__Feature318
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GF19_机架_4_DIN985_M4_AF7_H5_包络
+    volume_mm3: 149.344370855
+  - step_occurrence: 1487
+    step_path:
+    - 2154996
+    - 1487
+    label: GI19_下部一体开窗座_取消隔柱_顶开口72
+    geometry_id: Part__Feature320
+    solid_count: 1
+    status: mapped
+    reason: 机舱、固定设备与传感器、髋固定端、Yaw 下座及其固定件
+    freecad_label: GI19_下部一体开窗座_取消隔柱_顶开口72
+    volume_mm3: 94176.276871814
+  left_thigh:
+  - step_occurrence: 1179
+    step_path:
+    - 2154996
+    - 1179
+    label: GOH_左_GO输出盘_厂家STEP
+    geometry_id: Part__Feature001
+    solid_count: 9
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: GOH_左_GO输出盘_厂家STEP
+    volume_mm3: -6991.353199503
+  - step_occurrence: 1312
+    step_path:
+    - 2154996
+    - 1312
+    label: V20_左_大腿_PA6CF一体直装根部
+    geometry_id: Part__Feature145
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_左_大腿_PA6CF一体直装根部
+    volume_mm3: 205132.530734703
+  - step_occurrence: 1317
+    step_path:
+    - 2154996
+    - 1317
+    label: V18_STD_左_C_内圈中隔圈_goBILDA_1522-0010-0060
+    geometry_id: Part__Feature150
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_左_C_内圈中隔圈_goBILDA_1522-0010-0060
+    volume_mm3: 160.598216452
+  - step_occurrence: 1318
+    step_path:
+    - 2154996
+    - 1318
+    label: V18_STD_左_C_内端隔圈_goBILDA_1522-0010-0030
+    geometry_id: Part__Feature151
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_左_C_内端隔圈_goBILDA_1522-0010-0030
+    volume_mm3: 80.016364887
+  - step_occurrence: 1319
+    step_path:
+    - 2154996
+    - 1319
+    label: V18_STD_左_C_外端隔圈_goBILDA_1522-0010-0020
+    geometry_id: Part__Feature152
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_左_C_外端隔圈_goBILDA_1522-0010-0020
+    volume_mm3: 53.155747699
+  - step_occurrence: 1320
+    step_path:
+    - 2154996
+    - 1320
+    label: V18_STD_左_C_ISO7379_8x40_M6_包络
+    geometry_id: Part__Feature153
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_左_C_ISO7379_8x40_M6_包络
+    volume_mm3: 2990.887052158
+  - step_occurrence: 1321
+    step_path:
+    - 2154996
+    - 1321
+    label: V18_STD_左_C_外M8垫片_DIN9021_8p4x24x2
+    geometry_id: Part__Feature154
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_左_C_外M8垫片_DIN9021_8p4x24x2
+    volume_mm3: 793.943295415
+  - step_occurrence: 1322
+    step_path:
+    - 2154996
+    - 1322
+    label: V18_STD_左_C_内M8垫片_DIN9021_8p4x24x2
+    geometry_id: Part__Feature155
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_左_C_内M8垫片_DIN9021_8p4x24x2
+    volume_mm3: 793.943295415
+  - step_occurrence: 1323
+    step_path:
+    - 2154996
+    - 1323
+    label: V18_STD_左_C_ISO7089_M6_6p4x12x1p6
+    geometry_id: Part__Feature156
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_左_C_ISO7089_M6_6p4x12x1p6
+    volume_mm3: 129.48388281
+  - step_occurrence: 1324
+    step_path:
+    - 2154996
+    - 1324
+    label: V18_STD_左_C_DIN985_M6_包络
+    geometry_id: Part__Feature157
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_左_C_DIN985_M6_包络
+    volume_mm3: 344.267248311
+  - step_occurrence: 1338
+    step_path:
+    - 2154996
+    - 1338
+    label: V20_STD_左_髋直装_ISO7089_M4垫圈_1
+    geometry_id: Part__Feature171
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_左_髋直装_ISO7089_M4垫圈_1
+    volume_mm3: 39.276191355
+  - step_occurrence: 1339
+    step_path:
+    - 2154996
+    - 1339
+    label: V20_STD_左_髋直装_ISO4762_M4x25_1_旋入深度待核
+    geometry_id: Part__Feature172
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_左_髋直装_ISO4762_M4x25_1_旋入深度待核
+    volume_mm3: 453.253280097
+  - step_occurrence: 1340
+    step_path:
+    - 2154996
+    - 1340
+    label: V20_STD_左_髋直装_ISO7089_M4垫圈_2
+    geometry_id: Part__Feature173
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_左_髋直装_ISO7089_M4垫圈_2
+    volume_mm3: 39.276191355
+  - step_occurrence: 1341
+    step_path:
+    - 2154996
+    - 1341
+    label: V20_STD_左_髋直装_ISO4762_M4x25_2_旋入深度待核
+    geometry_id: Part__Feature174
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_左_髋直装_ISO4762_M4x25_2_旋入深度待核
+    volume_mm3: 453.253280097
+  - step_occurrence: 1342
+    step_path:
+    - 2154996
+    - 1342
+    label: V20_STD_左_髋直装_ISO7089_M4垫圈_3
+    geometry_id: Part__Feature175
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_左_髋直装_ISO7089_M4垫圈_3
+    volume_mm3: 39.276191355
+  - step_occurrence: 1343
+    step_path:
+    - 2154996
+    - 1343
+    label: V20_STD_左_髋直装_ISO4762_M4x25_3_旋入深度待核
+    geometry_id: Part__Feature176
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_左_髋直装_ISO4762_M4x25_3_旋入深度待核
+    volume_mm3: 453.253280097
+  - step_occurrence: 1344
+    step_path:
+    - 2154996
+    - 1344
+    label: V20_STD_左_髋直装_ISO7089_M4垫圈_4
+    geometry_id: Part__Feature177
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_左_髋直装_ISO7089_M4垫圈_4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1345
+    step_path:
+    - 2154996
+    - 1345
+    label: V20_STD_左_髋直装_ISO4762_M4x25_4_旋入深度待核
+    geometry_id: Part__Feature178
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_左_髋直装_ISO4762_M4x25_4_旋入深度待核
+    volume_mm3: 453.253280097
+  - step_occurrence: 1346
+    step_path:
+    - 2154996
+    - 1346
+    label: V20_STD_左_髋直装_ISO7089_M4垫圈_5
+    geometry_id: Part__Feature179
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_左_髋直装_ISO7089_M4垫圈_5
+    volume_mm3: 39.276191355
+  - step_occurrence: 1347
+    step_path:
+    - 2154996
+    - 1347
+    label: V20_STD_左_髋直装_ISO4762_M4x25_5_旋入深度待核
+    geometry_id: Part__Feature180
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_左_髋直装_ISO4762_M4x25_5_旋入深度待核
+    volume_mm3: 453.253280097
+  - step_occurrence: 1348
+    step_path:
+    - 2154996
+    - 1348
+    label: V20_STD_左_髋直装_ISO7089_M4垫圈_6
+    geometry_id: Part__Feature181
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_左_髋直装_ISO7089_M4垫圈_6
+    volume_mm3: 39.276191355
+  - step_occurrence: 1349
+    step_path:
+    - 2154996
+    - 1349
+    label: V20_STD_左_髋直装_ISO4762_M4x25_6_旋入深度待核
+    geometry_id: Part__Feature182
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_左_髋直装_ISO4762_M4x25_6_旋入深度待核
+    volume_mm3: 453.253280097
+  left_auxiliary:
+  - step_occurrence: 1187
+    step_path:
+    - 2154996
+    - 1187
+    label: V16_左_D_衬套_12x8x10
+    geometry_id: Part__Feature008
+    solid_count: 1
+    status: mapped
+    reason: B 外圈挡圈及 D 的 Φ12 压入衬套随副连杆
+    freecad_label: V16_左_D_衬套_12x8x10
+    volume_mm3: 628.318530718
+  - step_occurrence: 1314
+    step_path:
+    - 2154996
+    - 1314
+    label: V16_左_副连杆_PA6CF_140_20x10_B42轴承座_D30
+    geometry_id: Part__Feature147
+    solid_count: 1
+    status: mapped
+    reason: B 外圈挡圈及 D 的 Φ12 压入衬套随副连杆
+    freecad_label: V16_左_副连杆_PA6CF_140_20x10_B42轴承座_D30
+    volume_mm3: 35578.438697594
+  - step_occurrence: 1362
+    step_path:
+    - 2154996
+    - 1362
+    label: V18_BI_左_6002ZZ_15x32x9_轴承包络
+    geometry_id: Part__Feature195
+    solid_count: 1
+    status: envelope
+    reason: B 轴承为合并包络，预览按副连杆轴承座的外圈归属
+    freecad_label: V18_BI_左_6002ZZ_15x32x9_轴承包络
+    volume_mm3: 5455.375642959
+  - step_occurrence: 1367
+    step_path:
+    - 2154996
+    - 1367
+    label: V18_BI_左_DIN472_32x1p2_孔用挡圈_安装包络
+    geometry_id: Part__Feature200
+    solid_count: 1
+    status: mapped
+    reason: B 外圈挡圈及 D 的 Φ12 压入衬套随副连杆
+    freecad_label: V18_BI_左_DIN472_32x1p2_孔用挡圈_安装包络
+    volume_mm3: 362.474593617
+  left_shin:
+  - step_occurrence: 1183
+    step_path:
+    - 2154996
+    - 1183
+    label: MFW_左_MF9025V2固定端_STEP版本待核实
+    geometry_id: Part__Feature004
+    solid_count: 37
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: MFW_左_MF9025V2固定端_STEP版本待核实
+    volume_mm3: 28638.021808851
+  - step_occurrence: 1188
+    step_path:
+    - 2154996
+    - 1188
+    label: CUS_左_D_精密隔圈_8_1x16x1_8_公差待核
+    geometry_id: Part__Feature009
+    solid_count: 1
+    status: review
+    reason: D 肩轴和螺母垫圈先按小腿夹紧链归属，游隙隔圈待核对
+    freecad_label: CUS_左_D_精密隔圈_8_1x16x1_8_公差待核
+    volume_mm3: 269.157521393
+  - step_occurrence: 1189
+    step_path:
+    - 2154996
+    - 1189
+    label: STD_左_D_ISO7379_肩轴8x20_M6
+    geometry_id: Part__Feature010
+    solid_count: 1
+    status: review
+    reason: D 肩轴和螺母垫圈先按小腿夹紧链归属，游隙隔圈待核对
+    freecad_label: STD_左_D_ISO7379_肩轴8x20_M6
+    volume_mm3: 1934.661338434
+  - step_occurrence: 1190
+    step_path:
+    - 2154996
+    - 1190
+    label: STD_左_D_DIN985_M6_防松螺母
+    geometry_id: Part__Feature011
+    solid_count: 2
+    status: review
+    reason: D 肩轴和螺母垫圈先按小腿夹紧链归属，游隙隔圈待核对
+    freecad_label: STD_左_D_DIN985_M6_防松螺母
+    volume_mm3: 377.078328172
+  - step_occurrence: 1195
+    step_path:
+    - 2154996
+    - 1195
+    label: STD_左_D_ISO7089_M6_平垫圈
+    geometry_id: Part__Feature016
+    solid_count: 1
+    status: review
+    reason: D 肩轴和螺母垫圈先按小腿夹紧链归属，游隙隔圈待核对
+    freecad_label: STD_左_D_ISO7089_M6_平垫圈
+    volume_mm3: 129.48388281
+  - step_occurrence: 1197
+    step_path:
+    - 2154996
+    - 1197
+    label: STD_左_D_ISO7089_M6_平垫圈
+    geometry_id: Part__Feature018
+    solid_count: 1
+    status: review
+    reason: D 肩轴和螺母垫圈先按小腿夹紧链归属，游隙隔圈待核对
+    freecad_label: STD_左_D_ISO7089_M6_平垫圈001
+    volume_mm3: 129.48388281
+  - step_occurrence: 1313
+    step_path:
+    - 2154996
+    - 1313
+    label: V18_左_小腿_双轴承台肩_无压盖
+    geometry_id: Part__Feature146
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V18_左_小腿_双轴承台肩_无压盖
+    volume_mm3: 161043.281180574
+  - step_occurrence: 1315
+    step_path:
+    - 2154996
+    - 1315
+    label: V18_STD_左_C_内_688ZZ_8x16x5_包络
+    geometry_id: Part__Feature148
+    solid_count: 1
+    status: envelope
+    reason: C 轴承为合并包络，预览按小腿轴承座的外圈归属
+    freecad_label: V18_STD_左_C_内_688ZZ_8x16x5_包络
+    volume_mm3: 753.982236862
+  - step_occurrence: 1316
+    step_path:
+    - 2154996
+    - 1316
+    label: V18_STD_左_C_外_688ZZ_8x16x5_包络
+    geometry_id: Part__Feature149
+    solid_count: 1
+    status: envelope
+    reason: C 轴承为合并包络，预览按小腿轴承座的外圈归属
+    freecad_label: V18_STD_左_C_外_688ZZ_8x16x5_包络
+    volume_mm3: 753.982236862
+  - step_occurrence: 1379
+    step_path:
+    - 2154996
+    - 1379
+    label: V19_左_固定端_1_ISO7089_M4
+    geometry_id: Part__Feature212
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_左_固定端_1_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1380
+    step_path:
+    - 2154996
+    - 1380
+    label: V19_左_固定端_1_ISO4762_M4x25_简化
+    geometry_id: Part__Feature213
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_左_固定端_1_ISO4762_M4x25_简化
+    volume_mm3: 436.530679417
+  - step_occurrence: 1383
+    step_path:
+    - 2154996
+    - 1383
+    label: V19_左_固定端_2_ISO7089_M4
+    geometry_id: Part__Feature216
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_左_固定端_2_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1384
+    step_path:
+    - 2154996
+    - 1384
+    label: V19_左_固定端_2_ISO4762_M4x25_简化
+    geometry_id: Part__Feature217
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_左_固定端_2_ISO4762_M4x25_简化
+    volume_mm3: 436.530679417
+  - step_occurrence: 1387
+    step_path:
+    - 2154996
+    - 1387
+    label: V19_左_固定端_3_ISO7089_M4
+    geometry_id: Part__Feature220
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_左_固定端_3_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1388
+    step_path:
+    - 2154996
+    - 1388
+    label: V19_左_固定端_3_ISO4762_M4x25_简化
+    geometry_id: Part__Feature221
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_左_固定端_3_ISO4762_M4x25_简化
+    volume_mm3: 436.530679417
+  - step_occurrence: 1391
+    step_path:
+    - 2154996
+    - 1391
+    label: V19_左_固定端_4_ISO7089_M4
+    geometry_id: Part__Feature224
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_左_固定端_4_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1392
+    step_path:
+    - 2154996
+    - 1392
+    label: V19_左_固定端_4_ISO4762_M4x25_简化
+    geometry_id: Part__Feature225
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_左_固定端_4_ISO4762_M4x25_简化
+    volume_mm3: 436.530679417
+  - step_occurrence: 1395
+    step_path:
+    - 2154996
+    - 1395
+    label: V19_左_固定端_5_ISO7089_M4
+    geometry_id: Part__Feature228
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_左_固定端_5_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1396
+    step_path:
+    - 2154996
+    - 1396
+    label: V19_左_固定端_5_ISO4762_M4x25_简化
+    geometry_id: Part__Feature229
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_左_固定端_5_ISO4762_M4x25_简化
+    volume_mm3: 436.530679417
+  - step_occurrence: 1399
+    step_path:
+    - 2154996
+    - 1399
+    label: V19_左_固定端_6_ISO7089_M4
+    geometry_id: Part__Feature232
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_左_固定端_6_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1400
+    step_path:
+    - 2154996
+    - 1400
+    label: V19_左_固定端_6_ISO4762_M4x25_简化
+    geometry_id: Part__Feature233
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_左_固定端_6_ISO4762_M4x25_简化
+    volume_mm3: 436.530679417
+  left_wheel:
+  - step_occurrence: 1184
+    step_path:
+    - 2154996
+    - 1184
+    label: MFW_左_MF9025V2转子_STEP版本待核实
+    geometry_id: Part__Feature005
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: MFW_左_MF9025V2转子_STEP版本待核实
+    volume_mm3: 213467.119736235
+  - step_occurrence: 1374
+    step_path:
+    - 2154996
+    - 1374
+    label: V19_左_镂空轮辋_PA6CF
+    geometry_id: Part__Feature207
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_镂空轮辋_PA6CF
+    volume_mm3: 168605.966432813
+  - step_occurrence: 1375
+    step_path:
+    - 2154996
+    - 1375
+    label: V19_左_可拆防脱挡圈_PA6CF
+    geometry_id: Part__Feature208
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_可拆防脱挡圈_PA6CF
+    volume_mm3: 10609.09555932
+  - step_occurrence: 1376
+    step_path:
+    - 2154996
+    - 1376
+    label: V19_左_轮胎_150x35_可换外购
+    geometry_id: Part__Feature209
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_轮胎_150x35_可换外购
+    volume_mm3: 148443.400680707
+  - step_occurrence: 1377
+    step_path:
+    - 2154996
+    - 1377
+    label: V19_左_输出_1_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature210
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_输出_1_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1378
+    step_path:
+    - 2154996
+    - 1378
+    label: V19_左_输出_1_ISO4762_M4x18_简化
+    geometry_id: Part__Feature211
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_输出_1_ISO4762_M4x18_简化
+    volume_mm3: 348.566085116
+  - step_occurrence: 1381
+    step_path:
+    - 2154996
+    - 1381
+    label: V19_左_输出_2_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature214
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_输出_2_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1382
+    step_path:
+    - 2154996
+    - 1382
+    label: V19_左_输出_2_ISO4762_M4x18_简化
+    geometry_id: Part__Feature215
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_输出_2_ISO4762_M4x18_简化
+    volume_mm3: 348.566085116
+  - step_occurrence: 1385
+    step_path:
+    - 2154996
+    - 1385
+    label: V19_左_输出_3_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature218
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_输出_3_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1386
+    step_path:
+    - 2154996
+    - 1386
+    label: V19_左_输出_3_ISO4762_M4x18_简化
+    geometry_id: Part__Feature219
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_输出_3_ISO4762_M4x18_简化
+    volume_mm3: 348.566085116
+  - step_occurrence: 1389
+    step_path:
+    - 2154996
+    - 1389
+    label: V19_左_输出_4_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature222
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_输出_4_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1390
+    step_path:
+    - 2154996
+    - 1390
+    label: V19_左_输出_4_ISO4762_M4x18_简化
+    geometry_id: Part__Feature223
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_输出_4_ISO4762_M4x18_简化
+    volume_mm3: 348.566085116
+  - step_occurrence: 1393
+    step_path:
+    - 2154996
+    - 1393
+    label: V19_左_输出_5_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature226
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_输出_5_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1394
+    step_path:
+    - 2154996
+    - 1394
+    label: V19_左_输出_5_ISO4762_M4x18_简化
+    geometry_id: Part__Feature227
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_输出_5_ISO4762_M4x18_简化
+    volume_mm3: 348.566085116
+  - step_occurrence: 1397
+    step_path:
+    - 2154996
+    - 1397
+    label: V19_左_输出_6_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature230
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_输出_6_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1398
+    step_path:
+    - 2154996
+    - 1398
+    label: V19_左_输出_6_ISO4762_M4x18_简化
+    geometry_id: Part__Feature231
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_输出_6_ISO4762_M4x18_简化
+    volume_mm3: 348.566085116
+  - step_occurrence: 1401
+    step_path:
+    - 2154996
+    - 1401
+    label: V19_左_挡圈_1_ISO7089_M3
+    geometry_id: Part__Feature234
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_1_ISO7089_M3
+    volume_mm3: 15.221016407
+  - step_occurrence: 1402
+    step_path:
+    - 2154996
+    - 1402
+    label: V19_左_挡圈_1_ISO4762_M3x16_简化
+    geometry_id: Part__Feature235
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_1_ISO4762_M3x16_简化
+    volume_mm3: 167.863609598
+  - step_occurrence: 1403
+    step_path:
+    - 2154996
+    - 1403
+    label: V19_左_挡圈_1_ISO4032_M3_简化
+    geometry_id: Part__Feature236
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_1_ISO4032_M3_简化
+    volume_mm3: 45.908843985
+  - step_occurrence: 1404
+    step_path:
+    - 2154996
+    - 1404
+    label: V19_左_挡圈_2_ISO7089_M3
+    geometry_id: Part__Feature237
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_2_ISO7089_M3
+    volume_mm3: 15.221016407
+  - step_occurrence: 1405
+    step_path:
+    - 2154996
+    - 1405
+    label: V19_左_挡圈_2_ISO4762_M3x16_简化
+    geometry_id: Part__Feature238
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_2_ISO4762_M3x16_简化
+    volume_mm3: 167.863609598
+  - step_occurrence: 1406
+    step_path:
+    - 2154996
+    - 1406
+    label: V19_左_挡圈_2_ISO4032_M3_简化
+    geometry_id: Part__Feature239
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_2_ISO4032_M3_简化
+    volume_mm3: 45.908843985
+  - step_occurrence: 1407
+    step_path:
+    - 2154996
+    - 1407
+    label: V19_左_挡圈_3_ISO7089_M3
+    geometry_id: Part__Feature240
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_3_ISO7089_M3
+    volume_mm3: 15.221016407
+  - step_occurrence: 1408
+    step_path:
+    - 2154996
+    - 1408
+    label: V19_左_挡圈_3_ISO4762_M3x16_简化
+    geometry_id: Part__Feature241
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_3_ISO4762_M3x16_简化
+    volume_mm3: 167.863609598
+  - step_occurrence: 1409
+    step_path:
+    - 2154996
+    - 1409
+    label: V19_左_挡圈_3_ISO4032_M3_简化
+    geometry_id: Part__Feature242
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_3_ISO4032_M3_简化
+    volume_mm3: 45.908843985
+  - step_occurrence: 1410
+    step_path:
+    - 2154996
+    - 1410
+    label: V19_左_挡圈_4_ISO7089_M3
+    geometry_id: Part__Feature243
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_4_ISO7089_M3
+    volume_mm3: 15.221016407
+  - step_occurrence: 1411
+    step_path:
+    - 2154996
+    - 1411
+    label: V19_左_挡圈_4_ISO4762_M3x16_简化
+    geometry_id: Part__Feature244
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_4_ISO4762_M3x16_简化
+    volume_mm3: 167.863609598
+  - step_occurrence: 1412
+    step_path:
+    - 2154996
+    - 1412
+    label: V19_左_挡圈_4_ISO4032_M3_简化
+    geometry_id: Part__Feature245
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_4_ISO4032_M3_简化
+    volume_mm3: 45.908843985
+  - step_occurrence: 1413
+    step_path:
+    - 2154996
+    - 1413
+    label: V19_左_挡圈_5_ISO7089_M3
+    geometry_id: Part__Feature246
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_5_ISO7089_M3
+    volume_mm3: 15.221016407
+  - step_occurrence: 1414
+    step_path:
+    - 2154996
+    - 1414
+    label: V19_左_挡圈_5_ISO4762_M3x16_简化
+    geometry_id: Part__Feature247
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_5_ISO4762_M3x16_简化
+    volume_mm3: 167.863609598
+  - step_occurrence: 1415
+    step_path:
+    - 2154996
+    - 1415
+    label: V19_左_挡圈_5_ISO4032_M3_简化
+    geometry_id: Part__Feature248
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_5_ISO4032_M3_简化
+    volume_mm3: 45.908843985
+  - step_occurrence: 1416
+    step_path:
+    - 2154996
+    - 1416
+    label: V19_左_挡圈_6_ISO7089_M3
+    geometry_id: Part__Feature249
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_6_ISO7089_M3
+    volume_mm3: 15.221016407
+  - step_occurrence: 1417
+    step_path:
+    - 2154996
+    - 1417
+    label: V19_左_挡圈_6_ISO4762_M3x16_简化
+    geometry_id: Part__Feature250
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_6_ISO4762_M3x16_简化
+    volume_mm3: 167.863609598
+  - step_occurrence: 1418
+    step_path:
+    - 2154996
+    - 1418
+    label: V19_左_挡圈_6_ISO4032_M3_简化
+    geometry_id: Part__Feature251
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_左_挡圈_6_ISO4032_M3_简化
+    volume_mm3: 45.908843985
+  right_thigh:
+  - step_occurrence: 1182
+    step_path:
+    - 2154996
+    - 1182
+    label: GOH_右_GO输出盘_厂家STEP
+    geometry_id: Part__Feature003
+    solid_count: 9
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: GOH_右_GO输出盘_厂家STEP
+    volume_mm3: -6991.353199503
+  - step_occurrence: 1325
+    step_path:
+    - 2154996
+    - 1325
+    label: V20_右_大腿_PA6CF一体直装根部
+    geometry_id: Part__Feature158
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_右_大腿_PA6CF一体直装根部
+    volume_mm3: 205132.530734667
+  - step_occurrence: 1330
+    step_path:
+    - 2154996
+    - 1330
+    label: V18_STD_右_C_内圈中隔圈_goBILDA_1522-0010-0060
+    geometry_id: Part__Feature163
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_右_C_内圈中隔圈_goBILDA_1522-0010-0060
+    volume_mm3: 160.598216452
+  - step_occurrence: 1331
+    step_path:
+    - 2154996
+    - 1331
+    label: V18_STD_右_C_内端隔圈_goBILDA_1522-0010-0030
+    geometry_id: Part__Feature164
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_右_C_内端隔圈_goBILDA_1522-0010-0030
+    volume_mm3: 80.016364887
+  - step_occurrence: 1332
+    step_path:
+    - 2154996
+    - 1332
+    label: V18_STD_右_C_外端隔圈_goBILDA_1522-0010-0020
+    geometry_id: Part__Feature165
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_右_C_外端隔圈_goBILDA_1522-0010-0020
+    volume_mm3: 53.155747699
+  - step_occurrence: 1333
+    step_path:
+    - 2154996
+    - 1333
+    label: V18_STD_右_C_ISO7379_8x40_M6_包络
+    geometry_id: Part__Feature166
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_右_C_ISO7379_8x40_M6_包络
+    volume_mm3: 2990.887052158
+  - step_occurrence: 1334
+    step_path:
+    - 2154996
+    - 1334
+    label: V18_STD_右_C_外M8垫片_DIN9021_8p4x24x2
+    geometry_id: Part__Feature167
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_右_C_外M8垫片_DIN9021_8p4x24x2
+    volume_mm3: 793.943295415
+  - step_occurrence: 1335
+    step_path:
+    - 2154996
+    - 1335
+    label: V18_STD_右_C_内M8垫片_DIN9021_8p4x24x2
+    geometry_id: Part__Feature168
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_右_C_内M8垫片_DIN9021_8p4x24x2
+    volume_mm3: 793.943295415
+  - step_occurrence: 1336
+    step_path:
+    - 2154996
+    - 1336
+    label: V18_STD_右_C_ISO7089_M6_6p4x12x1p6
+    geometry_id: Part__Feature169
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_右_C_ISO7089_M6_6p4x12x1p6
+    volume_mm3: 129.48388281
+  - step_occurrence: 1337
+    step_path:
+    - 2154996
+    - 1337
+    label: V18_STD_右_C_DIN985_M6_包络
+    geometry_id: Part__Feature170
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V18_STD_右_C_DIN985_M6_包络
+    volume_mm3: 344.267248311
+  - step_occurrence: 1350
+    step_path:
+    - 2154996
+    - 1350
+    label: V20_STD_右_髋直装_ISO7089_M4垫圈_1
+    geometry_id: Part__Feature183
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_右_髋直装_ISO7089_M4垫圈_1
+    volume_mm3: 39.276191355
+  - step_occurrence: 1351
+    step_path:
+    - 2154996
+    - 1351
+    label: V20_STD_右_髋直装_ISO4762_M4x25_1_旋入深度待核
+    geometry_id: Part__Feature184
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_右_髋直装_ISO4762_M4x25_1_旋入深度待核
+    volume_mm3: 453.253280097
+  - step_occurrence: 1352
+    step_path:
+    - 2154996
+    - 1352
+    label: V20_STD_右_髋直装_ISO7089_M4垫圈_2
+    geometry_id: Part__Feature185
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_右_髋直装_ISO7089_M4垫圈_2
+    volume_mm3: 39.276191355
+  - step_occurrence: 1353
+    step_path:
+    - 2154996
+    - 1353
+    label: V20_STD_右_髋直装_ISO4762_M4x25_2_旋入深度待核
+    geometry_id: Part__Feature186
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_右_髋直装_ISO4762_M4x25_2_旋入深度待核
+    volume_mm3: 453.253280097
+  - step_occurrence: 1354
+    step_path:
+    - 2154996
+    - 1354
+    label: V20_STD_右_髋直装_ISO7089_M4垫圈_3
+    geometry_id: Part__Feature187
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_右_髋直装_ISO7089_M4垫圈_3
+    volume_mm3: 39.276191355
+  - step_occurrence: 1355
+    step_path:
+    - 2154996
+    - 1355
+    label: V20_STD_右_髋直装_ISO4762_M4x25_3_旋入深度待核
+    geometry_id: Part__Feature188
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_右_髋直装_ISO4762_M4x25_3_旋入深度待核
+    volume_mm3: 453.253280097
+  - step_occurrence: 1356
+    step_path:
+    - 2154996
+    - 1356
+    label: V20_STD_右_髋直装_ISO7089_M4垫圈_4
+    geometry_id: Part__Feature189
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_右_髋直装_ISO7089_M4垫圈_4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1357
+    step_path:
+    - 2154996
+    - 1357
+    label: V20_STD_右_髋直装_ISO4762_M4x25_4_旋入深度待核
+    geometry_id: Part__Feature190
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_右_髋直装_ISO4762_M4x25_4_旋入深度待核
+    volume_mm3: 453.253280097
+  - step_occurrence: 1358
+    step_path:
+    - 2154996
+    - 1358
+    label: V20_STD_右_髋直装_ISO7089_M4垫圈_5
+    geometry_id: Part__Feature191
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_右_髋直装_ISO7089_M4垫圈_5
+    volume_mm3: 39.276191355
+  - step_occurrence: 1359
+    step_path:
+    - 2154996
+    - 1359
+    label: V20_STD_右_髋直装_ISO4762_M4x25_5_旋入深度待核
+    geometry_id: Part__Feature192
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_右_髋直装_ISO4762_M4x25_5_旋入深度待核
+    volume_mm3: 453.253280097
+  - step_occurrence: 1360
+    step_path:
+    - 2154996
+    - 1360
+    label: V20_STD_右_髋直装_ISO7089_M4垫圈_6
+    geometry_id: Part__Feature193
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_右_髋直装_ISO7089_M4垫圈_6
+    volume_mm3: 39.276191355
+  - step_occurrence: 1361
+    step_path:
+    - 2154996
+    - 1361
+    label: V20_STD_右_髋直装_ISO4762_M4x25_6_旋入深度待核
+    geometry_id: Part__Feature194
+    solid_count: 1
+    status: mapped
+    reason: A 输出盘及直装件，C 肩轴和内圈夹紧链随大腿叉耳
+    freecad_label: V20_STD_右_髋直装_ISO4762_M4x25_6_旋入深度待核
+    volume_mm3: 453.253280097
+  right_auxiliary:
+  - step_occurrence: 1191
+    step_path:
+    - 2154996
+    - 1191
+    label: V16_右_D_衬套_12x8x10
+    geometry_id: Part__Feature012
+    solid_count: 1
+    status: mapped
+    reason: B 外圈挡圈及 D 的 Φ12 压入衬套随副连杆
+    freecad_label: V16_右_D_衬套_12x8x10
+    volume_mm3: 628.318530718
+  - step_occurrence: 1327
+    step_path:
+    - 2154996
+    - 1327
+    label: V16_右_副连杆_PA6CF_140_20x10_B42轴承座_D30
+    geometry_id: Part__Feature160
+    solid_count: 1
+    status: mapped
+    reason: B 外圈挡圈及 D 的 Φ12 压入衬套随副连杆
+    freecad_label: V16_右_副连杆_PA6CF_140_20x10_B42轴承座_D30
+    volume_mm3: 35578.438697594
+  - step_occurrence: 1368
+    step_path:
+    - 2154996
+    - 1368
+    label: V18_BI_右_6002ZZ_15x32x9_轴承包络
+    geometry_id: Part__Feature201
+    solid_count: 1
+    status: envelope
+    reason: B 轴承为合并包络，预览按副连杆轴承座的外圈归属
+    freecad_label: V18_BI_右_6002ZZ_15x32x9_轴承包络
+    volume_mm3: 5455.375642959
+  - step_occurrence: 1373
+    step_path:
+    - 2154996
+    - 1373
+    label: V18_BI_右_DIN472_32x1p2_孔用挡圈_安装包络
+    geometry_id: Part__Feature206
+    solid_count: 1
+    status: mapped
+    reason: B 外圈挡圈及 D 的 Φ12 压入衬套随副连杆
+    freecad_label: V18_BI_右_DIN472_32x1p2_孔用挡圈_安装包络
+    volume_mm3: 362.474593617
+  right_shin:
+  - step_occurrence: 1185
+    step_path:
+    - 2154996
+    - 1185
+    label: MFW_右_MF9025V2固定端_STEP版本待核实
+    geometry_id: Part__Feature006
+    solid_count: 37
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: MFW_右_MF9025V2固定端_STEP版本待核实
+    volume_mm3: 28638.021808851
+  - step_occurrence: 1192
+    step_path:
+    - 2154996
+    - 1192
+    label: CUS_右_D_精密隔圈_8_1x16x1_8_公差待核
+    geometry_id: Part__Feature013
+    solid_count: 1
+    status: review
+    reason: D 肩轴和螺母垫圈先按小腿夹紧链归属，游隙隔圈待核对
+    freecad_label: CUS_右_D_精密隔圈_8_1x16x1_8_公差待核
+    volume_mm3: 269.157521393
+  - step_occurrence: 1193
+    step_path:
+    - 2154996
+    - 1193
+    label: STD_右_D_ISO7379_肩轴8x20_M6
+    geometry_id: Part__Feature014
+    solid_count: 1
+    status: review
+    reason: D 肩轴和螺母垫圈先按小腿夹紧链归属，游隙隔圈待核对
+    freecad_label: STD_右_D_ISO7379_肩轴8x20_M6
+    volume_mm3: 1934.661338434
+  - step_occurrence: 1194
+    step_path:
+    - 2154996
+    - 1194
+    label: STD_右_D_DIN985_M6_防松螺母
+    geometry_id: Part__Feature015
+    solid_count: 2
+    status: review
+    reason: D 肩轴和螺母垫圈先按小腿夹紧链归属，游隙隔圈待核对
+    freecad_label: STD_右_D_DIN985_M6_防松螺母
+    volume_mm3: 377.078328172
+  - step_occurrence: 1196
+    step_path:
+    - 2154996
+    - 1196
+    label: STD_右_D_ISO7089_M6_平垫圈
+    geometry_id: Part__Feature017
+    solid_count: 1
+    status: review
+    reason: D 肩轴和螺母垫圈先按小腿夹紧链归属，游隙隔圈待核对
+    freecad_label: STD_右_D_ISO7089_M6_平垫圈
+    volume_mm3: 129.48388281
+  - step_occurrence: 1198
+    step_path:
+    - 2154996
+    - 1198
+    label: STD_右_D_ISO7089_M6_平垫圈
+    geometry_id: Part__Feature019
+    solid_count: 1
+    status: review
+    reason: D 肩轴和螺母垫圈先按小腿夹紧链归属，游隙隔圈待核对
+    freecad_label: STD_右_D_ISO7089_M6_平垫圈001
+    volume_mm3: 129.48388281
+  - step_occurrence: 1326
+    step_path:
+    - 2154996
+    - 1326
+    label: V18_右_小腿_双轴承台肩_无压盖
+    geometry_id: Part__Feature159
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V18_右_小腿_双轴承台肩_无压盖
+    volume_mm3: 161043.281180573
+  - step_occurrence: 1328
+    step_path:
+    - 2154996
+    - 1328
+    label: V18_STD_右_C_内_688ZZ_8x16x5_包络
+    geometry_id: Part__Feature161
+    solid_count: 1
+    status: envelope
+    reason: C 轴承为合并包络，预览按小腿轴承座的外圈归属
+    freecad_label: V18_STD_右_C_内_688ZZ_8x16x5_包络
+    volume_mm3: 753.982236862
+  - step_occurrence: 1329
+    step_path:
+    - 2154996
+    - 1329
+    label: V18_STD_右_C_外_688ZZ_8x16x5_包络
+    geometry_id: Part__Feature162
+    solid_count: 1
+    status: envelope
+    reason: C 轴承为合并包络，预览按小腿轴承座的外圈归属
+    freecad_label: V18_STD_右_C_外_688ZZ_8x16x5_包络
+    volume_mm3: 753.982236862
+  - step_occurrence: 1424
+    step_path:
+    - 2154996
+    - 1424
+    label: V19_右_固定端_1_ISO7089_M4
+    geometry_id: Part__Feature257
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_右_固定端_1_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1425
+    step_path:
+    - 2154996
+    - 1425
+    label: V19_右_固定端_1_ISO4762_M4x25_简化
+    geometry_id: Part__Feature258
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_右_固定端_1_ISO4762_M4x25_简化
+    volume_mm3: 436.530679417
+  - step_occurrence: 1428
+    step_path:
+    - 2154996
+    - 1428
+    label: V19_右_固定端_2_ISO7089_M4
+    geometry_id: Part__Feature261
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_右_固定端_2_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1429
+    step_path:
+    - 2154996
+    - 1429
+    label: V19_右_固定端_2_ISO4762_M4x25_简化
+    geometry_id: Part__Feature262
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_右_固定端_2_ISO4762_M4x25_简化
+    volume_mm3: 436.530679417
+  - step_occurrence: 1432
+    step_path:
+    - 2154996
+    - 1432
+    label: V19_右_固定端_3_ISO7089_M4
+    geometry_id: Part__Feature265
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_右_固定端_3_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1433
+    step_path:
+    - 2154996
+    - 1433
+    label: V19_右_固定端_3_ISO4762_M4x25_简化
+    geometry_id: Part__Feature266
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_右_固定端_3_ISO4762_M4x25_简化
+    volume_mm3: 436.530679417
+  - step_occurrence: 1436
+    step_path:
+    - 2154996
+    - 1436
+    label: V19_右_固定端_4_ISO7089_M4
+    geometry_id: Part__Feature269
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_右_固定端_4_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1437
+    step_path:
+    - 2154996
+    - 1437
+    label: V19_右_固定端_4_ISO4762_M4x25_简化
+    geometry_id: Part__Feature270
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_右_固定端_4_ISO4762_M4x25_简化
+    volume_mm3: 436.530679417
+  - step_occurrence: 1440
+    step_path:
+    - 2154996
+    - 1440
+    label: V19_右_固定端_5_ISO7089_M4
+    geometry_id: Part__Feature273
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_右_固定端_5_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1441
+    step_path:
+    - 2154996
+    - 1441
+    label: V19_右_固定端_5_ISO4762_M4x25_简化
+    geometry_id: Part__Feature274
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_右_固定端_5_ISO4762_M4x25_简化
+    volume_mm3: 436.530679417
+  - step_occurrence: 1444
+    step_path:
+    - 2154996
+    - 1444
+    label: V19_右_固定端_6_ISO7089_M4
+    geometry_id: Part__Feature277
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_右_固定端_6_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1445
+    step_path:
+    - 2154996
+    - 1445
+    label: V19_右_固定端_6_ISO4762_M4x25_简化
+    geometry_id: Part__Feature278
+    solid_count: 1
+    status: mapped
+    reason: 小腿及轮电机固定端和相关紧固件，固定线束随小腿
+    freecad_label: V19_右_固定端_6_ISO4762_M4x25_简化
+    volume_mm3: 436.530679417
+  right_wheel:
+  - step_occurrence: 1186
+    step_path:
+    - 2154996
+    - 1186
+    label: MFW_右_MF9025V2转子_STEP版本待核实
+    geometry_id: Part__Feature007
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: MFW_右_MF9025V2转子_STEP版本待核实
+    volume_mm3: 213467.119736235
+  - step_occurrence: 1419
+    step_path:
+    - 2154996
+    - 1419
+    label: V19_右_镂空轮辋_PA6CF
+    geometry_id: Part__Feature252
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_镂空轮辋_PA6CF
+    volume_mm3: 168605.966432813
+  - step_occurrence: 1420
+    step_path:
+    - 2154996
+    - 1420
+    label: V19_右_可拆防脱挡圈_PA6CF
+    geometry_id: Part__Feature253
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_可拆防脱挡圈_PA6CF
+    volume_mm3: 10609.09555932
+  - step_occurrence: 1421
+    step_path:
+    - 2154996
+    - 1421
+    label: V19_右_轮胎_150x35_可换外购
+    geometry_id: Part__Feature254
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_轮胎_150x35_可换外购
+    volume_mm3: 148443.400680707
+  - step_occurrence: 1422
+    step_path:
+    - 2154996
+    - 1422
+    label: V19_右_输出_1_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature255
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_输出_1_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1423
+    step_path:
+    - 2154996
+    - 1423
+    label: V19_右_输出_1_ISO4762_M4x18_简化
+    geometry_id: Part__Feature256
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_输出_1_ISO4762_M4x18_简化
+    volume_mm3: 348.566085116
+  - step_occurrence: 1426
+    step_path:
+    - 2154996
+    - 1426
+    label: V19_右_输出_2_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature259
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_输出_2_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1427
+    step_path:
+    - 2154996
+    - 1427
+    label: V19_右_输出_2_ISO4762_M4x18_简化
+    geometry_id: Part__Feature260
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_输出_2_ISO4762_M4x18_简化
+    volume_mm3: 348.566085116
+  - step_occurrence: 1430
+    step_path:
+    - 2154996
+    - 1430
+    label: V19_右_输出_3_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature263
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_输出_3_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1431
+    step_path:
+    - 2154996
+    - 1431
+    label: V19_右_输出_3_ISO4762_M4x18_简化
+    geometry_id: Part__Feature264
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_输出_3_ISO4762_M4x18_简化
+    volume_mm3: 348.566085116
+  - step_occurrence: 1434
+    step_path:
+    - 2154996
+    - 1434
+    label: V19_右_输出_4_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature267
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_输出_4_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1435
+    step_path:
+    - 2154996
+    - 1435
+    label: V19_右_输出_4_ISO4762_M4x18_简化
+    geometry_id: Part__Feature268
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_输出_4_ISO4762_M4x18_简化
+    volume_mm3: 348.566085116
+  - step_occurrence: 1438
+    step_path:
+    - 2154996
+    - 1438
+    label: V19_右_输出_5_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature271
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_输出_5_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1439
+    step_path:
+    - 2154996
+    - 1439
+    label: V19_右_输出_5_ISO4762_M4x18_简化
+    geometry_id: Part__Feature272
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_输出_5_ISO4762_M4x18_简化
+    volume_mm3: 348.566085116
+  - step_occurrence: 1442
+    step_path:
+    - 2154996
+    - 1442
+    label: V19_右_输出_6_ISO7089_M4_4p3x9x0p8
+    geometry_id: Part__Feature275
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_输出_6_ISO7089_M4_4p3x9x0p8
+    volume_mm3: 39.276191355
+  - step_occurrence: 1443
+    step_path:
+    - 2154996
+    - 1443
+    label: V19_右_输出_6_ISO4762_M4x18_简化
+    geometry_id: Part__Feature276
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_输出_6_ISO4762_M4x18_简化
+    volume_mm3: 348.566085116
+  - step_occurrence: 1446
+    step_path:
+    - 2154996
+    - 1446
+    label: V19_右_挡圈_1_ISO7089_M3
+    geometry_id: Part__Feature279
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_1_ISO7089_M3
+    volume_mm3: 15.221016407
+  - step_occurrence: 1447
+    step_path:
+    - 2154996
+    - 1447
+    label: V19_右_挡圈_1_ISO4762_M3x16_简化
+    geometry_id: Part__Feature280
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_1_ISO4762_M3x16_简化
+    volume_mm3: 167.863609598
+  - step_occurrence: 1448
+    step_path:
+    - 2154996
+    - 1448
+    label: V19_右_挡圈_1_ISO4032_M3_简化
+    geometry_id: Part__Feature281
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_1_ISO4032_M3_简化
+    volume_mm3: 45.908843985
+  - step_occurrence: 1449
+    step_path:
+    - 2154996
+    - 1449
+    label: V19_右_挡圈_2_ISO7089_M3
+    geometry_id: Part__Feature282
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_2_ISO7089_M3
+    volume_mm3: 15.221016407
+  - step_occurrence: 1450
+    step_path:
+    - 2154996
+    - 1450
+    label: V19_右_挡圈_2_ISO4762_M3x16_简化
+    geometry_id: Part__Feature283
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_2_ISO4762_M3x16_简化
+    volume_mm3: 167.863609598
+  - step_occurrence: 1451
+    step_path:
+    - 2154996
+    - 1451
+    label: V19_右_挡圈_2_ISO4032_M3_简化
+    geometry_id: Part__Feature284
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_2_ISO4032_M3_简化
+    volume_mm3: 45.908843985
+  - step_occurrence: 1452
+    step_path:
+    - 2154996
+    - 1452
+    label: V19_右_挡圈_3_ISO7089_M3
+    geometry_id: Part__Feature285
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_3_ISO7089_M3
+    volume_mm3: 15.221016407
+  - step_occurrence: 1453
+    step_path:
+    - 2154996
+    - 1453
+    label: V19_右_挡圈_3_ISO4762_M3x16_简化
+    geometry_id: Part__Feature286
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_3_ISO4762_M3x16_简化
+    volume_mm3: 167.863609598
+  - step_occurrence: 1454
+    step_path:
+    - 2154996
+    - 1454
+    label: V19_右_挡圈_3_ISO4032_M3_简化
+    geometry_id: Part__Feature287
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_3_ISO4032_M3_简化
+    volume_mm3: 45.908843985
+  - step_occurrence: 1455
+    step_path:
+    - 2154996
+    - 1455
+    label: V19_右_挡圈_4_ISO7089_M3
+    geometry_id: Part__Feature288
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_4_ISO7089_M3
+    volume_mm3: 15.221016407
+  - step_occurrence: 1456
+    step_path:
+    - 2154996
+    - 1456
+    label: V19_右_挡圈_4_ISO4762_M3x16_简化
+    geometry_id: Part__Feature289
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_4_ISO4762_M3x16_简化
+    volume_mm3: 167.863609598
+  - step_occurrence: 1457
+    step_path:
+    - 2154996
+    - 1457
+    label: V19_右_挡圈_4_ISO4032_M3_简化
+    geometry_id: Part__Feature290
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_4_ISO4032_M3_简化
+    volume_mm3: 45.908843985
+  - step_occurrence: 1458
+    step_path:
+    - 2154996
+    - 1458
+    label: V19_右_挡圈_5_ISO7089_M3
+    geometry_id: Part__Feature291
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_5_ISO7089_M3
+    volume_mm3: 15.221016407
+  - step_occurrence: 1459
+    step_path:
+    - 2154996
+    - 1459
+    label: V19_右_挡圈_5_ISO4762_M3x16_简化
+    geometry_id: Part__Feature292
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_5_ISO4762_M3x16_简化
+    volume_mm3: 167.863609598
+  - step_occurrence: 1460
+    step_path:
+    - 2154996
+    - 1460
+    label: V19_右_挡圈_5_ISO4032_M3_简化
+    geometry_id: Part__Feature293
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_5_ISO4032_M3_简化
+    volume_mm3: 45.908843985
+  - step_occurrence: 1461
+    step_path:
+    - 2154996
+    - 1461
+    label: V19_右_挡圈_6_ISO7089_M3
+    geometry_id: Part__Feature294
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_6_ISO7089_M3
+    volume_mm3: 15.221016407
+  - step_occurrence: 1462
+    step_path:
+    - 2154996
+    - 1462
+    label: V19_右_挡圈_6_ISO4762_M3x16_简化
+    geometry_id: Part__Feature295
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_6_ISO4762_M3x16_简化
+    volume_mm3: 167.863609598
+  - step_occurrence: 1463
+    step_path:
+    - 2154996
+    - 1463
+    label: V19_右_挡圈_6_ISO4032_M3_简化
+    geometry_id: Part__Feature296
+    solid_count: 1
+    status: mapped
+    reason: 轮转子、轮辋、轮胎、防脱挡圈及其紧固件
+    freecad_label: V19_右_挡圈_6_ISO4032_M3_简化
+    volume_mm3: 45.908843985
+  gimbal_yaw:
+  - step_occurrence: 1224
+    step_path:
+    - 2154996
+    - 1224
+    label: G1_61803_17x26x5_轴承简化外形
+    geometry_id: Part__Feature058
+    solid_count: 1
+    status: envelope
+    reason: Pitch 轴承为合并包络，预览按外圈装于 U 架，内外圈质量待拆分
+    freecad_label: G1_61803_17x26x5_轴承简化外形
+    volume_mm3: 1519.745446174
+  - step_occurrence: 1225
+    step_path:
+    - 2154996
+    - 1225
+    label: G1_QD4310_V6p2_定子驱动端盖_厂家STEP
+    geometry_id: Part__Feature059
+    solid_count: 455
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: G1_QD4310_V6p2_定子驱动端盖_厂家STEP
+    volume_mm3: 22874.812226117
+  - step_occurrence: 1227
+    step_path:
+    - 2154996
+    - 1227
+    label: G1_QD后盖安装垫片_0p53_孔2p7
+    geometry_id: Part__Feature061
+    solid_count: 4
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: G1_QD后盖安装垫片_0p53_孔2p7
+    volume_mm3: 47.794396782
+  - step_occurrence: 1486
+    step_path:
+    - 2154996
+    - 1486
+    label: GI19_上部一体U架_底6_侧8_根部R10
+    geometry_id: Part__Feature319
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GI19_上部一体U架_底6_侧8_根部R10
+    volume_mm3: 150890.612185659
+  - step_occurrence: 1488
+    step_path:
+    - 2154996
+    - 1488
+    label: GI19_输出_1_ISO7089_M4
+    geometry_id: Part__Feature321
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GI19_输出_1_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1489
+    step_path:
+    - 2154996
+    - 1489
+    label: GI19_输出_1_ISO4762_M4x16
+    geometry_id: Part__Feature322
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GI19_输出_1_ISO4762_M4x16
+    volume_mm3: 339.411512588
+  - step_occurrence: 1490
+    step_path:
+    - 2154996
+    - 1490
+    label: GI19_输出_2_ISO7089_M4
+    geometry_id: Part__Feature323
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GI19_输出_2_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1491
+    step_path:
+    - 2154996
+    - 1491
+    label: GI19_输出_2_ISO4762_M4x16
+    geometry_id: Part__Feature324
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GI19_输出_2_ISO4762_M4x16
+    volume_mm3: 339.411512588
+  - step_occurrence: 1492
+    step_path:
+    - 2154996
+    - 1492
+    label: GI19_输出_3_ISO7089_M4
+    geometry_id: Part__Feature325
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GI19_输出_3_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1493
+    step_path:
+    - 2154996
+    - 1493
+    label: GI19_输出_3_ISO4762_M4x16
+    geometry_id: Part__Feature326
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GI19_输出_3_ISO4762_M4x16
+    volume_mm3: 339.411512588
+  - step_occurrence: 1494
+    step_path:
+    - 2154996
+    - 1494
+    label: GI19_输出_4_ISO7089_M4
+    geometry_id: Part__Feature327
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GI19_输出_4_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1495
+    step_path:
+    - 2154996
+    - 1495
+    label: GI19_输出_4_ISO4762_M4x16
+    geometry_id: Part__Feature328
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GI19_输出_4_ISO4762_M4x16
+    volume_mm3: 339.411512588
+  - step_occurrence: 1496
+    step_path:
+    - 2154996
+    - 1496
+    label: GI19_输出_5_ISO7089_M4
+    geometry_id: Part__Feature329
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GI19_输出_5_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1497
+    step_path:
+    - 2154996
+    - 1497
+    label: GI19_输出_5_ISO4762_M4x16
+    geometry_id: Part__Feature330
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GI19_输出_5_ISO4762_M4x16
+    volume_mm3: 339.411512588
+  - step_occurrence: 1498
+    step_path:
+    - 2154996
+    - 1498
+    label: GI19_输出_6_ISO7089_M4
+    geometry_id: Part__Feature331
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GI19_输出_6_ISO7089_M4
+    volume_mm3: 39.276191355
+  - step_occurrence: 1499
+    step_path:
+    - 2154996
+    - 1499
+    label: GI19_输出_6_ISO4762_M4x16
+    geometry_id: Part__Feature332
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GI19_输出_6_ISO4762_M4x16
+    volume_mm3: 339.411512588
+  - step_occurrence: 1500
+    step_path:
+    - 2154996
+    - 1500
+    label: GP19_定子_1_ISO7089_M2p5_0p5
+    geometry_id: Part__Feature333
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GP19_定子_1_ISO7089_M2p5_0p5
+    volume_mm3: 11.274390636
+  - step_occurrence: 1501
+    step_path:
+    - 2154996
+    - 1501
+    label: GP19_定子_1_ISO4762_M2p5x14_旋入3p8
+    geometry_id: Part__Feature334
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GP19_定子_1_ISO4762_M2p5x14_旋入3p8
+    volume_mm3: 102.819315179
+  - step_occurrence: 1502
+    step_path:
+    - 2154996
+    - 1502
+    label: GP19_定子_2_ISO7089_M2p5_0p5
+    geometry_id: Part__Feature335
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GP19_定子_2_ISO7089_M2p5_0p5
+    volume_mm3: 11.274390636
+  - step_occurrence: 1503
+    step_path:
+    - 2154996
+    - 1503
+    label: GP19_定子_2_ISO4762_M2p5x14_旋入3p8
+    geometry_id: Part__Feature336
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GP19_定子_2_ISO4762_M2p5x14_旋入3p8
+    volume_mm3: 102.819315179
+  - step_occurrence: 1504
+    step_path:
+    - 2154996
+    - 1504
+    label: GP19_定子_3_ISO7089_M2p5_0p5
+    geometry_id: Part__Feature337
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GP19_定子_3_ISO7089_M2p5_0p5
+    volume_mm3: 11.274390636
+  - step_occurrence: 1505
+    step_path:
+    - 2154996
+    - 1505
+    label: GP19_定子_3_ISO4762_M2p5x14_旋入3p8
+    geometry_id: Part__Feature338
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GP19_定子_3_ISO4762_M2p5x14_旋入3p8
+    volume_mm3: 102.819315179
+  - step_occurrence: 1506
+    step_path:
+    - 2154996
+    - 1506
+    label: GP19_定子_4_ISO7089_M2p5_0p5
+    geometry_id: Part__Feature339
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GP19_定子_4_ISO7089_M2p5_0p5
+    volume_mm3: 11.274390636
+  - step_occurrence: 1507
+    step_path:
+    - 2154996
+    - 1507
+    label: GP19_定子_4_ISO4762_M2p5x14_旋入3p8
+    geometry_id: Part__Feature340
+    solid_count: 1
+    status: mapped
+    reason: U 架随 Yaw 输出，Pitch 固定端及其紧固件随 U 架
+    freecad_label: GP19_定子_4_ISO4762_M2p5x14_旋入3p8
+    volume_mm3: 102.819315179
+  gimbal_pitch:
+  - step_occurrence: 1226
+    step_path:
+    - 2154996
+    - 1226
+    label: G1_QD4310_V6p2_转子_厂家STEP
+    geometry_id: Part__Feature060
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: G1_QD4310_V6p2_转子_厂家STEP
+    volume_mm3: 12555.193730379
+  - step_occurrence: 1228
+    step_path:
+    - 2154996
+    - 1228
+    label: G1_Pitch输出连接盘_4孔PCD25_厚3
+    geometry_id: Part__Feature062
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: G1_Pitch输出连接盘_4孔PCD25_厚3
+    volume_mm3: 2144.419729414
+  - step_occurrence: 1229
+    step_path:
+    - 2154996
+    - 1229
+    label: G1_相机俯仰托架_70宽相机_深度可调
+    geometry_id: Part__Feature063
+    solid_count: 3
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: G1_相机俯仰托架_70宽相机_深度可调
+    volume_mm3: 27519.346854399
+  - step_occurrence: 1230
+    step_path:
+    - 2154996
+    - 1230
+    label: G1_相机头占位_72宽60高50深_相机实物待定
+    geometry_id: Part__Feature064
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: G1_相机头占位_72宽60高50深_相机实物待定
+    volume_mm3: 33645.069465829
+  - step_occurrence: 1231
+    step_path:
+    - 2154996
+    - 1231
+    label: G1_相机PCB_70x50_位置可调占位
+    geometry_id: Part__Feature065
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: G1_相机PCB_70x50_位置可调占位
+    volume_mm3: 5600.0
+  - step_occurrence: 1232
+    step_path:
+    - 2154996
+    - 1232
+    label: G1_镜头_24直径占位_光轴朝前
+    geometry_id: Part__Feature066
+    solid_count: 2
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: G1_镜头_24直径占位_光轴朝前
+    volume_mm3: 3148.221414089
+  - step_occurrence: 1508
+    step_path:
+    - 2154996
+    - 1508
+    label: GP19_转子_1_垫片1_ISO7089_M3_0p5
+    geometry_id: Part__Feature341
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_1_垫片1_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1509
+    step_path:
+    - 2154996
+    - 1509
+    label: GP19_转子_1_垫片2_ISO7089_M3_0p5
+    geometry_id: Part__Feature342
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_1_垫片2_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1510
+    step_path:
+    - 2154996
+    - 1510
+    label: GP19_转子_1_ISO4762_M3x10_旋入3
+    geometry_id: Part__Feature343
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_1_ISO4762_M3x10_旋入3
+    volume_mm3: 131.351906838
+  - step_occurrence: 1511
+    step_path:
+    - 2154996
+    - 1511
+    label: GP19_转子_2_垫片1_ISO7089_M3_0p5
+    geometry_id: Part__Feature344
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_2_垫片1_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1512
+    step_path:
+    - 2154996
+    - 1512
+    label: GP19_转子_2_垫片2_ISO7089_M3_0p5
+    geometry_id: Part__Feature345
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_2_垫片2_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1513
+    step_path:
+    - 2154996
+    - 1513
+    label: GP19_转子_2_ISO4762_M3x10_旋入3
+    geometry_id: Part__Feature346
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_2_ISO4762_M3x10_旋入3
+    volume_mm3: 131.351906838
+  - step_occurrence: 1514
+    step_path:
+    - 2154996
+    - 1514
+    label: GP19_转子_3_垫片1_ISO7089_M3_0p5
+    geometry_id: Part__Feature347
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_3_垫片1_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1515
+    step_path:
+    - 2154996
+    - 1515
+    label: GP19_转子_3_垫片2_ISO7089_M3_0p5
+    geometry_id: Part__Feature348
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_3_垫片2_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1516
+    step_path:
+    - 2154996
+    - 1516
+    label: GP19_转子_3_ISO4762_M3x10_旋入3
+    geometry_id: Part__Feature349
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_3_ISO4762_M3x10_旋入3
+    volume_mm3: 131.351906838
+  - step_occurrence: 1517
+    step_path:
+    - 2154996
+    - 1517
+    label: GP19_转子_4_垫片1_ISO7089_M3_0p5
+    geometry_id: Part__Feature350
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_4_垫片1_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1518
+    step_path:
+    - 2154996
+    - 1518
+    label: GP19_转子_4_垫片2_ISO7089_M3_0p5
+    geometry_id: Part__Feature351
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_4_垫片2_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1519
+    step_path:
+    - 2154996
+    - 1519
+    label: GP19_转子_4_ISO4762_M3x10_旋入3
+    geometry_id: Part__Feature352
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_4_ISO4762_M3x10_旋入3
+    volume_mm3: 131.351906838
+  - step_occurrence: 1520
+    step_path:
+    - 2154996
+    - 1520
+    label: GP19_转子_5_垫片1_ISO7089_M3_0p5
+    geometry_id: Part__Feature353
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_5_垫片1_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1521
+    step_path:
+    - 2154996
+    - 1521
+    label: GP19_转子_5_垫片2_ISO7089_M3_0p5
+    geometry_id: Part__Feature354
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_5_垫片2_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1522
+    step_path:
+    - 2154996
+    - 1522
+    label: GP19_转子_5_ISO4762_M3x10_旋入3
+    geometry_id: Part__Feature355
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_5_ISO4762_M3x10_旋入3
+    volume_mm3: 131.351906838
+  - step_occurrence: 1523
+    step_path:
+    - 2154996
+    - 1523
+    label: GP19_转子_6_垫片1_ISO7089_M3_0p5
+    geometry_id: Part__Feature356
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_6_垫片1_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1524
+    step_path:
+    - 2154996
+    - 1524
+    label: GP19_转子_6_垫片2_ISO7089_M3_0p5
+    geometry_id: Part__Feature357
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_6_垫片2_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1525
+    step_path:
+    - 2154996
+    - 1525
+    label: GP19_转子_6_ISO4762_M3x10_旋入3
+    geometry_id: Part__Feature358
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_6_ISO4762_M3x10_旋入3
+    volume_mm3: 131.351906838
+  - step_occurrence: 1526
+    step_path:
+    - 2154996
+    - 1526
+    label: GP19_转子_7_垫片1_ISO7089_M3_0p5
+    geometry_id: Part__Feature359
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_7_垫片1_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1527
+    step_path:
+    - 2154996
+    - 1527
+    label: GP19_转子_7_垫片2_ISO7089_M3_0p5
+    geometry_id: Part__Feature360
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_7_垫片2_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1528
+    step_path:
+    - 2154996
+    - 1528
+    label: GP19_转子_7_ISO4762_M3x10_旋入3
+    geometry_id: Part__Feature361
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_7_ISO4762_M3x10_旋入3
+    volume_mm3: 131.351906838
+  - step_occurrence: 1529
+    step_path:
+    - 2154996
+    - 1529
+    label: GP19_转子_8_垫片1_ISO7089_M3_0p5
+    geometry_id: Part__Feature362
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_8_垫片1_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1530
+    step_path:
+    - 2154996
+    - 1530
+    label: GP19_转子_8_垫片2_ISO7089_M3_0p5
+    geometry_id: Part__Feature363
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_8_垫片2_ISO7089_M3_0p5
+    volume_mm3: 15.221016407
+  - step_occurrence: 1531
+    step_path:
+    - 2154996
+    - 1531
+    label: GP19_转子_8_ISO4762_M3x10_旋入3
+    geometry_id: Part__Feature364
+    solid_count: 1
+    status: mapped
+    reason: Pitch 输出盘、托架和相机随俯仰轴
+    freecad_label: GP19_转子_8_ISO4762_M3x10_旋入3
+    volume_mm3: 131.351906838

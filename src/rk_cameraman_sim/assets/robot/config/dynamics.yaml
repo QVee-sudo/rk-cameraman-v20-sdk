@@ -1,0 +1,795 @@
+status: approved_initial_estimate
+source_sha256: 027b9c83522f735d96bebf298293fecb9b2917c4c6f74612a1d76fd75d3a2571
+inertia_frame: Tensor about each link CoM in the D2 link axes. Whole-robot tensors
+  use base_link axes.
+units:
+  length: m
+  mass: kg
+  inertia: kg*m^2
+  angle: rad
+  torque: N*m
+design_mass_reference_kg: 8.0
+case_note: 低/高是当前假设同时取低/高得到的敏感性场景。质量按手册测试电池方案，电池装配位置取 CAD 包络。
+link_inertial:
+  base_link:
+    mass_kg: 4.528162237
+    center_of_mass_m:
+    - 0.0058039534477
+    - 0.0030409069557
+    - 0.0047839363487
+    central_inertia_kg_m2:
+    - - 0.0421158561005
+      - 0.0013226847574
+      - -0.0030065081854
+    - - 0.0013226847574
+      - 0.0291886051671
+      - 0.0005054879725
+    - - -0.0030065081854
+      - 0.0005054879725
+      - 0.0449138297876
+    principal_inertia_kg_m2:
+    - 0.0290120743332
+    - 0.0403706366037
+    - 0.0468355801184
+    mass_sensitivity_kg:
+      low: 3.604435521
+      nominal: 4.528162237
+      high: 5.523278998
+  left_thigh:
+    mass_kg: 0.267593408
+    center_of_mass_m:
+    - -0.0445679744945
+    - 0.0057529397945
+    - -0.0353824554028
+    central_inertia_kg_m2:
+    - - 0.0004246185168
+      - -5.17167506e-05
+      - -0.0004085928871
+    - - -5.17167506e-05
+      - 0.0009238375622
+      - -4.09456907e-05
+    - - -0.0004085928871
+      - -4.09456907e-05
+      - 0.0006147710929
+    principal_inertia_kg_m2:
+    - 9.49366706e-05
+    - 0.0009290860309
+    - 0.0009392044704
+    mass_sensitivity_kg:
+      low: 0.219395109
+      nominal: 0.267593408
+      high: 0.303811215
+  left_auxiliary:
+    mass_kg: 0.069802125
+    center_of_mass_m:
+    - -0.024617187437
+    - 0.000388113778
+    - -0.0311442250841
+    central_inertia_kg_m2:
+    - - 0.000131473319
+      - -6.704301e-07
+      - -9.93977162e-05
+    - - -6.704301e-07
+      - 0.000214449475
+      - -8.481889e-07
+    - - -9.93977162e-05
+      - -8.481889e-07
+      - 8.4287627e-05
+    principal_inertia_kg_m2:
+    - 5.7155447e-06
+    - 0.0002100398014
+    - 0.000214455075
+    mass_sensitivity_kg:
+      low: 0.055798327
+      nominal: 0.069802125
+      high: 0.082767818
+  left_shin:
+    mass_kg: 0.689650368
+    center_of_mass_m:
+    - 0.108163615397
+    - -0.000661313426
+    - -0.0905894841529
+    central_inertia_kg_m2:
+    - - 0.0010919691165
+      - 1.3435592e-06
+      - 0.0008453620467
+    - - 1.3435592e-06
+      - 0.0024226882159
+      - -4.625009e-07
+    - - 0.0008453620467
+      - -4.625009e-07
+      - 0.0013937769587
+    principal_inertia_kg_m2:
+    - 0.0003841469654
+    - 0.0021015974424
+    - 0.0024226898832
+    mass_sensitivity_kg:
+      low: 0.637241679
+      nominal: 0.689650368
+      high: 0.736712728
+  left_wheel:
+    mass_kg: 0.811645753
+    center_of_mass_m:
+    - 5.464261e-07
+    - -0.005609181554
+    - -2.3921616e-06
+    central_inertia_kg_m2:
+    - - 0.0010370182465
+      - -4.1553e-09
+      - -7.567e-09
+    - - -4.1553e-09
+      - 0.001771456846
+      - 1.81914e-08
+    - - -7.567e-09
+      - 1.81914e-08
+      - 0.0010370496471
+    principal_inertia_kg_m2:
+    - 0.0010370165181
+    - 0.001037051375
+    - 0.0017714568465
+    mass_sensitivity_kg:
+      low: 0.661449475
+      nominal: 0.811645753
+      high: 0.945766972
+  right_thigh:
+    mass_kg: 0.267593408
+    center_of_mass_m:
+    - -0.0492613393572
+    - -0.0057529397945
+    - -0.028487584688
+    central_inertia_kg_m2:
+    - - 0.00031062592
+      - 5.7131526e-05
+      - -0.0003637002228
+    - - 5.7131526e-05
+      - 0.0009238376864
+      - 3.29721022e-05
+    - - -0.0003637002228
+      - 3.29721022e-05
+      - 0.0007287638139
+    principal_inertia_kg_m2:
+    - 9.49366966e-05
+    - 0.0009290864776
+    - 0.0009392042461
+    mass_sensitivity_kg:
+      low: 0.219395109
+      nominal: 0.267593408
+      high: 0.303811215
+  right_auxiliary:
+    mass_kg: 0.069802125
+    center_of_mass_m:
+    - -0.0286843333127
+    - -0.000388113778
+    - -0.0274440830746
+    central_inertia_kg_m2:
+    - - 0.0001033679175
+      - 7.811957e-07
+      - -0.000102059616
+    - - 7.811957e-07
+      - 0.000214449475
+      - 7.474184e-07
+    - - -0.000102059616
+      - 7.474184e-07
+      - 0.0001123930285
+    principal_inertia_kg_m2:
+    - 5.7155447e-06
+    - 0.0002100398014
+    - 0.000214455075
+    mass_sensitivity_kg:
+      low: 0.055798327
+      nominal: 0.069802125
+      high: 0.082767818
+  right_shin:
+    mass_kg: 0.689650368
+    center_of_mass_m:
+    - 0.1202153731712
+    - 0.000661313426
+    - -0.073851786628
+    central_inertia_kg_m2:
+    - - 0.0008549207857
+      - -8.647105e-07
+      - 0.0007660953163
+    - - -8.647105e-07
+      - 0.0024226882159
+      - 1.1275345e-06
+    - - 0.0007660953163
+      - 1.1275345e-06
+      - 0.0016308252894
+    principal_inertia_kg_m2:
+    - 0.0003841469654
+    - 0.0021015974424
+    - 0.0024226898832
+    mass_sensitivity_kg:
+      low: 0.637241679
+      nominal: 0.689650368
+      high: 0.736712728
+  right_wheel:
+    mass_kg: 0.811645753
+    center_of_mass_m:
+    - 2.1342542e-06
+    - 0.005609181554
+    - -1.2107756e-06
+    central_inertia_kg_m2:
+    - - 0.0010370428889
+      - 1.62301e-08
+      - -1.49599e-08
+    - - 1.62301e-08
+      - 0.001771456846
+      - -9.2074e-09
+    - - -1.49599e-08
+      - -9.2074e-09
+      - 0.0010370250047
+    principal_inertia_kg_m2:
+    - 0.0010370165181
+    - 0.001037051375
+    - 0.0017714568465
+    mass_sensitivity_kg:
+      low: 0.661449475
+      nominal: 0.811645753
+      high: 0.945766972
+  gimbal_yaw:
+    mass_kg: 0.244366011
+    center_of_mass_m:
+    - -2.59277251e-05
+    - 0.0306330031424
+    - 0.0400134058407
+    central_inertia_kg_m2:
+    - - 0.0007225219701
+      - 2.817961e-07
+      - 1.532775e-07
+    - - 2.817961e-07
+      - 0.0002657424545
+      - -0.0001199409876
+    - - 1.532775e-07
+      - -0.0001199409876
+      - 0.0005881021012
+    principal_inertia_kg_m2:
+    - 0.0002260122068
+    - 0.0006278321139
+    - 0.000722522205
+    mass_sensitivity_kg:
+      low: 0.201030179
+      nominal: 0.244366011
+      high: 0.280846308
+  gimbal_pitch:
+    mass_kg: 0.204951985
+    center_of_mass_m:
+    - 0.0052572205062
+    - 0.0145765109615
+    - -0.0021120379976
+    central_inertia_kg_m2:
+    - - 0.0002626724773
+      - 1.57058667e-05
+      - -2.2958465e-06
+    - - 1.57058667e-05
+      - 0.0001369874351
+      - -5.4036038e-06
+    - - -2.2958465e-06
+      - -5.4036038e-06
+      - 0.00025917001
+    principal_inertia_kg_m2:
+    - 0.0001348466158
+    - 0.0002580605341
+    - 0.0002659227725
+    mass_sensitivity_kg:
+      low: 0.1399479
+      nominal: 0.204951985
+      high: 0.299681197
+whole_robot_45_deg:
+  low:
+    mass_kg: 7.093182779
+    center_of_mass_m:
+    - 0.0053546270148
+    - 0.0028394856109
+    - -0.0685972270688
+    central_inertia_kg_m2:
+    - - 0.2056561422707
+      - 0.0003918004366
+      - -0.0067404293977
+    - - 0.0003918004366
+      - 0.1246068255126
+      - -0.0025271101753
+    - - -0.0067404293977
+      - -0.0025271101753
+      - 0.1203839156169
+    principal_inertia_kg_m2:
+    - 0.1187890931699
+    - 0.125667882978
+    - 0.2061899072523
+  nominal:
+    mass_kg: 8.654863542
+    center_of_mass_m:
+    - 0.0048722398772
+    - 0.0028010689673
+    - -0.0642694807397
+    central_inertia_kg_m2:
+    - - 0.2455014916204
+      - 0.0005994530309
+      - -0.0078561892536
+    - - 0.0005994530309
+      - 0.1519033176662
+      - -0.0028630383452
+    - - -0.0078561892536
+      - -0.0028630383452
+      - 0.1441653074042
+    principal_inertia_kg_m2:
+    - 0.1427020199298
+    - 0.152754060966
+    - 0.2461140357951
+  high:
+    mass_kg: 10.241923971
+    center_of_mass_m:
+    - 0.0047576861742
+    - 0.0026300446014
+    - -0.0593609618653
+    central_inertia_kg_m2:
+    - - 0.2847745773489
+      - 0.0007978512077
+      - -0.0090946510218
+    - - 0.0007978512077
+      - 0.1806896795872
+      - -0.0031022329075
+    - - -0.0090946510218
+      - -0.0031022329075
+      - 0.1663762763549
+    principal_inertia_kg_m2:
+    - 0.1650918559717
+    - 0.1812694111815
+    - 0.2854792661378
+whole_robot_cad_pose_nominal:
+  mass_kg: 8.654863542
+  center_of_mass_m:
+  - 0.0051156103372
+  - 0.0028010689673
+  - -0.0489609392654
+  central_inertia_kg_m2:
+  - - 0.2121904370607
+    - 0.000794126091
+    - -0.0068228087207
+  - - 0.000794126091
+    - 0.1201490724098
+    - 0.0060725497883
+  - - -0.0068228087207
+    - 0.0060725497883
+    - 0.1457221167075
+  principal_inertia_kg_m2:
+  - 0.1187240878433
+  - 0.1464536472478
+  - 0.2128838910869
+startup:
+  floating_base: true
+  gravity_m_s2:
+  - 0.0
+  - 0.0
+  - -9.81
+  hip_design_deg: 45.0
+  wheel_ground_clearance_m: 0.001
+  pitch_yaw_wheel_angle_rad: 0.0
+  generalized_velocity_rad_s: 0.0
+  base_roll_pitch_yaw_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  note: 水平地面、机身初始水平、双髋 45°。动力学中允许机身倾倒。
+  base_xyz_m:
+  - 0.0
+  - 0.0
+  - 0.291406668145
+  joint_positions_rad_relative_to_cad:
+    left_hip_joint: -0.115191730632
+    left_auxiliary_joint: -0.115996373525
+    left_knee_joint: 0.231252019209
+    left_closure_joint: 0.232056662102
+    left_wheel_joint: 0.0
+    right_hip_joint: -0.261799387799
+    right_auxiliary_joint: -0.254612135843
+    right_knee_joint: 0.527200332642
+    right_closure_joint: 0.520013080686
+    right_wheel_joint: 0.0
+    gimbal_yaw_joint: 0.0
+    gimbal_pitch_joint: 0.0
+  D_anchor_separation_m:
+    left: 7.850462293418876e-17
+    right: 4.3885418357208765e-17
+actuators_reference:
+  hip:
+    joints:
+    - left_hip_joint
+    - right_hip_joint
+    model: GO-M8010-6
+    torque_cap_nm: 12.0
+    speed_cap_rad_s: 4.0
+    viscous_damping_nm_per_rad_s: 0.06
+    coulomb_friction_nm: 0.03
+    catalog:
+      maximum_torque_nm: 23.7
+      maximum_speed_rad_s_24v: 30
+      reduction_ratio: 6.33
+    sources:
+    - unitree_go
+    - v20_manual
+    - estimate
+    note: 仿真力矩上限参考设计手册的静态支撑需求。持续力矩和温升能力待标定。
+  wheel:
+    joints:
+    - left_wheel_joint
+    - right_wheel_joint
+    model: MF9025V2-16T
+    torque_cap_nm: 2.42
+    speed_cap_rad_s: 40.0
+    viscous_damping_nm_per_rad_s: 0.006
+    coulomb_friction_nm: 0.015
+    catalog:
+      rated_voltage_v: 24
+      rated_torque_nm: 2.42
+      peak_torque_nm: 4.5
+      rated_speed_rpm: 490
+      no_load_speed_rpm: 710
+    sources:
+    - lkmtech_mf
+    - v20_manual
+    - estimate
+    note: 使用额定力矩和 3 m/s 设计速度对应的轮轴速度。转子惯量已进入轮 Link。
+  yaw:
+    joints:
+    - gimbal_yaw_joint
+    model: DM-G6220-24V
+    torque_cap_nm: 1.3
+    speed_cap_rad_s: 6.0
+    viscous_damping_nm_per_rad_s: 0.01
+    coulomb_friction_nm: 0.008
+    catalog:
+      rated_torque_nm: 1.3
+      peak_torque_nm_catalog: 2.45
+      peak_torque_nm_product_page: 2.7
+      rated_speed_rpm: 110
+    sources:
+    - damiao_yaw_table
+    - damiao_yaw_site
+    - estimate
+    note: 采用不同厂家资料共有的额定力矩。动作速率按首轮仿真初值。
+  pitch:
+    joints:
+    - gimbal_pitch_joint
+    model: QD4310-V6.2
+    torque_cap_nm: 0.2
+    speed_cap_rad_s: 4.0
+    viscous_damping_nm_per_rad_s: 0.006
+    coulomb_friction_nm: 0.004
+    catalog:
+      rated_torque_nm: 0.2
+      stall_torque_nm: 0.3
+      rated_speed_rpm: 500
+      peak_speed_rpm: 800
+    sources:
+    - qdrive_pitch
+    - estimate
+    note: 按 QD4310 官网额定力矩。速率为云台调试初值，完成实机配平后再校准。
+joints:
+  left_hip_joint:
+    role: active
+    stage_group: hip
+    type: revolute
+    cad_relative_position_range_rad:
+    - -0.37699111843077804
+    - 0.1466076571675208
+    physical_hard_limits_rad: null
+    command_torque_cap_nm: 12.0
+    simulation_speed_cap_rad_s: 4.0
+    viscous_damping_nm_per_rad_s: 0.06
+    coulomb_friction_nm: 0.03
+    tracking_drive: null
+    motor_model: GO-M8010-6
+  right_hip_joint:
+    role: active
+    stage_group: hip
+    type: revolute
+    cad_relative_position_range_rad:
+    - -0.5235987755982964
+    - 0.0
+    physical_hard_limits_rad: null
+    command_torque_cap_nm: 12.0
+    simulation_speed_cap_rad_s: 4.0
+    viscous_damping_nm_per_rad_s: 0.06
+    coulomb_friction_nm: 0.03
+    tracking_drive: null
+    motor_model: GO-M8010-6
+  left_wheel_joint:
+    role: active
+    stage_group: wheel
+    type: continuous
+    cad_relative_position_range_rad: null
+    physical_hard_limits_rad: null
+    command_torque_cap_nm: 2.42
+    simulation_speed_cap_rad_s: 40.0
+    viscous_damping_nm_per_rad_s: 0.006
+    coulomb_friction_nm: 0.015
+    tracking_drive: null
+    motor_model: MF9025V2-16T
+  right_wheel_joint:
+    role: active
+    stage_group: wheel
+    type: continuous
+    cad_relative_position_range_rad: null
+    physical_hard_limits_rad: null
+    command_torque_cap_nm: 2.42
+    simulation_speed_cap_rad_s: 40.0
+    viscous_damping_nm_per_rad_s: 0.006
+    coulomb_friction_nm: 0.015
+    tracking_drive: null
+    motor_model: MF9025V2-16T
+  gimbal_yaw_joint:
+    role: active
+    stage_group: yaw
+    type: revolute
+    cad_relative_position_range_rad:
+    - -2.356194490192345
+    - 2.356194490192345
+    physical_hard_limits_rad: null
+    command_torque_cap_nm: 1.3
+    simulation_speed_cap_rad_s: 6.0
+    viscous_damping_nm_per_rad_s: 0.01
+    coulomb_friction_nm: 0.008
+    tracking_drive: null
+    motor_model: DM-G6220-24V
+  gimbal_pitch_joint:
+    role: active
+    stage_group: pitch
+    type: revolute
+    cad_relative_position_range_rad:
+    - -1.0471975511965976
+    - 1.0471975511965976
+    physical_hard_limits_rad: null
+    command_torque_cap_nm: 0.2
+    simulation_speed_cap_rad_s: 4.0
+    viscous_damping_nm_per_rad_s: 0.006
+    coulomb_friction_nm: 0.004
+    tracking_drive: null
+    motor_model: QD4310-V6.2
+  left_auxiliary_joint:
+    role: passive
+    stage_group: B
+    type: revolute
+    cad_relative_position_range_rad: null
+    physical_hard_limits_rad: null
+    command_torque_cap_nm: null
+    simulation_speed_cap_rad_s: null
+    viscous_damping_nm_per_rad_s: 0.012
+    coulomb_friction_nm: 0.005
+    tracking_drive: null
+    motor_model: null
+  right_auxiliary_joint:
+    role: passive
+    stage_group: B
+    type: revolute
+    cad_relative_position_range_rad: null
+    physical_hard_limits_rad: null
+    command_torque_cap_nm: null
+    simulation_speed_cap_rad_s: null
+    viscous_damping_nm_per_rad_s: 0.012
+    coulomb_friction_nm: 0.005
+    tracking_drive: null
+    motor_model: null
+  left_knee_joint:
+    role: passive
+    stage_group: C
+    type: revolute
+    cad_relative_position_range_rad: null
+    physical_hard_limits_rad: null
+    command_torque_cap_nm: null
+    simulation_speed_cap_rad_s: null
+    viscous_damping_nm_per_rad_s: 0.01
+    coulomb_friction_nm: 0.004
+    tracking_drive: null
+    motor_model: null
+  right_knee_joint:
+    role: passive
+    stage_group: C
+    type: revolute
+    cad_relative_position_range_rad: null
+    physical_hard_limits_rad: null
+    command_torque_cap_nm: null
+    simulation_speed_cap_rad_s: null
+    viscous_damping_nm_per_rad_s: 0.01
+    coulomb_friction_nm: 0.004
+    tracking_drive: null
+    motor_model: null
+  left_closure_joint:
+    role: passive
+    stage_group: D
+    type: revolute
+    cad_relative_position_range_rad: null
+    physical_hard_limits_rad: null
+    command_torque_cap_nm: null
+    simulation_speed_cap_rad_s: null
+    viscous_damping_nm_per_rad_s: 0.008
+    coulomb_friction_nm: 0.005
+    tracking_drive: null
+    motor_model: null
+  right_closure_joint:
+    role: passive
+    stage_group: D
+    type: revolute
+    cad_relative_position_range_rad: null
+    physical_hard_limits_rad: null
+    command_torque_cap_nm: null
+    simulation_speed_cap_rad_s: null
+    viscous_damping_nm_per_rad_s: 0.008
+    coulomb_friction_nm: 0.005
+    tracking_drive: null
+    motor_model: null
+wheel_ground_contact:
+  static_friction: 0.8
+  dynamic_friction: 0.65
+  restitution: 0.02
+  lower_grip_sensitivity:
+    static_friction: 0.5
+    dynamic_friction: 0.4
+  wheel_geometry:
+    shape: cylinder
+    radius_m: 0.075
+    width_m: 0.0346
+    axis_in_wheel_link:
+    - 0.0
+    - 1.0
+    - 0.0
+  note: 轮胎对干燥硬质地面的配对系数初值。后续按仿真器的摩擦组合规则配置并用实物校准。
+wheel_axis_inertia:
+  left_wheel:
+    catalog_reference_kg_m2:
+    - 0.00039576
+    - 0.0004656
+    - 0.00053544
+    rotor_mass_kg:
+    - 0.397360393874
+    - 0.4674828163223
+    - 0.5376052387707
+    stator_mass_kg:
+    - 0.482639606126
+    - 0.4955171836777
+    - 0.5123947612293
+    complete_wheel_axis_inertia_nominal_kg_m2: 0.0017714568509179225
+  right_wheel:
+    catalog_reference_kg_m2:
+    - 0.00039576
+    - 0.0004656
+    - 0.00053544
+    rotor_mass_kg:
+    - 0.397360393874
+    - 0.4674828163223
+    - 0.5376052387707
+    stator_mass_kg:
+    - 0.482639606126
+    - 0.4955171836777
+    - 0.5123947612293
+    complete_wheel_axis_inertia_nominal_kg_m2: 0.0017714568509179204
+static_torque_cross_check:
+  model_note: 髋力矩采用全部质量等效集中机身、双腿均分的简化静态模型。Pitch 为机身水平时的重力矩。
+  hip_support_nm_per_side:
+    '30': 8.027865053074898
+    '45': 9.019704381773568
+    '60': 11.310921341165798
+  hip_max_support_nm_per_side: 11.310921341165798
+  pitch_max_gravity_torque_nm: 0.011391122844246912
+  hip_max_support_nm_per_side_high_mass: 13.385028643838261
+motor_mass_allocations:
+- group: hip
+  mass_kg_by_case:
+  - 0.5
+  - 0.53
+  - 0.56
+  method: corrected_cad_volume
+  components:
+    Part__Feature:
+    - 0.4763545244457
+    - 0.5049357959124
+    - 0.5335170673791
+    Part__Feature001:
+    - 0.0236454755543
+    - 0.0250642040876
+    - 0.0264829326209
+- group: hip
+  mass_kg_by_case:
+  - 0.5
+  - 0.53
+  - 0.56
+  method: corrected_cad_volume
+  components:
+    Part__Feature002:
+    - 0.4763545244457
+    - 0.5049357959124
+    - 0.5335170673791
+    Part__Feature003:
+    - 0.0236454755543
+    - 0.0250642040876
+    - 0.0264829326209
+- group: wheel
+  mass_kg_by_case:
+  - 0.88
+  - 0.963
+  - 1.05
+  method: rotor_axis_inertia
+  components:
+    Part__Feature004:
+    - 0.482639606126
+    - 0.4955171836777
+    - 0.5123947612293
+    Part__Feature005:
+    - 0.397360393874
+    - 0.4674828163223
+    - 0.5376052387707
+- group: wheel
+  mass_kg_by_case:
+  - 0.88
+  - 0.963
+  - 1.05
+  method: rotor_axis_inertia
+  components:
+    Part__Feature006:
+    - 0.482639606126
+    - 0.4955171836777
+    - 0.5123947612293
+    Part__Feature007:
+    - 0.397360393874
+    - 0.4674828163223
+    - 0.5376052387707
+- group: yaw
+  mass_kg_by_case:
+  - 0.47
+  - 0.4935
+  - 0.52
+  method: corrected_cad_volume
+  components:
+    Part__Feature057:
+    - 0.47
+    - 0.4935
+    - 0.52
+- group: pitch
+  mass_kg_by_case:
+  - 0.115
+  - 0.127
+  - 0.14
+  method: corrected_cad_volume
+  components:
+    Part__Feature059:
+    - 0.0742478735632
+    - 0.081995477761
+    - 0.0903887156421
+    Part__Feature060:
+    - 0.0407521264368
+    - 0.045004522239
+    - 0.0496112843579
+unmodeled_geometry_proxies:
+- name: base_cable_harness
+  link: base_link
+  label: 机身主线束质量代理
+  mass_kg:
+  - 0.04
+  - 0.08
+  - 0.15
+  center_link_m:
+  - -0.03
+  - 0.0
+  - 0.025
+  uniform_box_size_m:
+  - 0.18
+  - 0.11
+  - 0.065
+  sources:
+  - v20_manual
+  - estimate
+  note: 机舱内部粗略分布。模型仍需用实际线束与电气件校准。
+step_entries_without_geometry:
+- 00_钢底板_装配基准
+- GOH_左_安装板_一体底脚加强筋
+- GOH_右_安装板_一体底脚加强筋
+- BB1_上层隔板_需结构校核
+- E2_前舱支撑框_连接件待细化
+- E2_上层前延平台_云台与EVB同层
+- V10_髋部及副杆压缩套垫圈_尺寸初设
+verification:
+  dynamics_engine_run: false
+  measured_mass_properties: false
+  all_link_tensors_symmetric_positive_definite: true
+  all_link_principal_inertia_triangle_inequalities: true
+  cad_occurrences_with_mass_proxy: 365

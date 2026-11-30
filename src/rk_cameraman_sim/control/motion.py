@@ -1,0 +1,294 @@
+"""Engine-independent velocity references and wheel effort allocation."""
+from collections import deque
+from dataclasses import dataclass, field, replace
+import math
+
+import numpy as np
+from scipy.spatial.transform import Rotation
+
+from .control_api import BaseState, State
+
+
+WHEELS = ("left_wheel_joint", "right_wheel_joint")
+STOP_RELEASE_JERK = .9  # m/s³
+
+
+def clip(value, cap):
+    return max(-cap, min(cap, value))
+
+
+def turn_rate_limit(speed, maximum_rate, lateral_acceleration):
+    return lateral_acceleration/max(abs(speed), lateral_acceleration/maximum_rate)
+
+
+@dataclass(frozen=True)
+class TurnLimits:
+    rate_rad_s: float
+    acceleration_rad_s2: float
+    lateral_acceleration_m_s2: float
+    rate_feedback: float = .08
+
+
+@dataclass
+class _StopTail:
+    direction: float
+    speed: float
+    deceleration: float
+    plateau_s: float
+    elapsed_s: float = 0.
+
+    @property
+    def in_release_ramp(self):
+        return self.elapsed_s >= self.plateau_s
+
+    @property
+    def end_s(self):
+        return self.plateau_s+self.deceleration/STOP_RELEASE_JERK
+
+    def step(self, dt):
+        self.elapsed_s += dt
+        if self.elapsed_s < self.plateau_s:
+            return self.direction*(self.speed-self.deceleration*self.elapsed_s)
+        # Releasing the deceleration linearly makes the remaining speed
+        # quadratic, zero at the end of the ramp, and monotone up to that point.
+        remaining_time = max(0., self.end_s-self.elapsed_s)
+        return self.direction*.5*STOP_RELEASE_JERK*remaining_time**2
+
+
+@dataclass
+class MotionReference:
+    dt: float
+    speed: float = 0.
+    yaw_rate: float = 0.
+    position: float = 0.
+    yaw: float = 0.
+    speed_limit: float = .25
+    acceleration_limit: float = .30
+    speed_smoothing_s: float = 0.
+    speed_ramp_share: float = 0.
+    speed_window_s: float = 0.
+    yaw_rate_limit: float = .9
+    yaw_acceleration_limit: float = 1.5
+    smooth_stop: bool = False
+    _ramp_speed: float | None = field(default=None, init=False, repr=False)
+    _smoothed_speed: float | None = field(default=None, init=False, repr=False)
+    _speed_window: deque | None = field(default=None, init=False, repr=False)
+    _stop_tail: _StopTail | None = field(default=None, init=False, repr=False)
+    _stop_ticks: int | None = field(default=None, init=False, repr=False)
+    _last_acceleration: float = field(default=0., init=False, repr=False)
+    _smooth_restart: bool = field(default=False, init=False, repr=False)
+
+    @property
+    def releasing_stop(self):
+        return self._stop_tail is not None and self._stop_tail.in_release_ramp
+
+    def _update_stop_tail(self, speed):
+        if speed:
+            if self._stop_tail is not None:
+                if self._stop_tail.in_release_ramp and self.speed:
+                    # Finishing the short release avoids a pitch spike from an
+                    # abrupt switch from braking to the full drive ramp.
+                    return
+                if self._stop_tail.in_release_ramp:
+                    self._smooth_restart = self._stop_tail.elapsed_s-self._stop_tail.end_s < .2
+                    self._speed_window = None
+                    self._ramp_speed = self._smoothed_speed = self.speed
+                self._stop_tail = None
+            self._stop_ticks = 0
+        elif self._stop_ticks is not None:
+            if self._stop_ticks == 0 and abs(self._last_acceleration) > 1e-9:
+                self._stop_ticks = None
+                return
+            if self._stop_ticks == round(self.speed_window_s/self.dt):
+                direction = math.copysign(1., self.speed)
+                deceleration = self.acceleration_limit
+                tail_speed = deceleration**2/(2*STOP_RELEASE_JERK)
+                # Keep the validated onset. Join the tail only after reaching
+                # full deceleration, with enough speed left to release smoothly.
+                if (deceleration > 0. and abs(self.speed) >= tail_speed and
+                        abs(direction*self._last_acceleration+deceleration) < 1e-9):
+                    plateau = (abs(self.speed)-tail_speed)/deceleration
+                    self._stop_tail = _StopTail(direction, abs(self.speed), deceleration, plateau)
+            self._stop_ticks += 1
+
+    def _command_speed(self, speed):
+        max_speed_change = self.acceleration_limit*self.dt
+        ramp_speed = self.speed if self._ramp_speed is None else self._ramp_speed
+        self._ramp_speed = ramp_speed + clip(clip(speed, self.speed_limit)-ramp_speed, max_speed_change)
+        next_speed = self._ramp_speed
+        if self.speed_window_s:
+            # A finite mean reaches a constant target once the last ramp
+            # samples leave the window. It also preserves the slope bound.
+            if self._speed_window is None:
+                size = max(1, round(self.speed_window_s/self.dt))
+                self._speed_window = deque([ramp_speed]*size, maxlen=size)
+            self._speed_window.append(next_speed)
+            filtered = math.fsum(self._speed_window)/len(self._speed_window)
+            next_speed = filtered + self.speed_ramp_share*(next_speed-filtered)
+        elif self.speed_smoothing_s:
+            # Mix the rate-limited and filtered profiles. Both obey the same
+            # acceleration bound, including when the command reverses.
+            weight = -math.expm1(-self.dt/self.speed_smoothing_s)
+            filtered = self.speed if self._smoothed_speed is None else self._smoothed_speed
+            self._smoothed_speed = filtered + weight*(next_speed-filtered)
+            next_speed = self._smoothed_speed + self.speed_ramp_share*(next_speed-self._smoothed_speed)
+        return next_speed
+
+    def update(self, speed, yaw_rate):
+        if self.smooth_stop and self.speed_window_s:
+            self._update_stop_tail(speed)
+        if self._stop_tail is None:
+            next_speed = self._command_speed(speed)
+            if self._smooth_restart:
+                # A new request can arrive while the body is still recovering
+                # from braking. Soften the initial step in drive acceleration.
+                step = next_speed-self.speed
+                self._smooth_restart = abs(step) > 1e-9
+                if self._smooth_restart:
+                    next_speed = self.speed-step*math.expm1(-self.dt/.15)
+        else:
+            stock_speed = self._command_speed(0.)
+            tail_speed = self._stop_tail.step(self.dt)
+            next_speed = tail_speed if self.releasing_stop else stock_speed
+        next_rate = self.yaw_rate + clip(clip(yaw_rate, self.yaw_rate_limit)-self.yaw_rate,
+                                        self.yaw_acceleration_limit*self.dt)
+        self.position += .5*self.dt*(self.speed+next_speed)
+        self.yaw += .5*self.dt*(self.yaw_rate+next_rate)
+        self._last_acceleration = (next_speed-self.speed)/self.dt
+        self.speed, self.yaw_rate = next_speed, next_rate
+        return self._last_acceleration
+
+
+def acceleration_trim(model):
+    """Choose pitch and total wheel torque for constant axle acceleration."""
+    a, b = np.asarray(model["A_c"]), np.asarray(model["B_c"])
+    # Rows 1 and 3 express axle and pitch acceleration. Pitch acceleration
+    # must remain zero while the steady lean generates axle acceleration.
+    return np.linalg.solve(np.column_stack((a[[1, 3], 2], b[[1, 3], 0])), [1., 0.])
+
+
+def balance_priority(common, differential, cap):
+    common = clip(common, cap)
+    delta = clip(differential, cap-abs(common))
+    return common-delta, common+delta
+
+
+def differential_hip_targets(average_deg, roll_rad, rate_rad_s, minimum_deg, maximum_deg):
+    # When the left attachment rises, shortening that leg lowers its side.
+    room = min(.9, average_deg-minimum_deg, maximum_deg-average_deg)
+    correction = clip(math.degrees(.75*roll_rad+.045*rate_rad_s), room)
+    return average_deg+correction, average_deg-correction
+
+
+def heading_frame(state: State):
+    base = state.base
+    attitude = Rotation.from_quat(base.world_quaternion_wxyz, scalar_first=True)
+    forward = attitude.as_matrix()[:, 0]
+    yaw = math.atan2(forward[1], forward[0])
+    deriv = np.cross(base.world_angular_velocity_rad_s, forward)
+    rate = (forward[0]*deriv[1]-forward[1]*deriv[0])/float(forward[:2] @ forward[:2])
+    local = Rotation.from_euler("z", -yaw)
+    return replace(state, base=BaseState(tuple(local.apply(base.world_position_m)),
+                   tuple((local*attitude).as_quat(scalar_first=True)),
+                   tuple(local.apply(base.world_linear_velocity_m_s)),
+                   tuple(local.apply(base.world_angular_velocity_rad_s)))), yaw, float(rate)
+
+
+class MotionController:
+    """Feed forward the shaped references into the existing mid-leg controller."""
+
+    def __init__(self, policy, postures, wheel_cap, dt, gimbal_pitch_kd, trim, turn_limits=None):
+        self.policy, self.postures, self.wheel_cap = policy, postures, wheel_cap
+        self.ref = MotionReference(dt)
+        self.turn_limits = turn_limits
+        if turn_limits:
+            self.ref.yaw_rate_limit = turn_limits.rate_rad_s
+            self.ref.yaw_acceleration_limit = turn_limits.acceleration_rad_s2
+        self.gimbal_pitch_kd = gimbal_pitch_kd
+        self.position = 0.
+        self.previous_speed = None
+        self.trim = trim
+        self.acceleration = 0.
+        self.stop_pitch_rate = 0.
+        self.stop_release_weight = 0.
+        self.gimbal_setpoints = [0., 0.]
+        self.roll_hip_offset_deg = 0.
+
+    def command(self, state, forward, yaw_rate, hip_deg, *, level_roll=False, gimbal=(0., 0.)):
+        local, yaw, rate = heading_frame(state)
+        heading, target_pitch = self.postures.T
+        hip_deg = max(heading[0], min(hip_deg, heading[-1]))
+        hips = dict.fromkeys(self.policy.legs, hip_deg)
+        offset = 0.
+        if level_roll:
+            orientation = Rotation.from_quat(local.base.world_quaternion_wxyz, scalar_first=True).as_matrix()
+            roll = math.atan2(orientation[2, 1], orientation[2, 2])
+            left, _ = differential_hip_targets(
+                hip_deg, roll, local.base.world_angular_velocity_rad_s[0], heading[0], heading[-1])
+            offset = left-hip_deg
+        if level_roll or self.roll_hip_offset_deg:
+            # Slew the trim to keep IMU startup transients from stepping the hips.
+            room = min(hip_deg-heading[0], heading[-1]-hip_deg)
+            self.roll_hip_offset_deg = clip(self.roll_hip_offset_deg +
+                                            clip(offset-self.roll_hip_offset_deg, 4.*self.ref.dt), room)
+            hips["left"] += self.roll_hip_offset_deg
+            hips["right"] -= self.roll_hip_offset_deg
+        measured = []
+        for side, leg in self.policy.legs.items():
+            name = f"{side}_hip_joint"
+            measured.append(math.degrees(state.joint(name).position_rad)+leg.cad_zero_deg)
+            self.policy.nominal_q[name] = math.radians(hips[side]-leg.cad_zero_deg)
+        self.policy.theta_eq = float(np.interp(np.mean(measured), heading, target_pitch))
+        observation = self.policy._observe(local)[0]
+        speed = observation[1]
+        if self.previous_speed is None:
+            self.ref.yaw = yaw
+        else:
+            # Integrate signed axle travel along the changing heading. Turning
+            # at rest must not rotate a previously accumulated position error.
+            self.position += .5*self.ref.dt*(self.previous_speed+speed)
+        self.previous_speed = speed
+        if self.turn_limits:
+            # A combined drive/turn command should use the turning allowance
+            # for its intended cruising speed, even while the base is still at rest.
+            requested_speed = min(abs(forward), self.ref.speed_limit)
+            cap = turn_rate_limit(max(abs(speed), abs(self.ref.speed), requested_speed), self.turn_limits.rate_rad_s,
+                                  self.turn_limits.lateral_acceleration_m_s2)
+            yaw_rate = clip(yaw_rate, cap)
+        acceleration = self.ref.update(forward, yaw_rate)
+        previous_acceleration = self.acceleration
+        self.acceleration += (1-math.exp(-self.ref.dt/.12))*(acceleration-self.acceleration)
+        lean, drive_torque = self.trim*self.acceleration
+        error = observation.copy()
+        error[:2] = self.position-self.ref.position, speed-self.ref.speed
+        error[2] -= lean
+        if self.ref.smooth_stop:
+            lean_rate = self.trim[0]*(self.acceleration-previous_acceleration)/self.ref.dt
+            self.stop_pitch_rate += -math.expm1(-self.ref.dt/.22)*(lean_rate-self.stop_pitch_rate)
+            if self.ref.releasing_stop:
+                blend = max(0., 1.-abs(self.ref.speed)/.65)
+                self.stop_release_weight = blend**2*(3.-2.*blend)
+            else:
+                # A renewed drive command fades the release trim.
+                self.stop_release_weight = max(0., self.stop_release_weight-self.ref.dt/.12)
+            error[3] -= self.stop_release_weight*self.stop_pitch_rate
+        # The hip and gimbal commands still come from the same support policy.
+        effort, _, _ = self.policy.command(local, observation[0])
+        pitch = local.joint("gimbal_pitch_joint")
+        effort[pitch.name] += (.05-self.gimbal_pitch_kd)*pitch.velocity_rad_s
+        for i, (name, goal, cap, slew) in enumerate(zip(
+                ("gimbal_yaw_joint", "gimbal_pitch_joint"), gimbal, (.35, .12), (.35, .14))):
+            self.gimbal_setpoints[i] += clip(clip(goal, cap)-self.gimbal_setpoints[i], self.ref.dt*slew)
+            effort[name] += 2.*self.gimbal_setpoints[i]
+        common = float(drive_torque-self.policy.gain @ error)/2.
+        yaw_error = math.remainder(self.ref.yaw-yaw, math.tau)
+        yaw_rate_gain = self.turn_limits.rate_feedback if self.turn_limits else .08
+        differential = .40*yaw_error + yaw_rate_gain*(self.ref.yaw_rate-rate)
+        effort.update(zip(WHEELS, balance_priority(common, clip(differential, .22), self.wheel_cap)))
+        return effort, dict(speed=float(speed), speed_ref=self.ref.speed, position=self.position,
+                            position_ref=self.ref.position, yaw=yaw, yaw_ref=self.ref.yaw, yaw_rate=rate,
+                            yaw_rate_ref=self.ref.yaw_rate, hip_target=float(hip_deg),
+                            left_hip_target=float(hips["left"]), right_hip_target=float(hips["right"]),
+                            gimbal_yaw_ref_rad=self.gimbal_setpoints[0], gimbal_pitch_ref_rad=self.gimbal_setpoints[1],
+                            pitch_error=float(observation[2]), pitch_feedforward=float(lean),
+                            wheel_common=float(common), differential=float(differential))

@@ -1,0 +1,1649 @@
+status: provisional_D2_geometry
+ros_frame:
+  origin_cad_mm:
+  - -75.0
+  - 65.0
+  - 0.0
+  cad_to_ros_rotation:
+  - - -1
+    - 0
+    - 0
+  - - 0
+    - 0
+    - 1
+  - - 0
+    - 1
+    - 0
+  cad_mm_to_si_length_scale: 0.001
+  origin_definition: midpoint of left/right A interface points
+  forward_evidence: RMSL321 and front-facing tracking lens at negative CAD X
+link_frame_origins_ros_m:
+  base_link:
+  - 0.0
+  - 0.0
+  - 0.0
+  left_thigh:
+  - 0.0
+  - 0.1443
+  - 0.0
+  left_auxiliary:
+  - -0.0476394586860905
+  - 0.14930000000000002
+  - 0.043653521107502924
+  left_shin:
+  - -0.1097170840256205
+  - 0.1388
+  - -0.0869606892389657
+  left_wheel:
+  - 0.012789748301989833
+  - 0.1758
+  - -0.1898785012690259
+  right_thigh:
+  - 0.0
+  - -0.1443
+  - 0.0
+  right_auxiliary:
+  - -0.0476394586860202
+  - -0.14930000000000002
+  - 0.043653521107510994
+  right_shin:
+  - -0.1212435565298221
+  - -0.1388
+  - -0.07000000000000042
+  right_wheel:
+  - 0.015212446576815865
+  - -0.1758
+  - -0.15354495326566003
+  gimbal_yaw:
+  - 0.07
+  - 0.0
+  - 0.1055
+  gimbal_pitch:
+  - 0.0700000000000023
+  - 0.0
+  - 0.1705
+joints:
+- name: left_hip_joint
+  label: L-A
+  point: A
+  parent: base_link
+  child: left_thigh
+  type: revolute
+  active: true
+  is_closure: false
+  center_cad_mm:
+  - -75.00000000000018
+  - 64.99999999999972
+  - 144.3
+  axis_cad:
+  - 0.0
+  - 0.0
+  - 1.0
+  axial_datum: GO 输出盘与大腿的接触面
+  axis_ros:
+  - 0.0
+  - 1.0
+  - 0.0
+  positive_direction: 髋角增加，大腿由竖直向下朝车尾收起
+  zero:
+    q_cad_pose_rad: 0.0
+    encoder_offset_rad: null
+    design_hip_angle_at_cad_zero_deg: 51.600000000000165
+  nominal_design_range_deg:
+  - 30
+  - 60
+  physical_hard_limits_rad: null
+  velocity_limit_rad_s: null
+  effort_limit_nm: null
+  damping_nm_s_rad: null
+  friction_nm: null
+  max_coaxial_residual_mm: 5.168142247566328e-12
+  max_axis_angle_error_deg: 2.1841635343254222e-13
+  geometry_evidence:
+  - geometry_id: Part__Feature001
+    source_label: GOH_左_GO输出盘_厂家STEP
+    face: 143
+    radius_mm: 20.0
+    surface_center_cad_mm:
+    - -75.00000000000018
+    - 64.99999999999972
+    - 139.599999999999
+    surface_axis_cad:
+    - -3.81208450759748e-15
+    - -1.1935422179177991e-30
+    - 1.0
+    face_bounds_cad_mm:
+    - -95.0000000000002
+    - 44.999999999999716
+    - 136.1999999999989
+    - -55.00000000000017
+    - 84.99999999999972
+    - 142.9999999999991
+    axis_angle_error_deg: 2.1841635343254222e-13
+  - geometry_id: Part__Feature128
+    source_label: V14_左侧板_GO定位_B一体轴承支座
+    face: 125
+    radius_mm: 34.0
+    surface_center_cad_mm:
+    - -75.0000000000011
+    - 65.0000000000048
+    - 104.000000000011
+    surface_axis_cad:
+    - 4.14151975241031e-30
+    - -1.70393955527739e-28
+    - 1.0
+    face_bounds_cad_mm:
+    - -109.0000000000011
+    - 31.000000000004803
+    - 97.83193457467952
+    - -41.000000000001094
+    - 99.0000000000048
+    - 110.000000000011
+    axis_angle_error_deg: 9.765737832618398e-27
+  - geometry_id: Part__Feature145
+    source_label: V20_左_大腿_PA6CF一体直装根部
+    face: 19
+    radius_mm: 7.75
+    surface_center_cad_mm:
+    - -75.00000000000006
+    - 65.0
+    - 158.549999999999
+    surface_axis_cad:
+    - -3.2010048823944923e-15
+    - 0.0
+    - 1.0
+    face_bounds_cad_mm:
+    - -82.75000000000009
+    - 57.25
+    - 144.29999999999896
+    - -67.25000000000001
+    - 72.75
+    - 164.79999999999902
+    axis_angle_error_deg: 1.8340406996197485e-13
+  center_ros_m:
+  - 0.0
+  - 0.1443
+  - 0.0
+  parent_origin_xyz_m:
+  - 0.0
+  - 0.1443
+  - 0.0
+  child_origin_xyz_m:
+  - 0.0
+  - 0.0
+  - 0.0
+  parent_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  child_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  design_only_cad_relative_range_rad:
+  - -0.37699111843077804
+  - 0.1466076571675208
+- name: left_auxiliary_joint
+  label: L-B
+  point: B
+  parent: base_link
+  child: left_auxiliary
+  type: revolute
+  active: false
+  is_closure: false
+  center_cad_mm:
+  - -27.3605413139095
+  - 108.65352110750293
+  - 149.3
+  axis_cad:
+  - 0.0
+  - 0.0
+  - 1.0
+  axial_datum: 6002ZZ 轴承轴向中面
+  axis_ros:
+  - 0.0
+  - 1.0
+  - 0.0
+  positive_direction: 绕 ROS +Y 的右手方向
+  zero:
+    q_cad_pose_rad: 0.0
+    encoder_offset_rad: null
+  nominal_design_range_deg: null
+  physical_hard_limits_rad: null
+  velocity_limit_rad_s: null
+  effort_limit_nm: null
+  damping_nm_s_rad: null
+  friction_nm: null
+  max_coaxial_residual_mm: 5.015778747607037e-12
+  max_axis_angle_error_deg: 2.8690911431319957e-13
+  geometry_evidence:
+  - geometry_id: Part__Feature195
+    source_label: V18_BI_左_6002ZZ_15x32x9_轴承包络
+    face: 10
+    radius_mm: 16.0
+    surface_center_cad_mm:
+    - -27.3605413139095
+    - 108.65352110750293
+    - 149.3
+    surface_axis_cad:
+    - 2.9208019985553156e-17
+    - -5.007423515101014e-15
+    - 1.0
+    face_bounds_cad_mm:
+    - -43.3605413139095
+    - 92.65352110750291
+    - 144.79999999999993
+    - -11.360541313909502
+    - 124.65352110750295
+    - 153.8000000000001
+    axis_angle_error_deg: 2.8690911431319957e-13
+  - geometry_id: Part__Feature128
+    source_label: V14_左侧板_GO定位_B一体轴承支座
+    face: 10
+    radius_mm: 7.5
+    surface_center_cad_mm:
+    - -27.3605413139095
+    - 108.653521107503
+    - 149.1
+    surface_axis_cad:
+    - 1.16832079942217e-16
+    - -4.98988704174158e-15
+    - 1.0
+    face_bounds_cad_mm:
+    - -34.8605413139095
+    - 101.15352110750298
+    - 144.79999999999998
+    - -19.8605413139095
+    - 116.15352110750302
+    - 153.50000000000003
+    axis_angle_error_deg: 2.8597782272364007e-13
+  - geometry_id: Part__Feature147
+    source_label: V16_左_副连杆_PA6CF_140_20x10_B42轴承座_D30
+    face: 6
+    radius_mm: 16.0
+    surface_center_cad_mm:
+    - -27.3605413139119
+    - 108.65352110750733
+    - 151.6000000000105
+    surface_axis_cad:
+    - 5.023171156990699e-29
+    - -1.6341341524532841e-28
+    - 1.0
+    face_bounds_cad_mm:
+    - -43.360541313911895
+    - 92.65352110750733
+    - 144.8000000000105
+    - -11.360541313911899
+    - 124.65352110750733
+    - 154.0000000000105
+    axis_angle_error_deg: 9.795260915912884e-27
+  center_ros_m:
+  - -0.0476394586860905
+  - 0.14930000000000002
+  - 0.043653521107502924
+  parent_origin_xyz_m:
+  - -0.0476394586860905
+  - 0.14930000000000002
+  - 0.043653521107502924
+  child_origin_xyz_m:
+  - 0.0
+  - 0.0
+  - 0.0
+  parent_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  child_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+- name: left_knee_joint
+  label: L-C
+  point: C
+  parent: left_thigh
+  child: left_shin
+  type: revolute
+  active: false
+  is_closure: false
+  center_cad_mm:
+  - 34.7170840256205
+  - -21.9606892389657
+  - 138.8
+  axis_cad:
+  - 0.0
+  - 0.0
+  - 1.0
+  axial_datum: C 点双轴承中面
+  axis_ros:
+  - 0.0
+  - 1.0
+  - 0.0
+  positive_direction: 绕 ROS +Y 的右手方向
+  zero:
+    q_cad_pose_rad: 0.0
+    encoder_offset_rad: null
+  nominal_design_range_deg: null
+  physical_hard_limits_rad: null
+  velocity_limit_rad_s: null
+  effort_limit_nm: null
+  damping_nm_s_rad: null
+  friction_nm: null
+  max_coaxial_residual_mm: 5.691695687502058e-12
+  max_axis_angle_error_deg: 1.8528197044275118e-13
+  geometry_evidence:
+  - geometry_id: Part__Feature148
+    source_label: V18_STD_左_C_内_688ZZ_8x16x5_包络
+    face: 2
+    radius_mm: 8.0
+    surface_center_cad_mm:
+    - 34.7170840256205
+    - -21.9606892389657
+    - 133.30000000000035
+    surface_axis_cad:
+    - -3.2331441016648893e-15
+    - 2.528706054983033e-20
+    - 1.0
+    face_bounds_cad_mm:
+    - 26.717084025620494
+    - -29.9606892389657
+    - 130.8000000000003
+    - 42.71708402562051
+    - -13.9606892389657
+    - 135.80000000000038
+    axis_angle_error_deg: 1.8524551158867994e-13
+  - geometry_id: Part__Feature146
+    source_label: V18_左_小腿_双轴承台肩_无压盖
+    face: 80
+    radius_mm: 8.0
+    surface_center_cad_mm:
+    - 34.71708402562385
+    - -21.960689238967852
+    - 144.35000000002321
+    surface_axis_cad:
+    - -3.2331441016651173e-15
+    - 2.5287060549780907e-20
+    - 1.0
+    face_bounds_cad_mm:
+    - 26.71708402562384
+    - -29.960689238967852
+    - 141.70000000002318
+    - 42.717084025623855
+    - -13.960689238967852
+    - 146.55000000002326
+    axis_angle_error_deg: 1.85245511588693e-13
+  - geometry_id: Part__Feature145
+    source_label: V20_左_大腿_PA6CF一体直装根部
+    face: 90
+    radius_mm: 4.1
+    surface_center_cad_mm:
+    - 34.71708402561603
+    - -21.960689238962175
+    - 144.50000000000955
+    surface_axis_cad:
+    - -3.201004882394588e-15
+    - 6.587385641582864e-30
+    - 1.0
+    face_bounds_cad_mm:
+    - 30.617084025615988
+    - -26.060689238962176
+    - 148.80000000000945
+    - 38.81708402561602
+    - -17.860689238962173
+    - 156.80000000000956
+    axis_angle_error_deg: 1.8340406996198033e-13
+  - geometry_id: Part__Feature153
+    source_label: V18_STD_左_C_ISO7379_8x40_M6_包络
+    face: 13
+    radius_mm: 3.985
+    surface_center_cad_mm:
+    - 34.71708402562136
+    - -21.960689238966314
+    - 138.00000000000583
+    surface_axis_cad:
+    - -3.233780428709956e-15
+    - 2.5287060549247124e-20
+    - 1.0
+    face_bounds_cad_mm:
+    - 30.732084025621297
+    - -25.945689238966313
+    - 118.00000000000581
+    - 38.702084025621424
+    - -17.975689238966314
+    - 158.00000000000583
+    axis_angle_error_deg: 1.8528197044275118e-13
+  - geometry_id: Part__Feature149
+    source_label: V18_STD_左_C_外_688ZZ_8x16x5_包络
+    face: 2
+    radius_mm: 8.0
+    surface_center_cad_mm:
+    - 34.717084025620466
+    - -21.9606892389657
+    - 144.30000000000035
+    surface_axis_cad:
+    - -3.2331441016648893e-15
+    - 2.528706054983033e-20
+    - 1.0
+    face_bounds_cad_mm:
+    - 26.71708402562046
+    - -29.9606892389657
+    - 141.80000000000032
+    - 42.71708402562047
+    - -13.9606892389657
+    - 146.80000000000038
+    axis_angle_error_deg: 1.8524551158867994e-13
+  center_ros_m:
+  - -0.1097170840256205
+  - 0.1388
+  - -0.0869606892389657
+  parent_origin_xyz_m:
+  - -0.10971708402562068
+  - -0.005500000000000005
+  - -0.08696068923896542
+  child_origin_xyz_m:
+  - 0.0
+  - 0.0
+  - 0.0
+  parent_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  child_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+- name: left_closure_joint
+  label: L-D
+  point: D
+  parent: left_auxiliary
+  child: left_shin
+  type: revolute
+  active: false
+  is_closure: true
+  center_cad_mm:
+  - 59.454040553310726
+  - -1.1792079636643267
+  - 143.3
+  axis_cad:
+  - 0.0
+  - 0.0
+  - 1.0
+  axial_datum: 小腿与副连杆 2 mm 轴向间隙中面
+  axis_ros:
+  - 0.0
+  - 1.0
+  - 0.0
+  positive_direction: 绕 ROS +Y 的右手方向
+  zero:
+    q_cad_pose_rad: 0.0
+    encoder_offset_rad: null
+  nominal_design_range_deg: null
+  physical_hard_limits_rad: null
+  velocity_limit_rad_s: null
+  effort_limit_nm: null
+  damping_nm_s_rad: null
+  friction_nm: null
+  max_coaxial_residual_mm: 7.709046658288947e-12
+  max_axis_angle_error_deg: 3.1212789750371073e-13
+  geometry_evidence:
+  - geometry_id: Part__Feature010
+    source_label: STD_左_D_ISO7379_肩轴8x20_M6
+    face: 27
+    radius_mm: 3.99999999999984
+    surface_center_cad_mm:
+    - 59.454040553310726
+    - -1.1792079636643267
+    - 143.05000000000103
+    surface_axis_cad:
+    - -5.247510813205721e-15
+    - 1.4630872427155207e-15
+    - -1.0
+    face_bounds_cad_mm:
+    - 55.45404055331083
+    - -5.17920796366418
+    - 134.300000000001
+    - 63.454040553310605
+    - 2.8207920363355266
+    - 151.80000000000106
+    axis_angle_error_deg: 3.1212789750371073e-13
+  - geometry_id: Part__Feature008
+    source_label: V16_左_D_衬套_12x8x10
+    face: 2
+    radius_mm: 6.0
+    surface_center_cad_mm:
+    - 59.454040553313
+    - -1.17920796366352
+    - 149.3
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - 1.0
+    face_bounds_cad_mm:
+    - 53.454040553313
+    - -7.17920796366352
+    - 144.3
+    - 65.454040553313
+    - 4.820792036336481
+    - 154.3
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature147
+    source_label: V16_左_副连杆_PA6CF_140_20x10_B42轴承座_D30
+    face: 14
+    radius_mm: 6.0
+    surface_center_cad_mm:
+    - 59.45404055330703
+    - -1.1792079636575608
+    - 144.3000000000105
+    surface_axis_cad:
+    - 5.023171156990699e-29
+    - -1.6341341524532841e-28
+    - 1.0
+    face_bounds_cad_mm:
+    - 53.45404055330703
+    - -7.179207963657561
+    - 144.3000000000105
+    - 65.45404055330704
+    - 4.820792036342439
+    - 154.3000000000105
+    axis_angle_error_deg: 9.795260915912884e-27
+  - geometry_id: Part__Feature146
+    source_label: V18_左_小腿_双轴承台肩_无压盖
+    face: 79
+    radius_mm: 4.1
+    surface_center_cad_mm:
+    - 59.454040553314414
+    - -1.1792079636672455
+    - 135.3000000000233
+    surface_axis_cad:
+    - -3.2331441016651173e-15
+    - 2.5287060549780907e-20
+    - 1.0
+    face_bounds_cad_mm:
+    - 55.354040553314384
+    - -5.279207963667245
+    - 134.30000000002323
+    - 63.554040553314415
+    - 2.920792036332754
+    - 142.3000000000233
+    axis_angle_error_deg: 1.85245511588693e-13
+  center_ros_m:
+  - -0.13445404055331073
+  - 0.1433
+  - -0.06617920796366432
+  parent_origin_xyz_m:
+  - -0.08681458186722023
+  - -0.006000000000000005
+  - -0.10983272907116724
+  child_origin_xyz_m:
+  - -0.02473695652769023
+  - 0.004500000000000004
+  - 0.020781481275301383
+  parent_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  child_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+- name: left_wheel_joint
+  label: L-W
+  point: W
+  parent: left_shin
+  child: left_wheel
+  type: continuous
+  active: true
+  is_closure: false
+  center_cad_mm:
+  - -87.78974830198983
+  - -124.8785012690259
+  - 175.8
+  axis_cad:
+  - 0.0
+  - 0.0
+  - 1.0
+  axial_datum: 轮胎轴向中面
+  axis_ros:
+  - 0.0
+  - 1.0
+  - 0.0
+  positive_direction: 两侧统一以前滚为正（ROS +Y）
+  zero:
+    q_cad_pose_rad: 0.0
+    encoder_offset_rad: null
+  nominal_design_range_deg: null
+  physical_hard_limits_rad: null
+  velocity_limit_rad_s: null
+  effort_limit_nm: null
+  damping_nm_s_rad: null
+  friction_nm: null
+  max_coaxial_residual_mm: 3.929628961382679e-12
+  max_axis_angle_error_deg: 2.2606795872516655e-13
+  geometry_evidence:
+  - geometry_id: Part__Feature209
+    source_label: V19_左_轮胎_150x35_可换外购
+    face: 20
+    radius_mm: 75.0
+    surface_center_cad_mm:
+    - -87.78974830198983
+    - -124.8785012690259
+    - 175.79999999999973
+    surface_axis_cad:
+    - -3.2107825442208496e-15
+    - 3.760173824787176e-20
+    - 1.0
+    face_bounds_cad_mm:
+    - -162.7897483019899
+    - -199.8785012690259
+    - 158.4999999999995
+    - -12.789748301989775
+    - -49.878501269025904
+    - 193.09999999999994
+    axis_angle_error_deg: 1.8396428873074659e-13
+  - geometry_id: Part__Feature004
+    source_label: MFW_左_MF9025V2固定端_STEP版本待核实
+    face: 47
+    radius_mm: 44.5
+    surface_center_cad_mm:
+    - -87.78974830198956
+    - -124.87850126902597
+    - 124.58400623221881
+    surface_axis_cad:
+    - 3.4367292957987243e-15
+    - 4.480380308848612e-16
+    - -1.0
+    face_bounds_cad_mm:
+    - -132.28974830198962
+    - -169.378501269026
+    - 143.00000000000077
+    - -43.28974830198962
+    - -80.37850126902599
+    - 145.70000000000107
+    axis_angle_error_deg: 1.985763465435179e-13
+  - geometry_id: Part__Feature005
+    source_label: MFW_左_MF9025V2转子_STEP版本待核实
+    face: 23
+    radius_mm: 44.5
+    surface_center_cad_mm:
+    - -87.78974830199007
+    - -124.8785012690259
+    - 251.83232511283273
+    surface_axis_cad:
+    - -3.7308815572148525e-15
+    - -1.2839472667929424e-15
+    - 1.0
+    face_bounds_cad_mm:
+    - -132.2897483019898
+    - -169.3785012690258
+    - 145.9999999999999
+    - -43.289748301989675
+    - -80.37850126902576
+    - 180.7720595314678
+    axis_angle_error_deg: 2.2606795872516655e-13
+  - geometry_id: Part__Feature146
+    source_label: V18_左_小腿_双轴承台肩_无压盖
+    face: 9
+    radius_mm: 36.0
+    surface_center_cad_mm:
+    - -87.78974830198655
+    - -124.87850126902806
+    - 138.3000000000228
+    surface_axis_cad:
+    - -3.2331441016651173e-15
+    - 2.5287060549780907e-20
+    - 1.0
+    face_bounds_cad_mm:
+    - -123.78974830198656
+    - -160.87850126902805
+    - 124.30000000002259
+    - -51.7897483019865
+    - -88.87850126902806
+    - 142.30000000002292
+    axis_angle_error_deg: 1.85245511588693e-13
+  center_ros_m:
+  - 0.012789748301989833
+  - 0.1758
+  - -0.1898785012690259
+  parent_origin_xyz_m:
+  - 0.12250683232761034
+  - 0.037000000000000005
+  - -0.10291781203006019
+  child_origin_xyz_m:
+  - 0.0
+  - 0.0
+  - 0.0
+  parent_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  child_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+- name: right_hip_joint
+  label: R-A
+  point: A
+  parent: base_link
+  child: right_thigh
+  type: revolute
+  active: true
+  is_closure: false
+  center_cad_mm:
+  - -74.9999999999998
+  - 65.00000000000027
+  - -144.3
+  axis_cad:
+  - 0.0
+  - 0.0
+  - 1.0
+  axial_datum: GO 输出盘与大腿的接触面
+  axis_ros:
+  - 0.0
+  - 1.0
+  - 0.0
+  positive_direction: 髋角增加，大腿由竖直向下朝车尾收起
+  zero:
+    q_cad_pose_rad: 0.0
+    encoder_offset_rad: null
+    design_hip_angle_at_cad_zero_deg: 59.99999999999986
+  nominal_design_range_deg:
+  - 30
+  - 60
+  physical_hard_limits_rad: null
+  velocity_limit_rad_s: null
+  effort_limit_nm: null
+  damping_nm_s_rad: null
+  friction_nm: null
+  max_coaxial_residual_mm: 3.353882141597622e-13
+  max_axis_angle_error_deg: 0.0
+  geometry_evidence:
+  - geometry_id: Part__Feature003
+    source_label: GOH_右_GO输出盘_厂家STEP
+    face: 143
+    radius_mm: 20.0
+    surface_center_cad_mm:
+    - -74.9999999999998
+    - 65.00000000000027
+    - -139.6
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - -94.9999999999998
+    - 45.00000000000027
+    - -143.0
+    - -54.9999999999998
+    - 85.00000000000027
+    - -136.2
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature111
+    source_label: V14_右侧板_GO定位_B一体轴承支座
+    face: 125
+    radius_mm: 34.0
+    surface_center_cad_mm:
+    - -75.0000000000001
+    - 65.0000000000003
+    - -104.0
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - -109.0000000000001
+    - 31.0000000000003
+    - -110.0
+    - -41.0000000000001
+    - 99.0000000000003
+    - -97.83193457466892
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature158
+    source_label: V20_右_大腿_PA6CF一体直装根部
+    face: 19
+    radius_mm: 7.75
+    surface_center_cad_mm:
+    - -75.0
+    - 65.0
+    - -158.55
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - -82.75
+    - 57.25
+    - -164.8
+    - -67.25
+    - 72.75
+    - -144.3
+    axis_angle_error_deg: 0.0
+  center_ros_m:
+  - 0.0
+  - -0.1443
+  - 0.0
+  parent_origin_xyz_m:
+  - 0.0
+  - -0.1443
+  - 0.0
+  child_origin_xyz_m:
+  - 0.0
+  - 0.0
+  - 0.0
+  parent_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  child_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  design_only_cad_relative_range_rad:
+  - -0.5235987755982964
+  - 0.0
+- name: right_auxiliary_joint
+  label: R-B
+  point: B
+  parent: base_link
+  child: right_auxiliary
+  type: revolute
+  active: false
+  is_closure: false
+  center_cad_mm:
+  - -27.3605413139798
+  - 108.653521107511
+  - -149.3
+  axis_cad:
+  - 0.0
+  - 0.0
+  - 1.0
+  axial_datum: 6002ZZ 轴承轴向中面
+  axis_ros:
+  - 0.0
+  - 1.0
+  - 0.0
+  positive_direction: 绕 ROS +Y 的右手方向
+  zero:
+    q_cad_pose_rad: 0.0
+    encoder_offset_rad: null
+  nominal_design_range_deg: null
+  physical_hard_limits_rad: null
+  velocity_limit_rad_s: null
+  effort_limit_nm: null
+  damping_nm_s_rad: null
+  friction_nm: null
+  max_coaxial_residual_mm: 2.5083768815795583e-13
+  max_axis_angle_error_deg: 0.0
+  geometry_evidence:
+  - geometry_id: Part__Feature201
+    source_label: V18_BI_右_6002ZZ_15x32x9_轴承包络
+    face: 10
+    radius_mm: 16.0
+    surface_center_cad_mm:
+    - -27.3605413139798
+    - 108.653521107511
+    - -149.3
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - -43.3605413139798
+    - 92.653521107511
+    - -153.8
+    - -11.360541313979802
+    - 124.653521107511
+    - -144.8
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature111
+    source_label: V14_右侧板_GO定位_B一体轴承支座
+    face: 11
+    radius_mm: 7.5
+    surface_center_cad_mm:
+    - -27.3605413139798
+    - 108.653521107511
+    - -149.1
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - -34.8605413139798
+    - 101.153521107511
+    - -153.5
+    - -19.8605413139798
+    - 116.153521107511
+    - -144.8
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature160
+    source_label: V16_右_副连杆_PA6CF_140_20x10_B42轴承座_D30
+    face: 6
+    radius_mm: 16.0
+    surface_center_cad_mm:
+    - -27.36054131397987
+    - 108.65352110751124
+    - -151.60000000000002
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - -43.360541313979866
+    - 92.65352110751124
+    - -154.0
+    - -11.36054131397987
+    - 124.65352110751124
+    - -144.8
+    axis_angle_error_deg: 0.0
+  center_ros_m:
+  - -0.0476394586860202
+  - -0.14930000000000002
+  - 0.043653521107510994
+  parent_origin_xyz_m:
+  - -0.0476394586860202
+  - -0.14930000000000002
+  - 0.043653521107510994
+  child_origin_xyz_m:
+  - 0.0
+  - 0.0
+  - 0.0
+  parent_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  child_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+- name: right_knee_joint
+  label: R-C
+  point: C
+  parent: right_thigh
+  child: right_shin
+  type: revolute
+  active: false
+  is_closure: false
+  center_cad_mm:
+  - 46.2435565298221
+  - -5.00000000000042
+  - -138.8
+  axis_cad:
+  - 0.0
+  - 0.0
+  - 1.0
+  axial_datum: C 点双轴承中面
+  axis_ros:
+  - 0.0
+  - 1.0
+  - 0.0
+  positive_direction: 绕 ROS +Y 的右手方向
+  zero:
+    q_cad_pose_rad: 0.0
+    encoder_offset_rad: null
+  nominal_design_range_deg: null
+  physical_hard_limits_rad: null
+  velocity_limit_rad_s: null
+  effort_limit_nm: null
+  damping_nm_s_rad: null
+  friction_nm: null
+  max_coaxial_residual_mm: 8.129821705863405e-13
+  max_axis_angle_error_deg: 0.0
+  geometry_evidence:
+  - geometry_id: Part__Feature161
+    source_label: V18_STD_右_C_内_688ZZ_8x16x5_包络
+    face: 2
+    radius_mm: 8.0
+    surface_center_cad_mm:
+    - 46.2435565298221
+    - -5.00000000000042
+    - -133.3
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - 38.2435565298221
+    - -13.000000000000423
+    - -135.8
+    - 54.2435565298221
+    - 2.9999999999995817
+    - -130.8
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature159
+    source_label: V18_右_小腿_双轴承台肩_无压盖
+    face: 81
+    radius_mm: 8.0
+    surface_center_cad_mm:
+    - 46.243556529822385
+    - -5.000000000000453
+    - -133.25000000000003
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - 38.243556529822385
+    - -13.000000000000453
+    - -135.90000000000003
+    - 54.243556529822385
+    - 2.999999999999547
+    - -131.05
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature158
+    source_label: V20_右_大腿_PA6CF一体直装根部
+    face: 91
+    radius_mm: 4.1
+    surface_center_cad_mm:
+    - 46.243556529821475
+    - -4.9999999999999005
+    - -144.5
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - 42.143556529821474
+    - -9.0999999999999
+    - -156.8
+    - 50.34355652982148
+    - -0.8999999999999009
+    - -148.8
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature166
+    source_label: V18_STD_右_C_ISO7379_8x40_M6_包络
+    face: 13
+    radius_mm: 3.985
+    surface_center_cad_mm:
+    - 46.24355652982223
+    - -5.000000000000469
+    - -138.00000000000003
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - 42.25855652982223
+    - -8.985000000000468
+    - -158.0
+    - 50.22855652982223
+    - -1.0150000000004686
+    - -118.0
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature162
+    source_label: V18_STD_右_C_外_688ZZ_8x16x5_包络
+    face: 2
+    radius_mm: 8.0
+    surface_center_cad_mm:
+    - 46.2435565298221
+    - -5.00000000000042
+    - -144.3
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - 38.2435565298221
+    - -13.000000000000423
+    - -146.8
+    - 54.2435565298221
+    - 2.9999999999995817
+    - -141.8
+    axis_angle_error_deg: 0.0
+  center_ros_m:
+  - -0.1212435565298221
+  - -0.1388
+  - -0.07000000000000042
+  parent_origin_xyz_m:
+  - -0.12124355652982191
+  - 0.005500000000000005
+  - -0.07000000000000069
+  child_origin_xyz_m:
+  - 0.0
+  - 0.0
+  - 0.0
+  parent_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  child_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+- name: right_closure_joint
+  label: R-D
+  point: D
+  parent: right_auxiliary
+  child: right_shin
+  type: revolute
+  active: false
+  is_closure: true
+  center_cad_mm:
+  - 73.79717254173954
+  - 11.86965402479625
+  - -143.3
+  axis_cad:
+  - 0.0
+  - 0.0
+  - 1.0
+  axial_datum: 小腿与副连杆 2 mm 轴向间隙中面
+  axis_ros:
+  - 0.0
+  - 1.0
+  - 0.0
+  positive_direction: 绕 ROS +Y 的右手方向
+  zero:
+    q_cad_pose_rad: 0.0
+    encoder_offset_rad: null
+  nominal_design_range_deg: null
+  physical_hard_limits_rad: null
+  velocity_limit_rad_s: null
+  effort_limit_nm: null
+  damping_nm_s_rad: null
+  friction_nm: null
+  max_coaxial_residual_mm: 7.242331226072519e-13
+  max_axis_angle_error_deg: 4.94739195333363e-13
+  geometry_evidence:
+  - geometry_id: Part__Feature014
+    source_label: STD_右_D_ISO7379_肩轴8x20_M6
+    face: 27
+    radius_mm: 3.99999999999984
+    surface_center_cad_mm:
+    - 73.79717254173954
+    - 11.86965402479625
+    - -143.05000000000004
+    surface_axis_cad:
+    - 8.083285419007713e-15
+    - -3.0365687296218656e-15
+    - 1.0
+    face_bounds_cad_mm:
+    - 69.79717254173963
+    - 7.869654024796382
+    - -151.80000000000007
+    - 77.79717254173946
+    - 15.869654024796116
+    - -134.29999999999998
+    axis_angle_error_deg: 4.94739195333363e-13
+  - geometry_id: Part__Feature012
+    source_label: V16_右_D_衬套_12x8x10
+    face: 2
+    radius_mm: 6.0
+    surface_center_cad_mm:
+    - 73.7971725417394
+    - 11.8696540247964
+    - -149.3
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - 67.7971725417394
+    - 5.8696540247964
+    - -154.3
+    - 79.7971725417394
+    - 17.8696540247964
+    - -144.3
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature160
+    source_label: V16_右_副连杆_PA6CF_140_20x10_B42轴承座_D30
+    face: 14
+    radius_mm: 6.0
+    surface_center_cad_mm:
+    - 73.79717254173926
+    - 11.869654024796915
+    - -144.3
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - 67.79717254173926
+    - 5.869654024796915
+    - -154.3
+    - 79.79717254173926
+    - 17.869654024796915
+    - -144.3
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature159
+    source_label: V18_右_小腿_双轴承台肩_无压盖
+    face: 79
+    radius_mm: 4.1
+    surface_center_cad_mm:
+    - 73.7971725417396
+    - 11.869654024796212
+    - -135.30000000000004
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - 69.6971725417396
+    - 7.769654024796211
+    - -142.30000000000004
+    - 77.8971725417396
+    - 15.969654024796212
+    - -134.30000000000004
+    axis_angle_error_deg: 0.0
+  center_ros_m:
+  - -0.14879717254173955
+  - -0.1433
+  - -0.053130345975203754
+  parent_origin_xyz_m:
+  - -0.10115771385571934
+  - 0.006000000000000005
+  - -0.09678386708271475
+  child_origin_xyz_m:
+  - -0.027553616011917442
+  - -0.004500000000000004
+  - 0.01686965402479667
+  parent_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  child_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+- name: right_wheel_joint
+  label: R-W
+  point: W
+  parent: right_shin
+  child: right_wheel
+  type: continuous
+  active: true
+  is_closure: false
+  center_cad_mm:
+  - -90.21244657681586
+  - -88.54495326566004
+  - -175.8
+  axis_cad:
+  - 0.0
+  - 0.0
+  - 1.0
+  axial_datum: 轮胎轴向中面
+  axis_ros:
+  - 0.0
+  - 1.0
+  - 0.0
+  positive_direction: 两侧统一以前滚为正（ROS +Y）
+  zero:
+    q_cad_pose_rad: 0.0
+    encoder_offset_rad: null
+  nominal_design_range_deg: null
+  physical_hard_limits_rad: null
+  velocity_limit_rad_s: null
+  effort_limit_nm: null
+  damping_nm_s_rad: null
+  friction_nm: null
+  max_coaxial_residual_mm: 4.121147867408581e-13
+  max_axis_angle_error_deg: 7.937316760626834e-14
+  geometry_evidence:
+  - geometry_id: Part__Feature254
+    source_label: V19_右_轮胎_150x35_可换外购
+    face: 20
+    radius_mm: 75.0
+    surface_center_cad_mm:
+    - -90.21244657681586
+    - -88.54495326566004
+    - -175.8
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - -165.21244657681586
+    - -163.54495326566004
+    - -193.1
+    - -15.212446576815864
+    - -13.544953265660041
+    - -158.5
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature006
+    source_label: MFW_右_MF9025V2固定端_STEP版本待核实
+    face: 47
+    radius_mm: 44.5
+    surface_center_cad_mm:
+    - -90.21244657681562
+    - -88.54495326566021
+    - -124.58400623221792
+    surface_axis_cad:
+    - 4.894981943919791e-16
+    - 5.0982211071693314e-17
+    - 1.0
+    face_bounds_cad_mm:
+    - -134.71244657681564
+    - -133.0449532656602
+    - -145.70000000000005
+    - -45.71244657681563
+    - -44.044953265660205
+    - -142.99999999999997
+    axis_angle_error_deg: 2.8197887705520355e-14
+  - geometry_id: Part__Feature007
+    source_label: MFW_右_MF9025V2转子_STEP版本待核实
+    face: 23
+    radius_mm: 44.5
+    surface_center_cad_mm:
+    - -90.21244657681588
+    - -88.54495326566003
+    - -251.832325112832
+    surface_axis_cad:
+    - -1.0803803367577974e-15
+    - -8.671207839058539e-16
+    - -1.0
+    face_bounds_cad_mm:
+    - -134.7124465768158
+    - -133.04495326565998
+    - -180.77205953146768
+    - -45.71244657681576
+    - -44.044953265659935
+    - -145.99999999999994
+    axis_angle_error_deg: 7.937316760626834e-14
+  - geometry_id: Part__Feature159
+    source_label: V18_右_小腿_双轴承台肩_无压盖
+    face: 9
+    radius_mm: 36.0
+    surface_center_cad_mm:
+    - -90.21244657681557
+    - -88.54495326566033
+    - -138.3
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - -126.21244657681557
+    - -124.54495326566033
+    - -142.3
+    - -54.212446576815566
+    - -52.544953265660325
+    - -124.3
+    axis_angle_error_deg: 0.0
+  center_ros_m:
+  - 0.015212446576815865
+  - -0.1758
+  - -0.15354495326566003
+  parent_origin_xyz_m:
+  - 0.13645600310663797
+  - -0.037000000000000005
+  - -0.08354495326565961
+  child_origin_xyz_m:
+  - 0.0
+  - 0.0
+  - 0.0
+  parent_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  child_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+- name: gimbal_yaw_joint
+  label: Yaw
+  point: Yaw
+  parent: base_link
+  child: gimbal_yaw
+  type: revolute
+  active: true
+  is_closure: false
+  center_cad_mm:
+  - -145.0
+  - 170.5
+  - 0.0
+  axis_cad:
+  - 0.0
+  - 1.0
+  - 0.0
+  axial_datum: DM-G6220 顶面和 U 架底面水平接口
+  axis_ros:
+  - 0.0
+  - 0.0
+  - 1.0
+  positive_direction: 绕 ROS +Z 右手旋转，朝机器左侧为正
+  zero:
+    q_cad_pose_rad: 0.0
+    encoder_offset_rad: null
+  nominal_design_range_deg:
+  - -135
+  - 135
+  physical_hard_limits_rad: null
+  velocity_limit_rad_s: null
+  effort_limit_nm: null
+  damping_nm_s_rad: null
+  friction_nm: null
+  max_coaxial_residual_mm: 2.302159534679436e-12
+  max_axis_angle_error_deg: 0.0
+  geometry_evidence:
+  - geometry_id: Part__Feature057
+    source_label: G1_DM_G6220_厂家STEP_合并实体固定参考
+    face: 300
+    radius_mm: 8.0
+    surface_center_cad_mm:
+    - -145.0
+    - 170.5
+    - 0.0
+    surface_axis_cad:
+    - 0.0
+    - 1.0
+    - 0.0
+    face_bounds_cad_mm:
+    - -153.0
+    - 129.15
+    - -8.0
+    - -137.0
+    - 170.3499999999999
+    - 8.0
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature319
+    source_label: GI19_上部一体U架_底6_侧8_根部R10
+    face: 19
+    radius_mm: 8.1
+    surface_center_cad_mm:
+    - -145.0000000000023
+    - 176.5
+    - -2.22044604925031e-15
+    surface_axis_cad:
+    - 0.0
+    - 1.0
+    - 0.0
+    face_bounds_cad_mm:
+    - -153.1000000000023
+    - 170.5
+    - -8.100000000000001
+    - -136.9000000000023
+    - 182.5
+    - 8.099999999999998
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature320
+    source_label: GI19_下部一体开窗座_取消隔柱_顶开口72
+    face: 20
+    radius_mm: 36.0
+    surface_center_cad_mm:
+    - -145.0
+    - 165.0
+    - 0.0
+    surface_axis_cad:
+    - 0.0
+    - 1.0
+    - 0.0
+    face_bounds_cad_mm:
+    - -181.0
+    - 162.5
+    - -36.0
+    - -109.0
+    - 167.5
+    - 36.0
+    axis_angle_error_deg: 0.0
+  center_ros_m:
+  - 0.07
+  - 0.0
+  - 0.1055
+  parent_origin_xyz_m:
+  - 0.07
+  - 0.0
+  - 0.1055
+  child_origin_xyz_m:
+  - 0.0
+  - 0.0
+  - 0.0
+  parent_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  child_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+- name: gimbal_pitch_joint
+  label: Pitch
+  point: Pitch
+  parent: gimbal_yaw
+  child: gimbal_pitch
+  type: revolute
+  active: true
+  is_closure: false
+  center_cad_mm:
+  - -145.0000000000023
+  - 235.5
+  - 0.0
+  axis_cad:
+  - 0.0
+  - 0.0
+  - -1.0
+  axial_datum: 取相机与机身纵向对称面作为轴向基准
+  axis_ros:
+  - 0.0
+  - -1.0
+  - 0.0
+  positive_direction: 绕 ROS -Y 右手旋转，抬头为正
+  zero:
+    q_cad_pose_rad: 0.0
+    encoder_offset_rad: null
+  nominal_design_range_deg:
+  - -60
+  - 60
+  physical_hard_limits_rad: null
+  velocity_limit_rad_s: null
+  effort_limit_nm: null
+  damping_nm_s_rad: null
+  friction_nm: null
+  max_coaxial_residual_mm: 2.238829846795395e-12
+  max_axis_angle_error_deg: 1.272221872585405e-14
+  geometry_evidence:
+  - geometry_id: Part__Feature058
+    source_label: G1_61803_17x26x5_轴承简化外形
+    face: 2
+    radius_mm: 13.0
+    surface_center_cad_mm:
+    - -145.0000000000023
+    - 235.5
+    - -48.5
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - 1.0
+    face_bounds_cad_mm:
+    - -158.0000000000023
+    - 222.5
+    - -51.0
+    - -132.0000000000023
+    - 248.5
+    - -46.0
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature059
+    source_label: G1_QD4310_V6p2_定子驱动端盖_厂家STEP
+    face: 60
+    radius_mm: 18.0
+    surface_center_cad_mm:
+    - -145.0000000000023
+    - 235.5
+    - 55.9999999999994
+    surface_axis_cad:
+    - -2.22044604925031e-16
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - -163.0000000000023
+    - 217.5
+    - 49.999999999999396
+    - -127.0000000000023
+    - 253.5
+    - 61.999999999999304
+    axis_angle_error_deg: 1.272221872585405e-14
+  - geometry_id: Part__Feature060
+    source_label: G1_QD4310_V6p2_转子_厂家STEP
+    face: 6
+    radius_mm: 24.4999999999992
+    surface_center_cad_mm:
+    - -145.00000000000261
+    - 235.50000000000222
+    - 42.600726866727314
+    surface_axis_cad:
+    - 1.57772181044202e-30
+    - -1.81502081580388e-60
+    - -1.0
+    face_bounds_cad_mm:
+    - -169.50000000000182
+    - 211.000000000003
+    - 48.00000000000051
+    - -120.50000000000341
+    - 260.0000000000014
+    - 61.69999999999961
+    axis_angle_error_deg: 9.039680098406704e-29
+  - geometry_id: Part__Feature062
+    source_label: G1_Pitch输出连接盘_4孔PCD25_厚3
+    face: 10
+    radius_mm: 17.0
+    surface_center_cad_mm:
+    - -145.00000000000261
+    - 235.50000000000222
+    - 45.50000000000061
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - 1.0
+    face_bounds_cad_mm:
+    - -162.00000000000261
+    - 218.50000000000222
+    - 44.00000000000061
+    - -128.00000000000261
+    - 252.50000000000222
+    - 47.00000000000061
+    axis_angle_error_deg: 0.0
+  - geometry_id: Part__Feature319
+    source_label: GI19_上部一体U架_底6_侧8_根部R10
+    face: 3
+    radius_mm: 13.0
+    surface_center_cad_mm:
+    - -145.0000000000023
+    - 235.5
+    - -46.0
+    surface_axis_cad:
+    - 0.0
+    - 0.0
+    - -1.0
+    face_bounds_cad_mm:
+    - -158.0000000000023
+    - 222.5
+    - -51.0
+    - -132.0000000000023
+    - 248.5
+    - -46.0
+    axis_angle_error_deg: 0.0
+  center_ros_m:
+  - 0.0700000000000023
+  - 0.0
+  - 0.1705
+  parent_origin_xyz_m:
+  - 0.0
+  - 0.0
+  - 0.06500000000000002
+  child_origin_xyz_m:
+  - 0.0
+  - 0.0
+  - 0.0
+  parent_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
+  child_origin_rpy_rad:
+  - 0.0
+  - 0.0
+  - 0.0
