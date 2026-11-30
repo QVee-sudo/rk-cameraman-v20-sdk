@@ -74,6 +74,8 @@ Python 调用使用 `Simulation(world="follow_room", recovery="experimental")`�
 
 `Simulation.recovery_phase` 提供 `drive`、`balance`、`settle`、`rise`、`capture`、`neutral` 或 `paused`，默认模式返回 `off`。`Simulation.recovery_reason` 提供阶段原因或 `None`。起身阶段 `Observation.odometry_valid` 为 `False` 时，平面位置停留在上一有效结果，应暂停用该位姿更新导航状态。仿真时钟、IMU 和关节读数仍可用于监控。起身后沿用原里程计坐标系，起身期间的平移误差可能保留。`paused` 状态停止仿真时钟。
 
+局部避障和跟随应用应在恢复期间发送零速度请求，并暂停更新依赖里程计的障碍缓存和目标预测。`balance` 和 `capture` 阶段仍可能返回 `odometry_valid=True`，因此恢复时还要检查 `recovery_phase`。确认站稳并发送零指令后，等阶段恢复为 `drive` 且 `odometry_valid=True`，再以当前机身位姿建立新的局部参考，使用新采样的障碍和目标观测继续控制。轮子空转期间累积的旧坐标偏差可能在站稳后继续保留，局部参考的重建由调用方完成。
+
 这是仿真实验模式。当前动作仅覆盖部分前倒、后倒和较浅前倾落地姿态。侧向推倒后的落地姿态会随接触过程变化，纯侧躺及被障碍卡住时可能超时。
 
 ## 从外部代码接入
