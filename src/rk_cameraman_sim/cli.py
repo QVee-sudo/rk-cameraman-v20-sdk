@@ -14,6 +14,8 @@ def main():
     parser.add_argument("--feedback", default="sensor", choices=("sensor", "oracle"))
     parser.add_argument("--braking", default="standard", choices=("standard", "assisted"),
                         help="Use assisted braking on the rated track")
+    parser.add_argument("--recovery", default="off", choices=("off", "experimental"),
+                        help="Enable experimental fall recovery with sensor feedback")
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--seconds", type=float, help="Simulated seconds in Headless, wall seconds in GUI")
     parser.add_argument("--speed", type=float, help="Headless forward speed or GUI speed cap in m/s")
@@ -26,7 +28,9 @@ def main():
         parser.error("--speed must be finite and nonnegative in GUI mode")
     if args.braking == "assisted" and args.world != "track":
         parser.error("--braking assisted requires --world track")
-    with Simulation(args.world, feedback=args.feedback, braking=args.braking) as sim:
+    if args.recovery == "experimental" and (args.feedback != "sensor" or args.braking != "standard"):
+        parser.error("experimental recovery requires sensor feedback and standard braking")
+    with Simulation(args.world, feedback=args.feedback, braking=args.braking, recovery=args.recovery) as sim:
         if not args.headless:
             from .viewer import show
             show(sim, args.seconds, speed_m_s=args.speed if args.speed is not None else .2)
@@ -37,6 +41,9 @@ def main():
             observation = sim.step(command)
         result = {"time_s": observation.time_s, "odometry": asdict(observation.odometry),
                   "physics_hz": sim.physics_hz, "control_hz": sim.control_hz, "guards": observation.guards}
+        if args.recovery == "experimental":
+            result.update(odometry_valid=observation.odometry_valid, recovery_phase=sim.recovery_phase,
+                          recovery_reason=sim.recovery_reason)
         if args.rgbd:
             frame = sim.read_rgbd()
             if frame is None:

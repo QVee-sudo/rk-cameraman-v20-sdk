@@ -58,6 +58,7 @@ class Observation:
     speed_reference_m_s: float
     yaw_reference_rad_s: float
     guards: tuple[str, ...]
+    odometry_valid: bool = True
 
 
 @dataclass(frozen=True)

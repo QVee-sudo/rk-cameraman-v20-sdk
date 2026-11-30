@@ -12,6 +12,10 @@ UP = np.array([0., 0., 1.])
 GRAVITY = 9.81
 
 
+class PlanarOdometryError(ValueError):
+    """The wheel-axis attitude does not support the planar rolling model."""
+
+
 @dataclass(frozen=True)
 class SensorFrame:
     step_index: int
@@ -49,7 +53,7 @@ def rolling_velocity(orientation, speed):
     tangent = np.cross(axis, UP)
     norm = np.linalg.norm(tangent)
     if norm < .1:
-        raise ValueError("Wheel axis too steep for planar odometry")
+        raise PlanarOdometryError("Wheel axis too steep for planar odometry")
     return speed * tangent / norm
 
 

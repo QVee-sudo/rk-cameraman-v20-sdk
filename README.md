@@ -63,6 +63,19 @@ with Simulation(world="follow_room", command_timeout_s=0.5) as sim:
 
 强化停车适用于额定赛道、约 45° 腿姿、超过 1 m/s 的稳定直行。其他姿态和行驶状态使用普通停车。制动期间恢复行驶、转向或改变腿姿时，先用约 0.35 s 释放制动参考，再接回普通速度参考。强化停车使用既有轮矩和轮速限制。
 
+## 倒地恢复实验模式
+
+```bash
+v20-sim --world follow_room --recovery experimental
+v20-sim --world track --headless --seconds 5 --recovery experimental
+```
+
+Python 调用使用 `Simulation(world="follow_room", recovery="experimental")`。模式默认关闭，启用时使用传感器反馈和普通制动。小倾角扰动由原平衡控制处理。严重倾倒后等待 IMU 稳定，根据机身重力方向选择髋轮动作，再交回 LQR/VMC。起身动作受原电机限幅约束，最多尝试两次。成功后先松开 W/S/A/D，或在 Python 中传入一个线速度和角速度均为零的 `MotionCommand`，再发出新的行驶指令。超时时仿真暂停，可按 **R** 或调用 `reset()` 恢复初始状态。
+
+`Simulation.recovery_phase` 提供 `drive`、`balance`、`settle`、`rise`、`capture`、`neutral` 或 `paused`，默认模式返回 `off`。`Simulation.recovery_reason` 提供阶段原因或 `None`。起身阶段 `Observation.odometry_valid` 为 `False` 时，平面位置停留在上一有效结果，应暂停用该位姿更新导航状态。仿真时钟、IMU 和关节读数仍可用于监控。起身后沿用原里程计坐标系，起身期间的平移误差可能保留。`paused` 状态停止仿真时钟。
+
+这是仿真实验模式。当前动作仅覆盖部分前倒、后倒和较浅前倾落地姿态。侧向推倒后的落地姿态会随接触过程变化，纯侧躺及被障碍卡住时可能超时。
+
 ## 从外部代码接入
 
 源码包的两个示例只导入公共 Python API。可以复制到其他目录运行：

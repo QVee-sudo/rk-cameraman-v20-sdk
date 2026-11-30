@@ -13,6 +13,7 @@ from .control.balance import MidLegBalance
 from .control.braking import AssistedBrake
 from .control.four_bar import load_legs
 from .control.motion import MotionController, TurnLimits, WHEELS, acceleration_trim, heading_frame
+from .control.recovery import FallRecovery
 from .control.sensor_state import SensorOdometry
 from .mujoco_backend.control import MujocoBackend
 from .mujoco_backend.sensors import SensorReader
@@ -26,7 +27,8 @@ from .worlds import (
 class Simulation:
     """Drive one V20 with a single simulation clock and one control tick per step."""
 
-    def __init__(self, world="flat", *, feedback="sensor", command_timeout_s=.5, braking="standard"):
+    def __init__(self, world="flat", *, feedback="sensor", command_timeout_s=.5, braking="standard",
+                 recovery="off"):
         if feedback not in ("sensor", "oracle"):
             raise ValueError("feedback must be 'sensor' or 'oracle'")
         if not math.isfinite(command_timeout_s) or command_timeout_s <= 0.:
@@ -36,6 +38,10 @@ class Simulation:
             raise ValueError("braking must be 'standard' or 'assisted'")
         if braking == "assisted" and profile_name != "track":
             raise ValueError("Assisted braking requires the rated track world")
+        if recovery not in ("off", "experimental"):
+            raise ValueError("recovery must be 'off' or 'experimental'")
+        if recovery == "experimental" and (feedback != "sensor" or braking != "standard"):
+            raise ValueError("Experimental recovery requires sensor feedback and standard braking")
         self.feedback, self.braking = feedback, braking
         self.profile = json.loads((ASSETS/"profiles/default.json").read_text())
         self._drive = self.profile["world_profiles"][profile_name]
@@ -70,6 +76,7 @@ class Simulation:
         self._camera_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_CAMERA, CAMERA)
         self._person = Person(model, data) if mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, PERSON) >= 0 else None
         self._visibility = Visibility(model, data, self._camera_id, CAMERA_WIDTH, CAMERA_HEIGHT) if self._person and self._camera_id >= 0 else None
+        self._recovery = FallRecovery(self) if recovery == "experimental" else None
         self.reset()
 
     @property
@@ -79,6 +86,14 @@ class Simulation:
     @property
     def observation(self):
         return self._observation
+
+    @property
+    def recovery_phase(self):
+        return self._recovery.phase if self._recovery is not None else "off"
+
+    @property
+    def recovery_reason(self):
+        return self._recovery.reason if self._recovery is not None else None
 
     def _check_open(self):
         if self._closed:
@@ -114,6 +129,8 @@ class Simulation:
         self.stop()
         if self._camera is not None:
             self._camera.reset()
+        if self._recovery is not None:
+            self._recovery.reset()
         self._observation = self._observe({})
         return self._observation
 
@@ -140,9 +157,14 @@ class Simulation:
 
     def step(self, command: MotionCommand | None = None) -> Observation:
         self._check_open()
+        if command is not None and not isinstance(command, MotionCommand):
+            raise TypeError("step expects a MotionCommand or None")
+        if self._recovery is not None:
+            return self._recovery.step(command)
+        return self._step_motion(command)
+
+    def _step_motion(self, command):
         if command is not None:
-            if not isinstance(command, MotionCommand):
-                raise TypeError("step expects a MotionCommand or None")
             self._command, self._last_command = command, self._cycle
         elif self._cycle-self._last_command >= self._timeout_ticks:
             self.stop()
