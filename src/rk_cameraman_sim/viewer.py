@@ -74,6 +74,8 @@ def show(sim, duration_s=None, *, speed_m_s=.2):
             help_text = "W/S: drive   A/D: turn\nQ/E: posture   Space: stop\nC: camera   R: reset   Esc: exit"
             status = (f"{state.time_s:.2f} s   {state.odometry.forward_speed_m_s:+.2f} m/s\n"
                       f"Speed cap {speed_cap:.2f} m/s   Brake {sim.braking}")
+            if sim._hil is not None:
+                status += "\nHIL controller connected" if not sim._hil.pending_reset else "\nHIL waiting for board"
             if sim.recovery_phase != "off":
                 odom = "valid" if state.odometry_valid else "suspended"
                 status += f"\nRecovery: {sim.recovery_phase}   Odometry: {odom}"

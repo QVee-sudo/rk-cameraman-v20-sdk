@@ -47,6 +47,12 @@ class MidLegBalance:
         estimate[0] -= axle_origin_m
         wheel_torque = float(-self.gain @ estimate)/2.
         effort = {f"{s}_wheel_joint": wheel_torque for s in self.legs}
+        support, forces = self._support_effort(state, attitude)
+        effort.update(support)
+        return effort, estimate, forces
+
+    def _support_effort(self, state, attitude):
+        effort = {}
         forces = {}
         for side, leg in self.legs.items():
             name = f"{side}_hip_joint"
@@ -58,4 +64,4 @@ class MidLegBalance:
         for name, baseline in self.gimbal_feedforward.items():
             gimbal = state.joint(name)
             effort[name] = baseline - 2.*gimbal.position_rad - .05*gimbal.velocity_rad_s
-        return effort, estimate, forces
+        return effort, forces

@@ -66,7 +66,7 @@ class FallRecovery:
         self.landed_ticks = 0
         self.orientation = None
 
-    def step(self, command):
+    def step(self, command, *, release_neutral=True):
         sim = self.sim
         if self.phase == "paused":
             return sim.observation
@@ -74,11 +74,11 @@ class FallRecovery:
             self.phase, self.reason = "paused", "Self-righting deadline reached"
             return sim.observation
         if self.phase == "settle":
-            return self._settle()
+            return (yield from self._settle())
         if self.phase == "rise":
-            return self._rise()
+            return (yield from self._rise())
         if self.phase == "neutral":
-            if command is not None and not (command.speed_m_s or command.yaw_rate_rad_s):
+            if release_neutral and command is not None and not (command.speed_m_s or command.yaw_rate_rad_s):
                 self.reset()
             command = NEUTRAL
         if self.phase in ("balance", "capture"):
@@ -86,7 +86,7 @@ class FallRecovery:
             if up_z(sim.observation) >= math.cos(math.radians(15.)):
                 sim._controller.ref.position = sim._controller.position
         try:
-            obs = sim._step_motion(command)
+            obs = yield from sim._step_motion(command)
         except PlanarOdometryError:
             self._wait_to_rise("Wheel axis outside planar odometry range")
             return self._unavailable_odom(self._sample())
@@ -149,15 +149,10 @@ class FallRecovery:
             self.recovery_started = self.wait_started
 
     def _sample(self):
-        state = self.sim._state
-        return self.sim._reader.sample(state.step_index, state.time_s)
+        return self.sim._read_frame()
 
     def _step_effort(self, effort):
-        sim = self.sim
-        if sim._person is not None:
-            sim._person.update(sim.time_s)
-        sim._state = sim._backend.step(effort, sim._substeps)
-        sim._cycle += 1
+        yield from self.sim._advance(effort)
         return self._sample()
 
     def _settle(self):
@@ -168,7 +163,7 @@ class FallRecovery:
             self.phase, self.reason = "paused", "IMU did not settle"
             return self._unavailable_odom(frame)
         if self.landed_ticks < round(.12*self.sim.control_hz):
-            return self._unavailable_odom(self._step_effort(ZERO_EFFORT))
+            return self._unavailable_odom((yield from self._step_effort(ZERO_EFFORT)))
 
         action = select_action(up, retry=self.attempts > 0)
         if action is None:
@@ -180,7 +175,7 @@ class FallRecovery:
         self.rise_started = self.sim.time_s
         yaw = self.sim._estimator.orientation.as_euler("xyz")[2]
         self.orientation = attitude_from_up(up, yaw)
-        return self._rise(frame)
+        return (yield from self._rise(frame))
 
     def _rise(self, frame=None):
         sim = self.sim
@@ -196,10 +191,10 @@ class FallRecovery:
             desired = math.radians(hips-leg.cad_zero_deg)
             effort[name] = 20.*(desired-joint.position_rad)-.5*joint.velocity_rad_s
             name = f"{side}_wheel_joint"
-            effort[name] = wheels*sim._backend.limits.torque_caps[name]
+            effort[name] = wheels*sim._torque_caps[name]
         for joint in frame.joints[4:]:
             effort[joint.name] = -2.*joint.position_rad-.05*joint.velocity_rad_s
-        after = self._step_effort(effort)
+        after = yield from self._step_effort(effort)
         gyro = np.asarray(frame.imu.angular_velocity_rad_s)+np.asarray(after.imu.angular_velocity_rad_s)
         self.orientation *= Rotation.from_rotvec(.5*gyro/sim.control_hz)
         if elapsed >= action.switch_s and self.orientation.as_matrix()[2, 2] >= math.cos(math.radians(12.)):

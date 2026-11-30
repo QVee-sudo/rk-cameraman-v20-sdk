@@ -49,8 +49,8 @@ class RgbdCamera:
         self._renderer = mujoco.Renderer(model, height=HEIGHT, width=WIDTH)
         self.reset()
 
-    def _extrinsics(self, observation):
-        joint_position = {joint.name: joint.position_rad for joint in observation.joints}
+    def _extrinsics(self, joints):
+        joint_position = {joint.name: joint.position_rad for joint in joints}
         base_from_mount = np.eye(4)
         for at_zero, joint in self._chain:
             base_from_mount = base_from_mount@at_zero
@@ -66,7 +66,7 @@ class RgbdCamera:
         self._latest = None
         self._last_cycle = -self._interval
 
-    def read(self, observation, cycle):
+    def read(self, time_s, joints, cycle):
         if cycle-self._last_cycle < self._interval:
             return self._latest
         self._renderer.update_scene(self.data, self.camera_id, self._options)
@@ -76,10 +76,10 @@ class RgbdCamera:
             depth = self._renderer.render().copy()
         finally:
             self._renderer.disable_depth_rendering()
-        base_from_optical = self._extrinsics(observation)
+        base_from_optical = self._extrinsics(joints)
         for array in (rgb, depth, base_from_optical):
             array.setflags(write=False)
-        self._latest = CameraFrame(observation.time_s, rgb, depth, self._intrinsics, base_from_optical)
+        self._latest = CameraFrame(time_s, rgb, depth, self._intrinsics, base_from_optical)
         self._last_cycle = cycle
         return self._latest
 

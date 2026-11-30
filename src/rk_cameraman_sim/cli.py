@@ -16,6 +16,9 @@ def main():
                         help="Use assisted braking on the rated track")
     parser.add_argument("--recovery", default="off", choices=("off", "experimental"),
                         help="Enable experimental fall recovery with sensor feedback")
+    parser.add_argument("--hil", help="Compute control on an installed worker at adb://HOST:PORT or loopback")
+    parser.add_argument("--hil-clock", default="lockstep", choices=("lockstep", "realtime"),
+                        help="Pace Headless HIL against the 120 Hz wall clock")
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--seconds", type=float, help="Simulated seconds in Headless, wall seconds in GUI")
     parser.add_argument("--speed", type=float, help="Headless forward speed or GUI speed cap in m/s")
@@ -30,7 +33,12 @@ def main():
         parser.error("--braking assisted requires --world track")
     if args.recovery == "experimental" and (args.feedback != "sensor" or args.braking != "standard"):
         parser.error("experimental recovery requires sensor feedback and standard braking")
-    with Simulation(args.world, feedback=args.feedback, braking=args.braking, recovery=args.recovery) as sim:
+    if args.hil and args.feedback != "sensor":
+        parser.error("HIL requires sensor feedback")
+    if args.hil_clock == "realtime" and not (args.hil and args.headless):
+        parser.error("--hil-clock realtime requires --hil and --headless")
+    with Simulation(args.world, feedback=args.feedback, braking=args.braking, recovery=args.recovery,
+                    hil=args.hil, hil_clock=args.hil_clock) as sim:
         if not args.headless:
             from .viewer import show
             show(sim, args.seconds, speed_m_s=args.speed if args.speed is not None else .2)
@@ -39,17 +47,23 @@ def main():
         ticks = max(1, round((args.seconds or 5.)*sim.control_hz))
         for _ in range(ticks):
             observation = sim.step(command)
+            if args.hil and sim.recovery_phase == "paused":
+                break
         result = {"time_s": observation.time_s, "odometry": asdict(observation.odometry),
                   "physics_hz": sim.physics_hz, "control_hz": sim.control_hz, "guards": observation.guards}
         if args.recovery == "experimental":
             result.update(odometry_valid=observation.odometry_valid, recovery_phase=sim.recovery_phase,
                           recovery_reason=sim.recovery_reason)
+        if args.hil:
+            result.update(time_s=sim.time_s, observation_time_s=observation.time_s, hil=sim.hil_status)
         if args.rgbd:
             frame = sim.read_rgbd()
             if frame is None:
                 raise RuntimeError("This world has no follow_rgbd camera")
             result["rgbd"] = {"time_s": frame.time_s, "rgb_shape": frame.rgb.shape, "depth_shape": frame.depth_m.shape}
         print(json.dumps(result, indent=2))
+        if args.hil and sim.hil_status["fault"] is not None:
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

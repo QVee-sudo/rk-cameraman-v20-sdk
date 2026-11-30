@@ -78,6 +78,22 @@ Python 调用使用 `Simulation(world="follow_room", recovery="experimental")`�
 
 这是仿真实验模式。当前动作仅覆盖部分前倒、后倒和较浅前倾落地姿态。侧向推倒后的落地姿态会随接触过程变化，纯侧躺及被障碍卡住时可能超时。
 
+## RK3588 硬件在环
+
+启用 `--hil adb://HOST:PORT` 后，工作站以 960 Hz 推进 MuJoCo。板端每个 120 Hz 控制周期接收同拍的 IMU、六轴编码器和运动指令，运行状态估计、底盘控制、云台控制及可选的倒地恢复，回传六轴力矩。工作站负责施加原电机限幅、渲染和真值评测。
+
+```bash
+v20-sim --world follow_room --hil adb://HOST:PORT --recovery experimental
+v20-sim --world track --hil adb://HOST:PORT --headless --seconds 5
+v20-sim --world track --hil loopback --headless --seconds 1
+```
+
+工作站使用本机 ADB 服务。板端需具备 Python、NumPy、SciPy 和 PyYAML。把同一版本的 `src/rk_cameraman_sim` 放入板端 `/data/local/tmp/rk-v20-hil/current/src/`，将板端 Python 的对应架构依赖放入相邻的 `site/`，或使用板端已有的 Python 依赖。板端实际需要 `control/`、`hil/`、`types.py`、包入口、`assets/profiles/default.json` 及协议中 `ASSET_FILES` 列出的机械配置。首次步进会校验双方协议版本、控制源码、配置摘要和关节顺序。`loopback` 用本机独立子进程验证同一通信路径。
+
+Python 使用 `Simulation(world="track", hil="adb://HOST:PORT")`。`sim.time_s` 是已完成的物理时刻，`sim.observation.time_s` 是对应板端返回的传感器时刻。正常步进时两者相差一个控制周期，真值对照应按各自时间戳匹配。相机帧和云台外参使用当前渲染时刻。通信异常后力矩清零、仿真暂停，`sim.hil_status` 给出错误和时序统计。`reset()` 清除暂停，下一步重新建立板端会话。
+
+默认锁步会等待板端结果。`--headless --hil-clock realtime` 用于 120 Hz 实时验收，回包和物理步进分别使用 6 ms 与 8.33 ms 的时限，超时立即暂停。实时能力取决于板卡负载、调频和 ADB 时延。Linux 板端有 `taskset` 时，可通过工作站环境变量 `RK_V20_HIL_CPU` 指定控制进程使用的单个板端 CPU 编号。
+
 ## 从外部代码接入
 
 源码包的两个示例只导入公共 Python API。可以复制到其他目录运行：

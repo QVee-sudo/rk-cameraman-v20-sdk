@@ -180,18 +180,23 @@ def differential_hip_targets(average_deg, roll_rad, rate_rad_s, minimum_deg, max
     return average_deg+correction, average_deg-correction
 
 
+def heading_kinematics(attitude, angular_velocity):
+    forward = attitude.as_matrix()[:, 0]
+    yaw = math.atan2(forward[1], forward[0])
+    deriv = np.cross(angular_velocity, forward)
+    rate = (forward[0]*deriv[1]-forward[1]*deriv[0])/float(forward[:2] @ forward[:2])
+    return yaw, float(rate)
+
+
 def heading_frame(state: State):
     base = state.base
     attitude = Rotation.from_quat(base.world_quaternion_wxyz, scalar_first=True)
-    forward = attitude.as_matrix()[:, 0]
-    yaw = math.atan2(forward[1], forward[0])
-    deriv = np.cross(base.world_angular_velocity_rad_s, forward)
-    rate = (forward[0]*deriv[1]-forward[1]*deriv[0])/float(forward[:2] @ forward[:2])
+    yaw, rate = heading_kinematics(attitude, base.world_angular_velocity_rad_s)
     local = Rotation.from_euler("z", -yaw)
     return replace(state, base=BaseState(tuple(local.apply(base.world_position_m)),
                    tuple((local*attitude).as_quat(scalar_first=True)),
                    tuple(local.apply(base.world_linear_velocity_m_s)),
-                   tuple(local.apply(base.world_angular_velocity_rad_s)))), yaw, float(rate)
+                   tuple(local.apply(base.world_angular_velocity_rad_s)))), yaw, rate
 
 
 class MotionController:
@@ -240,7 +245,7 @@ class MotionController:
             measured.append(math.degrees(state.joint(name).position_rad)+leg.cad_zero_deg)
             self.policy.nominal_q[name] = math.radians(hips[side]-leg.cad_zero_deg)
         self.policy.theta_eq = float(np.interp(np.mean(measured), heading, target_pitch))
-        observation = self.policy._observe(local)[0]
+        observation, attitude = self.policy._observe(local)
         speed = observation[1]
         if self.previous_speed is None:
             self.ref.yaw = yaw
@@ -286,7 +291,7 @@ class MotionController:
                 self.stop_release_weight = max(0., self.stop_release_weight-self.ref.dt/.12)
             error[3] -= self.stop_release_weight*self.stop_pitch_rate
         # The hip and gimbal commands still come from the same support policy.
-        effort, _, _ = self.policy.command(local, observation[0])
+        effort, _ = self.policy._support_effort(local, attitude)
         pitch = local.joint("gimbal_pitch_joint")
         effort[pitch.name] += (.05-self.gimbal_pitch_kd)*pitch.velocity_rad_s
         for i, (name, goal, cap, slew) in enumerate(zip(
