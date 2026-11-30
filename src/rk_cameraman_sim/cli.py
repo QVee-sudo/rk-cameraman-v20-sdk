@@ -12,20 +12,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--world", default="flat", help="flat, track, follow_room or a V20 MJCF path")
     parser.add_argument("--feedback", default="sensor", choices=("sensor", "oracle"))
+    parser.add_argument("--braking", default="standard", choices=("standard", "assisted"),
+                        help="Use assisted braking on the rated track")
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--seconds", type=float, help="Simulated seconds in Headless, wall seconds in GUI")
-    parser.add_argument("--speed", default=0., type=float, help="Headless forward speed in m/s")
+    parser.add_argument("--speed", type=float, help="Headless forward speed or GUI speed cap in m/s")
     parser.add_argument("--yaw-rate", default=0., type=float, help="Headless left turn rate in rad/s")
     parser.add_argument("--rgbd", action="store_true", help="Read a first-person RGB-D frame at the end")
     args = parser.parse_args()
     if args.seconds is not None and (not math.isfinite(args.seconds) or args.seconds <= 0):
         parser.error("--seconds must be positive and finite")
-    with Simulation(args.world, feedback=args.feedback) as sim:
+    if args.speed is not None and (not math.isfinite(args.speed) or (not args.headless and args.speed < 0)):
+        parser.error("--speed must be finite and nonnegative in GUI mode")
+    if args.braking == "assisted" and args.world != "track":
+        parser.error("--braking assisted requires --world track")
+    with Simulation(args.world, feedback=args.feedback, braking=args.braking) as sim:
         if not args.headless:
             from .viewer import show
-            show(sim, args.seconds)
+            show(sim, args.seconds, speed_m_s=args.speed if args.speed is not None else .2)
             return
-        command = MotionCommand(args.speed, args.yaw_rate)
+        command = MotionCommand(args.speed or 0., args.yaw_rate)
         ticks = max(1, round((args.seconds or 5.)*sim.control_hz))
         for _ in range(ticks):
             observation = sim.step(command)

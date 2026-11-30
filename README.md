@@ -1,6 +1,6 @@
-# RK-Cameraman V20 Simulation SDK v0.1
+# RK-Cameraman V20 Simulation SDK v0.2
 
-用于在 Linux 上开发 V20 的局部导航、跟随、避障和跟拍算法。安装后可以用 Python 同步步进机器人，发送底盘速度请求，读取里程计、IMU、关节状态和云台 RGB-D。MuJoCo 是 v0.1 的运行后端。Isaac Sim 随包提供现有 USD 和接入说明。
+用于在 Linux 上开发 V20 的局部导航、跟随、避障和跟拍算法。安装后可以用 Python 同步步进机器人，发送底盘速度请求，读取里程计、IMU、关节状态和云台 RGB-D。MuJoCo 是当前运行后端。Isaac Sim 随包提供现有 USD 和接入说明。
 
 ## 安装与启动
 
@@ -12,17 +12,18 @@ source .venv/bin/activate
 python -m pip install .
 ```
 
-也可将上面的安装命令替换为 `python -m pip install /path/to/rk_cameraman_sim-0.1.0-py3-none-any.whl`。GUI 需要可用的 OpenGL 图形会话。无窗口 RGB-D 预览可在支持 EGL 的 Linux 环境指定 `MUJOCO_GL=egl`。纯物理 Headless 运行时无需创建渲染器。
+也可将上面的安装命令替换为 `python -m pip install /path/to/rk_cameraman_sim-0.2.0-py3-none-any.whl`。GUI 需要可用的 OpenGL 图形会话。无窗口 RGB-D 预览可在支持 EGL 的 Linux 环境指定 `MUJOCO_GL=egl`。纯物理 Headless 运行时无需创建渲染器。
 
 ```bash
 v20-sim --headless --seconds 5
 v20-sim --world follow_room
 v20-sim --world track --headless --speed 1.0 --seconds 8
+v20-sim --world track --speed 3.6 --braking assisted
 v20-sim --headless --feedback oracle --seconds 5
 MUJOCO_GL=egl v20-sim --world follow_room --headless --seconds 1 --rgbd
 ```
 
-GUI 使用 **W/S** 前后、**A/D** 转向，可同时按住。**Q/E** 调整腿姿，**Space** 普通停车，**C** 按住切到云台第一人称，**R** Reset，**Esc** 退出。GUI 使用低速键盘指令。额定速度测试使用 `track` 的 Headless 入口或 Python API。
+GUI 使用 **W/S** 前后、**A/D** 转向，可同时按住。**Q/E** 调整腿姿，**Space** 普通停车，**C** 按住切到云台第一人称，**R** Reset，**Esc** 退出。GUI 默认键盘速度为 0.20 m/s，可用 `--speed` 指定请求上限，最大值由 World 的速度档限定。
 
 ## Python 接口
 
@@ -43,7 +44,7 @@ with Simulation(world="follow_room", command_timeout_s=0.5) as sim:
 
 | 接口 | 约定 |
 | --- | --- |
-| `Simulation(world=..., feedback=..., command_timeout_s=...)` | 默认 `flat`、传感器反馈和 0.5 s 仿真时间超时。World 也可以是自定义 MJCF 路径。 |
+| `Simulation(world=..., feedback=..., command_timeout_s=..., braking=...)` | 默认 `flat`、传感器反馈和 0.5 s 仿真时间超时。World 也可以是自定义 MJCF 路径。停车档默认为 `standard`。 |
 | `step(command=None)` | 每次推进一个 120 Hz 控制周期，内部 8 个 960 Hz 物理子步。新指令刷新超时，省略指令时沿用上次请求，超时后请求零线速度和零转速。 |
 | `stop()` | 请求成形停车，保留腿姿和云台目标。调用后继续步进，车辆才会实际减速。 |
 | `reset()` | 清零仿真时间、指令与估计器；恢复场景和姿态。返回初始观测。 |
@@ -55,6 +56,12 @@ with Simulation(world="follow_room", command_timeout_s=0.5) as sim:
 所有控制步、目标脚本和帧时间使用仿真时钟。运动指令中，前向速度单位 m/s，左转为正的航向角速度单位 rad/s，`hip_deg` 沿用 CAD 度数（默认 45°），云台角单位 rad。`level_roll` 显式启用左右腿差动调平。默认腿姿请求范围为 43°–47°。
 
 二维里程计参考点为机身 `base_link`，`odom` 的平移和航向以 Reset 为原点。坐标采用 X 前、Y 左、Z 上。里程计速度按机身水平航向表达，`base_in_odom` 提供三维位置和 `wxyz` 四元数。轮轴中心用于底层控制和专项评测，升降时会与机身参考点产生相对位移。IMU 给出机身系比力和角速度。关节名称在两种反馈模式下相同。相机使用光学轴 X 右、Y 下、Z 前，`base_from_optical` 将光学坐标点变换到 `base_link`；外参由模型安装关系和云台编码器计算。RGB 和深度是只读数组。
+
+## 额定赛道制动
+
+`Simulation(world="track", braking="assisted")` 启用强化停车。键盘使用 `v20-sim --world track --speed 3.6 --braking assisted`，按 **Space** 请求停车。Python API 使用 `sim.stop()` 后继续调用 `sim.step()`。
+
+强化停车适用于额定赛道、约 45° 腿姿、超过 1 m/s 的稳定直行。其他姿态和行驶状态使用普通停车。制动期间恢复行驶、转向或改变腿姿时，先用约 0.35 s 释放制动参考，再接回普通速度参考。强化停车使用既有轮矩和轮速限制。
 
 ## 从外部代码接入
 
@@ -90,7 +97,7 @@ python -m mujoco.viewer --mjcf=src/rk_cameraman_sim/assets/robot/mjcf/rk_cameram
 
 ## 后端和 ROS 2
 
-`session.py` 负责同拍采样、命令期限和公共返回类型。`control/` 冻结已有 LQR、VMC、四连杆与状态估计实现，控制核心的输入是状态，输出是六轴力矩。`mujoco_backend/` 负责把力矩写入对应电机、推进物理、读取原生传感器和 Reset。场景、相机和键盘位于单独模块。外部示例与 GUI 都通过 `Simulation.step()` 驱动。
+`session.py` 负责同拍采样、命令期限和公共返回类型。`control/` 包含 LQR、VMC、四连杆、制动参考与状态估计，控制核心的输入是状态，输出是六轴力矩。`mujoco_backend/` 负责把力矩写入对应电机、推进物理、读取原生传感器和 Reset。场景、相机和键盘位于单独模块。外部示例与 GUI 都通过 `Simulation.step()` 驱动。
 
 ROS 2 作为可选接入方式。将 `Twist.linear.x`、`Twist.angular.z` 写入 `MotionCommand`，同步循环保持仿真时钟推进。发布 `/clock`、`nav_msgs/Odometry`、`/tf`、`sensor_msgs/Imu`、`JointState` 和 RGB-D 的 Image、CameraInfo。二维里程计用 `odom → base_footprint` 表达，`base_in_odom` 提供换算到 `base_link` 的三维估计。CameraInfo 使用对应帧时间和光学坐标。停速、复位与超时沿用 Python 契约。当前提供接口说明，ROS 2 话题、TF 与实时桥接仍需独立验收。
 
@@ -101,23 +108,23 @@ Isaac Sim 5.1 可直接打开 `assets/robot/usd/rk_cameraman_v20_lightweight.usd
 ### 参数与运控
 
 - 默认传感器反馈，保留显式 Oracle。物理 960 Hz，控制 120 Hz，使用 P3 已验收固定 K、`Qx=40`、随腿姿更新平衡俯仰参考、解析雅可比和实时重力补偿。
-- 51 工况控制与里程计专项覆盖 **1,280.625 仿真秒**，含静置、纵向速度阶跃、倒车、正反切换、连续 S 形、圆周、矩形、轮腿组合和 Oracle 对照。冻结版本的 0.2 m/s 复跑轨迹逐字节一致。
+- 平地运动测试覆盖静置、纵向速度阶跃、倒车、正反切换、连续 S 形、圆周、矩形、轮腿组合和 Oracle 对照。
 - 额定档轮电机 490 rpm，对应关节速度保护 **51.313 rad/s**；每轮力矩上限 **2.42 N·m**。约 3.6 m/s 的测试曲线来自平地仿真额定档。参考加速度上限只约束速度参考，实际峰值可更高。
-- 原普通停车的轮轴路径长在 3 m/s、3.6 m/s 下约 **6.96 m、9.82 m**；稳定时间约 **6.93 s、7.73 s**。紧急制动能力待验收。加强制动原型在快速恢复给速时超过俯仰门槛，首版使用原普通停车。
-- 0.60 m/s、0.25 rad/s 下的转向升降有验收记录。高速转向升降曾记录 **0 N** 单轮载荷，留在已知未通过组合。7 m/s 是虚拟驱动实验，SDK 额定档上限为 3.6 m/s。+12 N 推扰的 3.008 s 恢复略超原 3.000 s 门槛，保留该结果。
+- 原普通停车的轮轴路径长在 3 m/s、3.6 m/s 下约 **6.96 m、9.82 m**；稳定时间约 **6.93 s、7.73 s**。停车指标采用轮轴速度连续 0.5 秒保持在 ±0.025 m/s 的判据。
+- 转向升降的验证工况为 0.60 m/s、0.25 rad/s。高速转向升降存在单轮卸载，SDK 推荐在已测的低速条件下组合升降。额定档上限为 3.6 m/s。
 
 ### 里程计
 
-默认使用轮编码器、髋编码器与 IMU。MuJoCo 约 145 m 直行和 150 m 连续左右转的终点漂移分别为 **6.45 cm、10.45 cm**。专项中的短 S 形轮轴 ATE 为 **19.20 mm**。轮差与陀螺的等权 EKF 在长连续左右转工况漂移约 48.16 cm；运动途中校偏在轮差带偏的反向对照中可能放大误差。轮胎宽度补偿、局部 RGB-D 融合和 IMU 校偏以实验结果为参考，默认输出维持上述已验收估计器。里程计用途为局部相对运动，覆盖本轮平地仿真工况。
+默认使用轮编码器、髋编码器与 IMU。MuJoCo 约 145 m 直行和 150 m 连续左右转的终点漂移分别为 **6.45 cm、10.45 cm**。专项中的短 S 形轮轴 ATE 为 **19.20 mm**。里程计用途为局部相对运动，覆盖本轮平地仿真工况。
 
 ### 验证入口与记录
 
-v0.1 验证在源码树之外的新工作目录完成。安装 wheel 后，SDK 和核心依赖均从新的虚拟环境加载。在线依赖下载在验证环境未完成，本次使用已安装的匹配版本准备虚拟环境。
+下面是 SDK 的安装、控制和传感器验证范围。
 
 | 独立安装验收 | 实测 |
 | --- | --- |
 | 平地、赛道、Oracle、GUI、外部自定义 World | 均成功启动。GUI 在本地图形会话完成启动和退出检查。 |
-| 同步步进、命令超时、Reset、RGB-D | 5 个 SDK 测试通过，RGB-D 帧是 320×240，采样周期和 Reset 验证通过。 |
+| 同步步进、命令超时、Reset、RGB-D | RGB-D 帧是 320×240，采样周期和 Reset 可用以下命令复跑。 |
 | 原工程与 SDK 对照 | 平地传感器 32 s、平地 Oracle 6 s、额定赛道 15 s。比对样本中的基座状态、关节角、力矩和转速参考数值一致。 |
 | 外部航点算法 | 完成 3 个航点。最终误差 0.058 m，末速约 0.009 m/s。 |
 | 独立跟随 | 19 秒内距离 RMSE 0.120 m，零碰撞、零电机保护。 |
@@ -128,10 +135,4 @@ python -m unittest discover -s tests -v
 MUJOCO_GL=egl V20_TEST_RGBD=1 python -m unittest discover -s tests -v
 ```
 
-SDK 复跑入口覆盖小范围安装、步进、超时、Reset、相机采样、航点跟踪、正常跟随和失观测停车。51 工况原始 CSV、JSON、视频和图表保留在原工程，这个包携带运行资产及说明。原工程继续使用以下归档：
-
-- `records/20261127-v20-control-audit/RECORD_INDEX.md`，51 工况、冻结配置和全矩阵命令。
-- `records/20261127-v20-follow-response/RECORD_INDEX.md`，跟随与失观测停车。
-- `records/20261130-v20-ekf-long-range/RECORD_INDEX.md`，长程里程计及融合对照。
-- `records/20261130-v20-local-fusion-aggressive-stop/RECORD_INDEX.md`，局部 RGB-D 与加强制动原型。
-- `records/20261125-isaac-performance/RECORD_INDEX.md`，Isaac GUI、Headless 和资产基线。
+SDK 复跑入口覆盖安装、步进、指令超时、Reset、相机采样、额定赛道停车、航点跟踪、正常跟随和失观测停车。

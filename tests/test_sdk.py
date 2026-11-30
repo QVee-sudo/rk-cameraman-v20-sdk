@@ -34,6 +34,27 @@ class SimulationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Simulation(command_timeout_s=0.)
 
+    def test_assisted_braking_is_available_on_the_track(self):
+        with self.assertRaises(ValueError):
+            Simulation(braking="assisted")
+        with self.assertRaises(ValueError):
+            Simulation("track", braking="unknown")
+        with Simulation("track", braking="assisted") as sim:
+            for _ in range(5*sim.control_hz):
+                sim.step(MotionCommand(1.5))
+            sim.stop()
+            for _ in range(sim.control_hz//2):
+                observation = sim.step()
+                self.assertFalse(observation.guards)
+            # The assisted reference should ramp toward zero after a stop
+            # request and continue smoothly through a renewed drive request.
+            self.assertGreater(observation.speed_reference_m_s, 0.)
+            self.assertLess(observation.speed_reference_m_s, 1.45)
+            resumed = sim.step(MotionCommand(1.5))
+            self.assertLess(abs(resumed.speed_reference_m_s-observation.speed_reference_m_s), .04)
+            self.assertEqual(sim.reset().speed_reference_m_s, 0.)
+            self.assertEqual(sim.step().command, MotionCommand())
+
     def test_loads_custom_world_from_an_external_directory(self):
         original = Path(str(files("rk_cameraman_sim").joinpath("assets/worlds/flat.xml")))
         scene = ET.parse(original)

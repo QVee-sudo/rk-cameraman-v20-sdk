@@ -10,6 +10,7 @@ from scipy.spatial.transform import Rotation
 import yaml
 
 from .control.balance import MidLegBalance
+from .control.braking import AssistedBrake
 from .control.four_bar import load_legs
 from .control.motion import MotionController, TurnLimits, WHEELS, acceleration_trim, heading_frame
 from .control.sensor_state import SensorOdometry
@@ -25,13 +26,17 @@ from .worlds import (
 class Simulation:
     """Drive one V20 with a single simulation clock and one control tick per step."""
 
-    def __init__(self, world="flat", *, feedback="sensor", command_timeout_s=.5):
+    def __init__(self, world="flat", *, feedback="sensor", command_timeout_s=.5, braking="standard"):
         if feedback not in ("sensor", "oracle"):
             raise ValueError("feedback must be 'sensor' or 'oracle'")
         if not math.isfinite(command_timeout_s) or command_timeout_s <= 0.:
             raise ValueError("command_timeout_s must be finite and positive")
         model, profile_name = world_path(world)
-        self.feedback = feedback
+        if braking not in ("standard", "assisted"):
+            raise ValueError("braking must be 'standard' or 'assisted'")
+        if braking == "assisted" and profile_name != "track":
+            raise ValueError("Assisted braking requires the rated track world")
+        self.feedback, self.braking = feedback, braking
         self.profile = json.loads((ASSETS/"profiles/default.json").read_text())
         self._drive = self.profile["world_profiles"][profile_name]
         self.control_hz = self.profile["control_hz"]
@@ -98,8 +103,10 @@ class Simulation:
                                math.radians(equilibrium["pitch_deg"]), self.profile["K"],
                                equilibrium["normal_force_n"], gimbal_torque)
         wheel_cap = min(self._backend.limits.torque_caps[name] for name in WHEELS)
+        brake = AssistedBrake(self.profile["analytic"]) if self.braking == "assisted" else None
         self._controller = MotionController(policy, self._postures, wheel_cap, 1/self.control_hz,
-                                            self.profile["gimbal_pitch_kd_nm_per_rad_s"], self._trim, self._turn_limits)
+                                            self.profile["gimbal_pitch_kd_nm_per_rad_s"], self._trim,
+                                            self._turn_limits, brake=brake)
         for field, value in self._drive.items():
             setattr(self._controller.ref, field, value)
         self._cycle = 0

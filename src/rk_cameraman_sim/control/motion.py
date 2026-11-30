@@ -197,10 +197,11 @@ def heading_frame(state: State):
 class MotionController:
     """Feed forward the shaped references into the existing mid-leg controller."""
 
-    def __init__(self, policy, postures, wheel_cap, dt, gimbal_pitch_kd, trim, turn_limits=None):
+    def __init__(self, policy, postures, wheel_cap, dt, gimbal_pitch_kd, trim, turn_limits=None, brake=None):
         self.policy, self.postures, self.wheel_cap = policy, postures, wheel_cap
         self.ref = MotionReference(dt)
         self.turn_limits = turn_limits
+        self.brake = brake
         if turn_limits:
             self.ref.yaw_rate_limit = turn_limits.rate_rad_s
             self.ref.yaw_acceleration_limit = turn_limits.acceleration_rad_s2
@@ -255,13 +256,25 @@ class MotionController:
             cap = turn_rate_limit(max(abs(speed), abs(self.ref.speed), requested_speed), self.turn_limits.rate_rad_s,
                                   self.turn_limits.lateral_acceleration_m_s2)
             yaw_rate = clip(yaw_rate, cap)
+        if self.brake is not None:
+            straight = (hip_deg == 45. and not level_roll and not yaw_rate and abs(rate) < .12
+                        and all(abs(angle-45.) <= 1. for angle in measured))
+            anchor = self.brake.prepare(self.ref, forward, observation, straight)
+            if anchor is not None:
+                self.ref = replace(self.ref, position=anchor.position, speed=anchor.speed)
+                self.acceleration = 0.
         acceleration = self.ref.update(forward, yaw_rate)
         previous_acceleration = self.acceleration
         self.acceleration += (1-math.exp(-self.ref.dt/.12))*(acceleration-self.acceleration)
         lean, drive_torque = self.trim*self.acceleration
+        position_ref, speed_ref, pitch_rate_ref = self.ref.position, self.ref.speed, 0.
+        brake_target = self.brake.target(self.ref.dt) if self.brake is not None else None
+        if brake_target is not None:
+            position_ref, speed_ref, lean, pitch_rate_ref, drive_torque = brake_target
         error = observation.copy()
-        error[:2] = self.position-self.ref.position, speed-self.ref.speed
+        error[:2] = self.position-position_ref, speed-speed_ref
         error[2] -= lean
+        error[3] -= pitch_rate_ref
         if self.ref.smooth_stop:
             lean_rate = self.trim[0]*(self.acceleration-previous_acceleration)/self.ref.dt
             self.stop_pitch_rate += -math.expm1(-self.ref.dt/.22)*(lean_rate-self.stop_pitch_rate)
@@ -285,8 +298,8 @@ class MotionController:
         yaw_rate_gain = self.turn_limits.rate_feedback if self.turn_limits else .08
         differential = .40*yaw_error + yaw_rate_gain*(self.ref.yaw_rate-rate)
         effort.update(zip(WHEELS, balance_priority(common, clip(differential, .22), self.wheel_cap)))
-        return effort, dict(speed=float(speed), speed_ref=self.ref.speed, position=self.position,
-                            position_ref=self.ref.position, yaw=yaw, yaw_ref=self.ref.yaw, yaw_rate=rate,
+        return effort, dict(speed=float(speed), speed_ref=speed_ref, position=self.position,
+                            position_ref=position_ref, yaw=yaw, yaw_ref=self.ref.yaw, yaw_rate=rate,
                             yaw_rate_ref=self.ref.yaw_rate, hip_target=float(hip_deg),
                             left_hip_target=float(hips["left"]), right_hip_target=float(hips["right"]),
                             gimbal_yaw_ref_rad=self.gimbal_setpoints[0], gimbal_pitch_ref_rad=self.gimbal_setpoints[1],

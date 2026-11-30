@@ -12,7 +12,7 @@ def pressed(window, key):
     return glfw.get_key(window, key) == glfw.PRESS
 
 
-def show(sim, duration_s=None):
+def show(sim, duration_s=None, *, speed_m_s=.2):
     if not glfw.init():
         raise RuntimeError("Open a graphical desktop or use --headless")
     window = None
@@ -24,6 +24,7 @@ def show(sim, duration_s=None):
         glfw.make_context_current(window)
         glfw.swap_interval(1)
         model, data = sim._backend.model, sim._backend.data
+        speed_cap = min(speed_m_s, sim._controller.ref.speed_limit)
         camera = mujoco.MjvCamera()
         camera.distance, camera.azimuth, camera.elevation = 1.7, 135., -18.
         options = geom_options()
@@ -57,7 +58,7 @@ def show(sim, duration_s=None):
             previous = current
             while pending >= step_s:
                 hip = max(43., min(47., hip+lift*step_s))
-                sim.step(MotionCommand(.2*forward, .55*turn, hip))
+                sim.step(MotionCommand(speed_cap*forward, .55*turn, hip))
                 pending -= step_s
 
             camera.lookat[:] = (*data.body("base_link").xpos[:2], .24)
@@ -71,7 +72,8 @@ def show(sim, duration_s=None):
             mujoco.mjr_render(viewport, scene, renderer)
             state = sim.observation
             help_text = "W/S: drive   A/D: turn\nQ/E: posture   Space: stop\nC: camera   R: reset   Esc: exit"
-            status = f"{state.time_s:.2f} s   {state.odometry.forward_speed_m_s:+.2f} m/s"
+            status = (f"{state.time_s:.2f} s   {state.odometry.forward_speed_m_s:+.2f} m/s\n"
+                      f"Speed cap {speed_cap:.2f} m/s   Brake {sim.braking}")
             mujoco.mjr_overlay(mujoco.mjtFont.mjFONT_NORMAL, mujoco.mjtGridPos.mjGRID_TOPLEFT,
                                viewport, help_text, status, renderer)
             glfw.swap_buffers(window)
