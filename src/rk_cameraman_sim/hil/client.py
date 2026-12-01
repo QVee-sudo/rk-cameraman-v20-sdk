@@ -1,135 +1,30 @@
-"""One bounded sensor-to-torque exchange per local MuJoCo control tick."""
+"""Host-side pairing of each HIL exchange with a MuJoCo control tick."""
 from collections import deque
 from dataclasses import astuple, replace
 import math
-import os
-import select
 import subprocess
-import sys
 import time
-from urllib.parse import urlsplit
 from uuid import uuid4
 
 from ..control.control_api import JOINT_NAMES, SimulationFault
-from .wire import (
-    MAX_LINE, PHASES, VERSION, decode, finite, fingerprint, frame_bytes, pack_command,
-    pack_frame, unpack_observation, vector,
-)
-
-BUNDLE = "/data/local/tmp/rk-v20-hil/current"
-WORKER = "rk_cameraman_sim.hil.worker"
-ADB = ("adb", "-H", "127.0.0.1", "-P", "5037")
-
-
-def adb_device(endpoint):
-    url = urlsplit(endpoint)
-    if (url.scheme != "adb" or url.username or not url.hostname or url.path or url.query or url.fragment
-            or not url.port or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-" for c in url.hostname)):
-        raise ValueError("Use --hil adb://HOST:PORT or --hil loopback")
-    return f"{url.hostname}:{url.port}"
-
-
-class Link:
-    def __init__(self, endpoint):
-        self.device = None if endpoint == "loopback" else adb_device(endpoint)
-        self.connected_here = False
-        self.child = None
-        self.buffer = b""
-
-    def open(self):
-        if self.child is not None:
-            return
-        if self.device is None:
-            command = [sys.executable, "-B", "-u", "-m", WORKER]
-        else:
-            state = subprocess.run((*ADB, "-s", self.device, "get-state"), capture_output=True, text=True, timeout=5)
-            if state.stdout.strip() != "device":
-                reply = subprocess.run((*ADB, "connect", self.device), capture_output=True, text=True, timeout=8)
-                self.connected_here = reply.stdout.startswith(f"connected to {self.device}")
-                if not self.connected_here and not reply.stdout.startswith(f"already connected to {self.device}"):
-                    raise ConnectionError(f"ADB could not connect to {self.device}: {reply.stdout.strip() or reply.stderr.strip()}")
-            remote = (f"cd {BUNDLE} && exec env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 "
-                      f"PYTHONPATH={BUNDLE}/src:{BUNDLE}/site python3 -B -u -m {WORKER}")
-            cpu = os.environ.get("RK_V20_HIL_CPU")
-            if cpu is not None:
-                if not cpu.isascii() or not cpu.isdecimal():
-                    raise ValueError("RK_V20_HIL_CPU must be one numeric board CPU index")
-                remote = remote.replace("exec env", f"exec taskset -c {cpu} env", 1)
-            command = [*ADB, "-s", self.device, "shell", "-T", remote]
-        self.child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
-        self.buffer = b""
-        os.set_blocking(self.child.stdin.fileno(), False)
-        os.set_blocking(self.child.stdout.fileno(), False)
-
-    @staticmethod
-    def _remaining(deadline):
-        remaining = (deadline-time.perf_counter_ns())/1e9
-        if remaining <= 0.:
-            raise TimeoutError("HIL reply deadline exceeded")
-        return remaining
-
-    def exchange(self, request, deadline):
-        child = self.child
-        if child is None:
-            raise ConnectionError("HIL worker is disconnected")
-        payload = frame_bytes(request)
-        sent = 0
-        while sent < len(payload):
-            if not select.select([], [child.stdin], [], self._remaining(deadline))[1]:
-                raise TimeoutError("HIL request could not be written before deadline")
-            sent += os.write(child.stdin.fileno(), payload[sent:])
-        while b"\n" not in self.buffer:
-            if len(self.buffer) >= MAX_LINE:
-                raise ValueError("HIL response exceeds frame size")
-            if not select.select([child.stdout], [], [], self._remaining(deadline))[0]:
-                raise TimeoutError("HIL reply deadline exceeded")
-            chunk = os.read(child.stdout.fileno(), MAX_LINE)
-            if not chunk:
-                raise ConnectionError("HIL worker closed its stream")
-            self.buffer += chunk
-        self._remaining(deadline)
-        line, self.buffer = self.buffer.split(b"\n", 1)
-        reply = decode(line+b"\n")
-        if reply.get("type") == "error":
-            raise ValueError(f"HIL worker rejected the request: {reply.get('reason', '')}")
-        if reply.get("session") != request["session"] or reply.get("seq") != request["seq"]:
-            raise ValueError("HIL response session or sequence mismatch")
-        return reply
-
-    def close_worker(self):
-        if self.child is not None:
-            child, self.child = self.child, None
-            child.stdin.close()
-            try:
-                child.wait(timeout=.2)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait()
-            child.stdout.close()
-
-    def close(self):
-        self.close_worker()
-        if self.connected_here:
-            self.connected_here = False
-            try:
-                subprocess.run((*ADB, "disconnect", self.device), capture_output=True, timeout=4)
-            except (OSError, subprocess.SubprocessError):
-                pass
+from .transport import ADB as ADB, Link, adb_device as adb_device
+from .wire import PHASES, VERSION, finite, fingerprint, pack_command, pack_frame, unpack_observation, vector
 
 
 class HIL:
-    def __init__(self, endpoint, clock):
+    def __init__(self, endpoint, clock, *, fast_gimbal=False, recovery_enabled=False):
         if clock not in ("lockstep", "realtime"):
             raise ValueError("hil_clock must be 'lockstep' or 'realtime'")
         self.link = Link(endpoint)
         self.clock = clock
-        self.fast_gimbal = False
         self.signature = fingerprint()
-        self.recovery_enabled = False
+        self.fast_gimbal = fast_gimbal
+        self.recovery_enabled = recovery_enabled
+        self.fault = None
         self.reset()
 
     def reset(self):
-        if getattr(self, "fault", None) is not None:
+        if self.fault is not None:
             self.link.close_worker()
         self.pending_reset = True
         self.phase = "drive" if self.recovery_enabled else "off"
@@ -189,47 +84,52 @@ class HIL:
         if self.fault is not None or self.phase == "paused":
             return sim.observation
         try:
-            frame = sim._read_frame()
-            if self.pending_reset:
-                self._start(sim, frame)
-            if self.stop_requested is not None and command is None:
-                command = self.stop_requested
-            self.stop_requested = None
-            self.sequence += 1
-            target, deadline, end = self._schedule(sim.control_hz)
-            start = time.perf_counter_ns()
-            reply = self.link.exchange(dict(type="step", session=self.session, seq=self.sequence,
-                                            frame=pack_frame(frame, sim._state.guards),
-                                            command=pack_command(command)), deadline)
-            received = time.perf_counter_ns()
-            self._accept(reply, "result", sim, frame)
-            computed = finite(reply["compute_ns"])
-            if computed < 0:
-                raise ValueError("Invalid board compute duration")
-            if end is not None and time.perf_counter_ns() >= end:
-                raise TimeoutError("HIL physics deadline expired before torque could be applied")
-            if reply["torque"] is None:
-                if self.phase != "paused":
-                    raise ValueError("HIL worker withheld effort outside the paused phase")
-                sim._backend.data.ctrl.fill(0.)
-                return sim.observation
-            if self.phase == "paused":
-                raise ValueError("HIL worker returned torque while paused")
-            sim._apply_torque(dict(zip(JOINT_NAMES, vector(reply["torque"], 6))))
-            sim._cycle += 1
-            now = time.perf_counter_ns()
-            self.timing.append(((received-start)/1e6, computed/1e6, (now-target)/1e6, (now-received)/1e6))
-            self.ticks += 1
-            if end is not None and now > end:
-                raise TimeoutError("HIL physics tick exceeded the 120 Hz period")
+            self._step(sim, command)
         except (OSError, ValueError, KeyError, TypeError, ArithmeticError, RecursionError,
                 SimulationFault, subprocess.SubprocessError) as error:
             self.fault = self.reason = str(error)
             self.phase = "paused"
-            sim._backend.data.ctrl.fill(0.)
+            sim._clear_torque()
             sim._observation = replace(sim.observation, odometry_valid=False)
             self.link.close_worker()
         return sim.observation
+
+    def _step(self, sim, command):
+        frame = sim._read_frame()
+        if self.pending_reset:
+            self._start(sim, frame)
+        if self.stop_requested is not None and command is None:
+            command = self.stop_requested
+        self.stop_requested = None
+        self.sequence += 1
+
+        target, reply_deadline, tick_deadline = self._schedule(sim.control_hz)
+        start = time.perf_counter_ns()
+        reply = self.link.exchange(dict(type="step", session=self.session, seq=self.sequence,
+                                        frame=pack_frame(frame, sim._state.guards),
+                                        command=pack_command(command)), reply_deadline)
+        received = time.perf_counter_ns()
+        self._accept(reply, "result", sim, frame)
+        compute_ns = finite(reply["compute_ns"])
+        if compute_ns < 0:
+            raise ValueError("Invalid board compute duration")
+        if tick_deadline is not None and time.perf_counter_ns() >= tick_deadline:
+            raise TimeoutError("HIL physics deadline expired before torque could be applied")
+
+        torque = reply["torque"]
+        if torque is None:
+            if self.phase != "paused":
+                raise ValueError("HIL worker withheld effort outside the paused phase")
+            sim._clear_torque()
+            return
+        if self.phase == "paused":
+            raise ValueError("HIL worker returned torque while paused")
+        sim._apply_hil_torque(dict(zip(JOINT_NAMES, vector(torque, 6))))
+        finished = time.perf_counter_ns()
+        self.timing.append(((received-start)/1e6, compute_ns/1e6, (finished-target)/1e6, (finished-received)/1e6))
+        self.ticks += 1
+        if tick_deadline is not None and finished > tick_deadline:
+            raise TimeoutError("HIL physics tick exceeded the 120 Hz period")
 
     def summary(self):
         def stats(values):

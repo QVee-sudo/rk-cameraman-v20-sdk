@@ -128,7 +128,9 @@ python -m mujoco.viewer --mjcf=src/rk_cameraman_sim/assets/robot/mjcf/rk_cameram
 
 ## 后端和 ROS 2
 
-`session.py` 负责同拍采样、命令期限和公共返回类型。`control/` 包含 LQR、VMC、四连杆、制动参考与状态估计，控制核心的输入是状态，输出是六轴力矩。`mujoco_backend/` 负责把力矩写入对应电机、推进物理、读取原生传感器和 Reset。场景、相机和键盘位于单独模块。外部示例与 GUI 都通过 `Simulation.step()` 驱动。
+外部示例与 GUI 都通过 `Simulation.step()` 驱动。`session.py` 组织仿真会话，`types.py` 定义对外指令和观测，`mujoco_backend/` 管理力矩限幅、物理步进和原生传感器。`control/runtime.py` 串联状态估计、运动参考、限时停车与六轴力矩输出，供本地和板端共用。场景、相机和键盘各有独立模块。
+
+HIL 使用 `hil/transport.py` 管理 ADB 或本机回环进程及消息收发。`hil/client.py` 在主机侧管理每拍时限、观测发布和故障暂停。`hil/wire.py` 定义消息格式，`hil/worker.py` 在板端调用共享控制运行时。
 
 ROS 2 作为可选接入方式。将 `Twist.linear.x`、`Twist.angular.z` 写入 `MotionCommand`，同步循环保持仿真时钟推进。发布 `/clock`、`nav_msgs/Odometry`、`/tf`、`sensor_msgs/Imu`、`JointState` 和 RGB-D 的 Image、CameraInfo。二维里程计用 `odom → base_footprint` 表达，`base_in_odom` 提供换算到 `base_link` 的三维估计。CameraInfo 使用对应帧时间和光学坐标。停速、复位与超时沿用 Python 契约。当前提供接口说明，ROS 2 话题、TF 与实时桥接仍需独立验收。
 
