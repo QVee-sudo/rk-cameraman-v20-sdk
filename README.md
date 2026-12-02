@@ -171,3 +171,10 @@ MUJOCO_GL=egl V20_TEST_RGBD=1 python -m unittest discover -s tests -v
 ```
 
 SDK 复跑入口覆盖安装、步进、指令超时、Reset、相机采样、额定赛道停车、航点跟踪、正常跟随和失观测停车。
+
+## Changelog
+
+### 2026-12-02 · 相机交付说明修正
+
+- 明确 V20 实机使用云台 RGB 相机跟拍，机身固定 RMSL321 相机提供避障深度。
+- 澄清当前 `read_rgbd()` 的深度由虚拟云台相机生成，适用于接口联调。机身固定深度相机的仿真模型待接入。
