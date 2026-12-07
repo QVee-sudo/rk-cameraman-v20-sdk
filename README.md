@@ -30,9 +30,12 @@ rk-cameraman-v20-sdk/
 │       ├── people/             人物模型与动画
 │       └── profiles/           控制参数
 ├── ros2/rk_cameraman_nav2/      ROS 2 联调接口与配置
+├── maps/                       公用测试场景与来源许可
+│   ├── isaac/                   原生 USD 场景
+│   └── mujoco/                  静态 MJCF 场景
 ├── examples/                   Python 调用示例
 ├── tests/                      SDK 回归测试
 └── docs/                       安装、接口与技术参考
 ```
 
-[SDK 安装与使用](docs/sdk.md) · [ROS 2 接口](ros2/rk_cameraman_nav2/README.md)
+[SDK 安装与使用](docs/sdk.md) · [ROS 2 接口](ros2/rk_cameraman_nav2/README.md) · [测试场景](maps/README.md)

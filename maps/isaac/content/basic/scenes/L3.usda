@@ -1,0 +1,18 @@
+#usda 1.0
+(
+ defaultPrim="World"
+ metersPerUnit=1
+ upAxis="Z"
+ timeCodesPerSecond=30
+ startTimeCode=0
+ endTimeCode=60
+)
+def Xform "World" (prepend references = @L1.usda@) {
+over "Actors" {
+def Xform "Secondary" {
+ double3 xformOp:translate.timeSamples = {0:(0,-1.2,0),28.5:(0,0,0),57:(0,1.2,0),60:(0,1.2,0)}
+ uniform token[] xformOpOrder = ["xformOp:translate"]
+ def Xform "Body" (prepend references = @../assets/person/walk.usdc@) {}
+}
+}
+}

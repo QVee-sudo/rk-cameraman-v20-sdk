@@ -1,0 +1,221 @@
+#usda 1.0
+(
+ defaultPrim = "World"
+ metersPerUnit = 1
+ upAxis = "Z"
+ timeCodesPerSecond = 30
+ framesPerSecond = 30
+ startTimeCode = 0
+ endTimeCode = 240
+)
+def Xform "World" {
+ def PhysicsScene "PhysicsScene" {
+  vector3f physics:gravityDirection = (0,0,-1)
+  float physics:gravityMagnitude = 9.81
+ }
+ def Scope "Looks" {
+def Material "Grass" {
+ token outputs:surface.connect = </World/Looks/Grass/Surface.outputs:surface>
+ def Shader "Surface" {
+  uniform token info:id = "UsdPreviewSurface"
+  color3f inputs:diffuseColor = (0.19, 0.36, 0.2)
+  float inputs:roughness = 0.8
+  float inputs:metallic = 0
+  token outputs:surface
+ }
+}
+def Material "White" {
+ token outputs:surface.connect = </World/Looks/White/Surface.outputs:surface>
+ def Shader "Surface" {
+  uniform token info:id = "UsdPreviewSurface"
+  color3f inputs:diffuseColor = (0.88, 0.89, 0.85)
+  float inputs:roughness = 0.8
+  float inputs:metallic = 0
+  token outputs:surface
+ }
+}
+def Material "Wall" {
+ token outputs:surface.connect = </World/Looks/Wall/Surface.outputs:surface>
+ def Shader "Surface" {
+  uniform token info:id = "UsdPreviewSurface"
+  color3f inputs:diffuseColor = (0.6, 0.4, 0.22)
+  float inputs:roughness = 0.8
+  float inputs:metallic = 0
+  token outputs:surface
+ }
+}
+def Material "Blue" {
+ token outputs:surface.connect = </World/Looks/Blue/Surface.outputs:surface>
+ def Shader "Surface" {
+  uniform token info:id = "UsdPreviewSurface"
+  color3f inputs:diffuseColor = (0.13, 0.28, 0.48)
+  float inputs:roughness = 0.8
+  float inputs:metallic = 0
+  token outputs:surface
+ }
+}
+def Material "Concrete" {
+ token outputs:surface.connect = </World/Looks/Concrete/Surface.outputs:surface>
+ def Shader "Surface" {
+  uniform token info:id = "UsdPreviewSurface"
+  color3f inputs:diffuseColor = (0.48, 0.49, 0.46)
+  float inputs:roughness = 0.8
+  float inputs:metallic = 0
+  token outputs:surface
+ }
+}
+def Material "Floor" {
+ token outputs:surface.connect = </World/Looks/Floor/Surface.outputs:surface>
+ def Shader "Surface" {
+  uniform token info:id = "UsdPreviewSurface"
+  color3f inputs:diffuseColor.connect = </World/Looks/Floor/Diffuse.outputs:rgb>
+  float inputs:roughness.connect = </World/Looks/Floor/Rough.outputs:r>
+  normal3f inputs:normal.connect = </World/Looks/Floor/Normal.outputs:rgb>
+  float inputs:metallic = 0
+  token outputs:surface
+ }
+ def Shader "UV" {
+  uniform token info:id = "UsdPrimvarReader_float2"
+  string inputs:varname = "st"
+  float2 outputs:result
+ }
+def Shader "Diffuse" {
+ uniform token info:id = "UsdUVTexture"
+ asset inputs:file = @../assets/materials/concrete_floor_02_diff_1k.jpg@
+ token inputs:sourceColorSpace = "sRGB"
+ float2 inputs:st.connect = </World/Looks/Floor/UV.outputs:result>
+ token inputs:wrapS = "repeat"
+ token inputs:wrapT = "repeat"
+ float3 outputs:rgb
+ float outputs:r
+}
+def Shader "Rough" {
+ uniform token info:id = "UsdUVTexture"
+ asset inputs:file = @../assets/materials/concrete_floor_02_rough_1k.jpg@
+ token inputs:sourceColorSpace = "raw"
+ float2 inputs:st.connect = </World/Looks/Floor/UV.outputs:result>
+ token inputs:wrapS = "repeat"
+ token inputs:wrapT = "repeat"
+ float3 outputs:rgb
+ float outputs:r
+}
+def Shader "Normal" {
+ uniform token info:id = "UsdUVTexture"
+ asset inputs:file = @../assets/materials/concrete_floor_02_nor_gl_1k.jpg@
+ token inputs:sourceColorSpace = "raw"
+ float2 inputs:st.connect = </World/Looks/Floor/UV.outputs:result>
+ token inputs:wrapS = "repeat"
+ token inputs:wrapT = "repeat"
+ float3 outputs:rgb
+ float outputs:r
+float4 inputs:scale = (2,2,2,1)
+float4 inputs:bias = (-1,-1,-1,0)
+}
+}
+}
+def Cube "Ground" (prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]) {
+ double size = 1
+ double3 xformOp:translate = (0, 0, -0.15)
+ float3 xformOp:scale = (200, 200, 0.3)
+ uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+ rel material:binding = </World/Looks/Grass>
+}
+def Mesh "FloorSurface" (prepend apiSchemas = ["MaterialBindingAPI"]) {
+ uniform token subdivisionScheme = "none"
+ point3f[] points = [(-100,-100,0.001),(100,-100,0.001),(100,100,0.001),(-100,100,0.001)]
+ int[] faceVertexCounts = [4]
+ int[] faceVertexIndices = [0,1,2,3]
+ texCoord2f[] primvars:st = [(0,0),(100,0),(100,100),(0,100)] (interpolation = "vertex")
+ normal3f[] normals = [(0,0,1)] (interpolation = "uniform")
+ rel material:binding = </World/Looks/Floor>
+}
+def Scope "Markings" {
+def Cube "Lane0" (prepend apiSchemas = ["MaterialBindingAPI"]) {
+ double size = 1
+ double3 xformOp:translate = (0, -4, 0.003)
+ float3 xformOp:scale = (30, 0.035, 0.004)
+ uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+ rel material:binding = </World/Looks/White>
+}
+def Cube "Lane1" (prepend apiSchemas = ["MaterialBindingAPI"]) {
+ double size = 1
+ double3 xformOp:translate = (0, -2, 0.003)
+ float3 xformOp:scale = (30, 0.035, 0.004)
+ uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+ rel material:binding = </World/Looks/White>
+}
+def Cube "Lane2" (prepend apiSchemas = ["MaterialBindingAPI"]) {
+ double size = 1
+ double3 xformOp:translate = (0, 2, 0.003)
+ float3 xformOp:scale = (30, 0.035, 0.004)
+ uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+ rel material:binding = </World/Looks/White>
+}
+def Cube "Lane3" (prepend apiSchemas = ["MaterialBindingAPI"]) {
+ double size = 1
+ double3 xformOp:translate = (0, 4, 0.003)
+ float3 xformOp:scale = (30, 0.035, 0.004)
+ uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+ rel material:binding = </World/Looks/White>
+}
+def Cube "End0" (prepend apiSchemas = ["MaterialBindingAPI"]) {
+ double size = 1
+ double3 xformOp:translate = (-15, 0, 0.004)
+ float3 xformOp:scale = (0.035, 8, 0.004)
+ uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+ rel material:binding = </World/Looks/White>
+}
+def Cube "End1" (prepend apiSchemas = ["MaterialBindingAPI"]) {
+ double size = 1
+ double3 xformOp:translate = (15, 0, 0.004)
+ float3 xformOp:scale = (0.035, 8, 0.004)
+ uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+ rel material:binding = </World/Looks/White>
+}
+}
+def Scope "Obstacles" {
+}
+def Scope "Actors" {
+ def Xform "Primary" {
+  double3 xformOp:translate = (0,0,0)
+  double3 xformOp:translate.timeSamples = {0: (0,0,0), 240: (1.2,0,0)}
+  uniform token[] xformOpOrder = ["xformOp:translate"]
+  def Xform "Body" (prepend references = @../assets/person/walk.usdc@) {}
+  def Xform "Reference" {
+   double3 xformOp:translate = (0,0,1)
+   uniform token[] xformOpOrder = ["xformOp:translate"]
+  }
+ }
+}
+def Xform "CameraRig" {
+def Camera "FollowCamera" {
+ matrix4d xformOp:transform = ((-0.70710678, 0.70710678, 0, 0), (-0.021203664, -0.021203664, 0.9995503, 0), (0.7067888, 0.7067888, 0.029986509, 0), (4.2426407, 4.2426407, 1.08, 1))
+ uniform token[] xformOpOrder = ["xformOp:transform"]
+ float focalLength = 0.21713133
+ float horizontalAperture = 0.36
+ float verticalAperture = 0.2025
+ float2 clippingRange = (0.05, 500)
+ float focusDistance = 6
+}
+}
+def Camera "OverviewCamera" {
+ matrix4d xformOp:transform = ((0.83205029, 0.5547002, -0, 0), (-0.27668319, 0.41502479, 0.86671843, 0), (0.48076888, -0.72115333, 0.49879772, 0), (9, -12, 9, 1))
+ uniform token[] xformOpOrder = ["xformOp:transform"]
+ float focalLength = 0.19449944
+ float horizontalAperture = 0.36
+ float verticalAperture = 0.2025
+ float2 clippingRange = (0.05, 500)
+ float focusDistance = 6
+}
+def DomeLight "Sky" {
+ float inputs:intensity = 650
+ color3f inputs:color = (0.68,0.80,1)
+}
+def DistantLight "Sun" {
+ float inputs:intensity = 2500
+ color3f inputs:color = (1,0.93,0.82)
+ float inputs:angle = 1.2
+ float3 xformOp:rotateXYZ = (-35,-25,-25)
+ uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+}
+}

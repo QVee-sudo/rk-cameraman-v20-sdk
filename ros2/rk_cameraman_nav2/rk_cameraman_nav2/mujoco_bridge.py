@@ -35,13 +35,25 @@ from .velocity_safety import InputTimeouts, PACE_LIMITS, command_limits, support
 GIMBAL_FRAME = "gimbal_rgb_optical"
 
 
+def _read_world_xml(path):
+    root = ET.parse(path).getroot()
+    # 展开相对引用时保留各 MJCF 文件的路径基准和原始数值精度。
+    for element in root.iter():
+        if "file" in element.attrib and element.tag != "include":
+            element.set("file", str((path.parent / element.get("file")).resolve()))
+    for parent in list(root.iter()):
+        for include in parent.findall("include"):
+            index = list(parent).index(include)
+            contents = _read_world_xml((path.parent / include.attrib["file"]).resolve())
+            parent.remove(include)
+            for offset, child in enumerate(contents):
+                parent.insert(index + offset, child)
+    return root
+
+
 def make_world(world, scene, directory):
     path, _ = world_path(world)
-    root = ET.parse(path).getroot()
-    # 内置场景通过原 MJCF 的相对路径引用资源，修改场景时需保持引用有效。
-    for element in root.iter():
-        if "file" in element.attrib:
-            element.set("file", str((path.parent / element.get("file")).resolve()))
+    root = _read_world_xml(path)
     worldbody = root.find("worldbody")
     base = root.find(".//body[@name='base_link']")
     # 深度渲染仅隐藏机器人视觉网格，保留场景物体和带动画的人物。

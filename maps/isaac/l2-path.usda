@@ -1,0 +1,50 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    endTimeCode = 60
+    framesPerSecond = 24
+    metersPerUnit = 1
+    startTimeCode = 0
+    timeCodesPerSecond = 30
+    upAxis = "Z"
+)
+
+def Xform "World" (
+    prepend references = @content/basic/scenes/L2-path.usda@
+)
+{
+    over "CameraRig" (
+        active = false
+    )
+    {
+    }
+
+    over "OverviewCamera" (
+        active = false
+    )
+    {
+    }
+
+    def Xform "ExportCameraRig"
+    {
+        float3 xformOp:rotateXYZ = (0, 0, 0)
+        double3 xformOp:translate = (0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+        def Camera "Camera"
+        {
+            float2 clippingRange = (0.05, 500)
+            float focalLength = 0.19449943
+            float focusDistance = 6
+            float fStop = 0
+            float horizontalAperture = 0.36
+            float horizontalApertureOffset = 0
+            token projection = "perspective"
+            float verticalAperture = 0.2025
+            float verticalApertureOffset = 0
+            matrix4d xformOp:transform = ( (0.83205029, 0.5547002, 0, 0), (-0.27668319, 0.41502479, 0.86671843, 0), (0.48076888, -0.72115333, 0.49879772, 0), (9, -12, 9, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+    }
+}
+
