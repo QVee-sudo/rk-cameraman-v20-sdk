@@ -1,10 +1,10 @@
-"""Automatic stopping policy for the rated track and board HIL."""
+"""额定赛道和板端硬件在环使用的自动停车策略。"""
 
 from rk_cameraman_sim.control.braking import AssistedBrake, LowSpeedBrake
 
 
 class TrackBrake(LowSpeedBrake):
-    """Choose a pitch trajectory from the measured signed axle speed."""
+    """根据带方向的轮轴实测速度选择俯仰轨迹。"""
 
     handoff_s = .90
 
@@ -17,10 +17,10 @@ class TrackBrake(LowSpeedBrake):
         if abs(speed) <= self.max_speed_m_s:
             return super()._profile(speed)
         if speed < 0.:
-            # The reverse load transfer reaches the hip guard sooner.
+            # 倒车制动时的载荷转移会更早触发髋关节保护。
             return min(14., 6. + 3. * abs(speed)), .75, .65
         approach = min(1., max(0., (speed - 2.2) / .8))
         rated = min(1., max(0., (speed - 3.) / .6))
-        # Extra build-up time near rated speed leaves room for the brief
-        # forward wheel motion needed to establish the braking lean.
+        # 接近额定速度时延长制动建立时间，为机身形成制动倾角所需的
+        # 短暂车轮前滚留出余量。
         return 18. + 2. * approach, .42 + .10 * approach + .10 * rated, .65 + .07 * approach

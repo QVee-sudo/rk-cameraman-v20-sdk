@@ -1,4 +1,4 @@
-"""Host-side pairing of each HIL exchange with a MuJoCo control tick."""
+"""主机将每次硬件在环数据交换与一个 MuJoCo 控制周期对应。"""
 from collections import deque
 from dataclasses import astuple, replace
 import math
@@ -50,8 +50,8 @@ class HIL:
         self.link.open()
         self.session = uuid4().hex
         self.recovery_enabled = sim._recovery is not None
-        # The applied reference profile and the supervisor's early threshold are distinct
-        # in the historical high-speed early-handoff acceptance fixture.
+        # 既有的高速提前交接验收用例中，实际采用的参考曲线
+        # 与监督器的提前触发阈值是独立配置。
         cfg = dict(control_hz=sim.control_hz, physics_hz=sim.physics_hz, braking=sim.braking,
                    recovery="experimental" if self.recovery_enabled else "off",
                    drive={key: getattr(sim._controller.ref, key) for key in sim._drive},
@@ -73,7 +73,7 @@ class HIL:
             self.base_ns = start
         target = self.base_ns+self.ticks*1_000_000_000//hz
         end = self.base_ns+(self.ticks+1)*1_000_000_000//hz
-        # The headless clock uses absolute releases rather than accumulating sleep jitter.
+        # 无界面模式按绝对时刻触发控制周期，避免逐次休眠的抖动累积。
         if target-start > 300_000:
             time.sleep((target-start-300_000)/1e9)
         while time.perf_counter_ns() < target:

@@ -1,4 +1,4 @@
-"""MuJoCo adapter for the fixed navigation depth camera and estimated odometry."""
+"""发布机身固定导航深度和估计里程计的 MuJoCo 适配节点。"""
 
 import argparse
 import csv
@@ -38,13 +38,13 @@ GIMBAL_FRAME = "gimbal_rgb_optical"
 def make_world(world, scene, directory):
     path, _ = world_path(world)
     root = ET.parse(path).getroot()
-    # The built-in worlds use files relative to the original MJCF. Keep these references intact.
+    # 内置场景通过原 MJCF 的相对路径引用资源，修改场景时需保持引用有效。
     for element in root.iter():
         if "file" in element.attrib:
             element.set("file", str((path.parent / element.get("file")).resolve()))
     worldbody = root.find("worldbody")
     base = root.find(".//body[@name='base_link']")
-    # Hide only robot visual meshes in depth. World objects and animated people remain visible.
+    # 深度渲染仅隐藏机器人视觉网格，保留场景物体和带动画的人物。
     for geom in base.iter("geom"):
         if geom.get("group") == "2":
             geom.set("group", "4")
@@ -140,8 +140,8 @@ class MuJoCoBridge(Node):
             self.command = MotionCommand()
             self.command_source = "timeout"
         observation = self.sim.step(self.command)
-        # A 60 Hz transform/odometry stream still covers every 15 Hz depth stamp
-        # and avoids reader backlogs on the wide-area simulation profile.
+        # 60 Hz 的 TF 和里程计覆盖 15 Hz 深度帧的所有时间戳，
+        # 并减少大范围仿真配置下的订阅端积压。
         if round(observation.time_s*self.sim.control_hz) % self.odom_stride:
             return observation
         header = Header(stamp=stamp(observation.time_s), frame_id="odom")
@@ -255,7 +255,7 @@ def main():
                         capture_ms = (monotonic()-capture_started)*1e3
                         if args.gimbal_rgb:
                             bridge.publish_gimbal()
-                        # Evaluation-only reads for robot state and contact metrics.
+                        # 机器人真值状态和接触数据仅用于评测。
                         truth = sim.truth()
                         odom = observation.odometry
                         person_xy = (truth.person.x_m, truth.person.y_m) if truth.person else ("", "")

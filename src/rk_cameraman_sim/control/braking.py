@@ -1,4 +1,4 @@
-"""Pitch-shaped brake and continuous release for the rated flat track."""
+"""额定平地赛道使用的俯仰轨迹制动与连续退出策略。"""
 import math
 from typing import NamedTuple
 
@@ -36,7 +36,7 @@ class _PitchPlan:
         pitch, rate = float(self.curve(t)), float(self.rate(t))
         lean_acceleration, pitch_coupling, a_pitch, b_pitch = self.coefficients
         position, speed, pitch0, rate0 = self.start
-        # The standing model gives v_dot = k * pitch + c * pitch_ddot.
+        # 站立模型满足 v_dot = k * pitch + c * pitch_ddot。
         speed_ref = speed+lean_acceleration*float(self.area(t))+pitch_coupling*(rate-rate0)
         position_ref = (position+(speed-pitch_coupling*rate0)*t
                         +lean_acceleration*float(self.first_moment(t)) + pitch_coupling*(pitch-pitch0))
@@ -51,7 +51,7 @@ class _PitchPlan:
 
 
 class AssistedBrake:
-    """Provide a continuous wheel/attitude reference for a steady-speed stop."""
+    """为从匀速状态开始的制动生成连续的车轮与姿态参考。"""
 
     handoff_s = .35
 
@@ -90,7 +90,7 @@ class AssistedBrake:
         return _PitchPlan(self.coefficients, state, curve)
 
     def prepare(self, reference, request, observation, straight):
-        """Handle mode changes and return a ramp anchor when yielding control."""
+        """处理制动模式切换，并在交还控制权时返回斜坡参考的起点。"""
         interrupted = bool(request) or not straight
         anchor = None
         if self._plan is not None:
@@ -114,7 +114,7 @@ class AssistedBrake:
 
 
 class LowSpeedBrake(AssistedBrake):
-    """Short pitch trajectory for the validated low-speed straight approach."""
+    """用于已验证低速直行接近工况的短时俯仰轨迹。"""
 
     max_speed_m_s = .26
 

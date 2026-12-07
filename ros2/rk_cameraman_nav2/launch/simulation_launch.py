@@ -1,4 +1,4 @@
-"""Bring up the simulated robot, DWB controller, and collision monitor."""
+"""启动机器人仿真、DWB 控制器和碰撞监控器。"""
 
 import atexit
 import fcntl

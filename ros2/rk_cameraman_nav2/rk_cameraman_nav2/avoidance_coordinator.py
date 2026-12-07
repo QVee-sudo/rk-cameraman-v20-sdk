@@ -1,4 +1,4 @@
-"""ROS path adapter and independent final command supervisor."""
+"""接收 ROS 参考路径，并独立检查最终速度指令。"""
 
 import argparse
 from collections import deque
@@ -74,8 +74,8 @@ class AvoidanceCoordinator(Node):
         self.timeout = InputTimeouts()
         self.velocity_limits = command_limits(args.pace, getattr(args, "nav_speed", None))
         self.guided = args.pace == "guided"
-        # Interactive paths can change beside the box. Leave room for the full
-        # forward stop corridor, not just the footprint used by DWB.
+        # 交互路径可能在箱体侧面更新，绕行时要为完整的前向停车走廊
+        # 留出空间，覆盖 DWB 车体轮廓以外的制动区域。
         self.guide_clearance = GUIDED_STOP_HALF_WIDTH_M + .12 if args.stop_corridor_clearance else .34
         self.fixed_segments = 134 if args.pace != "smoke" else 25
         self.clock = ClockMessage()
@@ -332,8 +332,8 @@ class AvoidanceCoordinator(Node):
             return State.COMMAND_STALE
         if not self.raw.valid:
             return State.COMMAND_INVALID
-        # ROS may deliver the newest cloud before its TF. Accept a recent,
-        # synchronized pair within the same depth deadline while that TF catches up.
+        # 最新点云可能先于对应的 TF 到达。等待配套 TF 时，可使用
+        # 仍在深度时效内的上一组同步数据。
         for stamp, depth_frame, obstacles_frame, received in reversed(self.depth_pairs):
             if now-received > self.timeout.depth or not self.is_fresh_stamp(stamp, self.timeout.depth):
                 break

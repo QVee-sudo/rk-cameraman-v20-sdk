@@ -1,4 +1,4 @@
-"""Keyboard GUI using the same step method as external callers."""
+"""键盘操作界面与外部调用共用同一个仿真步进方法。"""
 import time
 
 import glfw

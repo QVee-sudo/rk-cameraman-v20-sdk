@@ -1,4 +1,4 @@
-"""Engine-independent P3 posture and longitudinal balance policy."""
+"""与仿真引擎解耦的 P3 姿态与纵向平衡控制。"""
 import math
 
 import numpy as np

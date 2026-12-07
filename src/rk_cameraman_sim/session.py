@@ -1,4 +1,4 @@
-"""Synchronous high-level simulation with V20's accepted controller."""
+"""使用 V20 已验收控制器的高层同步仿真接口。"""
 import math
 from dataclasses import replace
 from types import MappingProxyType
@@ -17,7 +17,7 @@ from .worlds import (
 
 
 class Simulation(ControlRuntime):
-    """Drive one V20 with a single simulation clock and one control tick per step."""
+    """以统一的仿真时钟驱动一台 V20，每次步进执行一个控制周期。"""
 
     def __init__(self, world="flat", *, feedback="sensor", command_timeout_s=.5, braking="standard",
                  recovery="off", hil=None, hil_clock="lockstep"):
@@ -140,19 +140,19 @@ class Simulation(ControlRuntime):
         raise RuntimeError("The controller requested more than one torque command in a tick")
 
     def read_rgbd(self):
-        """Return the latest lazily sampled first-person frame, or None without a camera."""
+        """返回按需采样的最新第一人称帧。场景没有相机时返回 None。"""
         self._check_open()
         if self._camera_id < 0:
             return None
         if self._camera is None:
             from .camera import RgbdCamera
             self._camera = RgbdCamera(self._backend.model, self._backend.data, self._camera_id, self.control_hz)
-        # The renderer sees the latest physics tick. Use encoder readings from that same tick.
+        # 渲染器使用最新物理步的状态，相机姿态采用同一步的编码器读数。
         joints = self.observation.joints if self._hil is None else self._read_frame().joints
         return self._camera.read(self.time_s, joints, self._cycle)
 
     def ideal_target(self):
-        """Return a camera-visible ideal target sample in the axle heading frame."""
+        """返回相机可见目标的理想观测，坐标系随轮轴航向转动。"""
         if self._visibility is None:
             return None
         axle, _ = self._backend.axle_truth()
@@ -160,7 +160,7 @@ class Simulation(ControlRuntime):
         return self._visibility.target(self.time_s, self._person.pose, axle, yaw)
 
     def truth(self) -> Truth:
-        """Read simulator truth for evaluation and the explicit Oracle mode."""
+        """读取仿真真值，用于评测和显式启用的 Oracle 模式。"""
         axle, velocity = self._backend.axle_truth()
         _, yaw, _ = heading_frame(self._state)
         speed = velocity[0]*math.cos(yaw)+velocity[1]*math.sin(yaw)

@@ -1,4 +1,4 @@
-﻿# Cylinder selectors and axial datums reviewed against this STEP revision.
+﻿# 圆柱筛选条件和轴向基准已按此版 STEP 模型核对。
 joints:
   - name: "left_hip_joint"
     label: "L-A"

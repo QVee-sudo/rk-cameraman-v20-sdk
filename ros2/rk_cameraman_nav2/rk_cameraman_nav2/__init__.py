@@ -1,1 +1,1 @@
-"""ROS 2 integration for the RK-Cameraman V20 simulator."""
+"""RK-Cameraman V20 仿真器的 ROS 2 联调包。"""

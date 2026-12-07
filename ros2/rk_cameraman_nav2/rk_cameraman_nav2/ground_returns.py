@@ -1,4 +1,4 @@
-"""Refine the level-ground estimate from observed near-range returns."""
+"""用近距离回波细化水平地面估计。"""
 
 import numpy as np
 

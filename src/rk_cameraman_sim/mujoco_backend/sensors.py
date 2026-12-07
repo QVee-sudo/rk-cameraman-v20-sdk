@@ -1,10 +1,10 @@
-"""Named MuJoCo encoder and IMU channels for sensor feedback."""
+"""用于传感器反馈的具名 MuJoCo 编码器与 IMU 通道。"""
 from ..control.control_api import ImuState, JOINT_NAMES, JointState
 from ..control.sensor_state import SensorFrame
 
 
 class SensorReader:
-    """Bind only named MJCF sensors. No pose, contact, or rigid-body velocity views."""
+    """仅绑定 MJCF 中具名的传感器通道，隔离位姿、接触及刚体速度真值。"""
 
     def __init__(self, data):
         self.joints = tuple((name, data.sensor(f"{name}_position").data,

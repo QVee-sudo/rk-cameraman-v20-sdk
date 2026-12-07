@@ -1,4 +1,4 @@
-"""V20 planar four-bar geometry in the ROS base axes, shared by simulators."""
+"""各仿真引擎共用的 V20 平面四连杆模型，采用 ROS 基座坐标系。"""
 from dataclasses import dataclass
 
 import numpy as np
@@ -21,7 +21,7 @@ def pitch(angle):
 
 
 def angle_between(start, end):
-    # Positive ROS rotation about +Y is clockwise in the X/Z plane.
+    # 按 ROS 约定绕 +Y 正转，在 X/Z 平面内为顺时针。
     return np.arctan2(-cross(start, end), start @ end)
 
 
@@ -37,7 +37,7 @@ class Leg:
     branch: float
 
     def solve(self, hip_q):
-        """Return auxiliary/knee coordinates and XYZ wheel center in the base."""
+        """返回辅助铰点、膝关节和轮心在基座坐标系下的坐标。"""
         c = self.a + pitch(hip_q) @ (self.c0 - self.a)
         bd, cd = np.linalg.norm(self.d0 - self.b), np.linalg.norm(self.d0 - self.c0)
         b_to_c = c - self.b
@@ -47,7 +47,7 @@ class Leg:
         height_squared = bd**2 - chord**2
         if height_squared <= 0:
             raise ValueError(f"Four-bar has no nonsingular assembly at hip q={hip_q:g}")
-        # Use the signed intersection measured in the source CAD assembly.
+        # 按源 CAD 装配测得的交点符号选择四连杆构型。
         d = self.b + chord * direction + self.branch * np.sqrt(height_squared) * np.array(
             [-direction[1], direction[0]])
         auxiliary = angle_between(self.d0 - self.b, d - self.b)

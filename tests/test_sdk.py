@@ -46,8 +46,8 @@ class SimulationTests(unittest.TestCase):
             for _ in range(sim.control_hz//2):
                 observation = sim.step()
                 self.assertFalse(observation.guards)
-            # The assisted reference should ramp toward zero after a stop
-            # request and continue smoothly through a renewed drive request.
+            # 停车指令发出后，辅助制动参考应沿斜坡趋近零，
+            # 重新收到行驶指令时应平滑衔接。
             self.assertGreater(observation.speed_reference_m_s, 0.)
             self.assertLess(observation.speed_reference_m_s, 1.45)
             resumed = sim.step(MotionCommand(1.5))

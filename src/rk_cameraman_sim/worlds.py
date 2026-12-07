@@ -1,4 +1,4 @@
-"""Installed MJCF worlds and the scripted person in the follow room."""
+"""随包安装的 MJCF 场景及跟拍房间内按脚本运动的人物。"""
 import json
 import math
 from pathlib import Path
@@ -83,7 +83,7 @@ class Person:
 
 
 class Visibility:
-    """Ideal relative target measurements for the supplied simulation scene."""
+    """读取内置仿真场景中的理想相对目标观测。"""
 
     def __init__(self, model, data, camera, width, height):
         self.model, self.data = model, data

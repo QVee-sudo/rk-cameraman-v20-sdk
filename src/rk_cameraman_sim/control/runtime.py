@@ -1,4 +1,4 @@
-"""Sensor-to-torque control session shared by MuJoCo and the HIL worker."""
+"""MuJoCo 和硬件在环工作进程共用的传感器到力矩控制会话。"""
 import json
 import math
 from dataclasses import replace
@@ -23,7 +23,7 @@ DYNAMICS = ROBOT/"config/dynamics.yaml"
 
 
 class ControlRuntime:
-    """Use the adapter's sampled state and yield one torque command per control tick."""
+    """使用适配器采集的状态，每个控制周期输出一组力矩指令。"""
 
     def _configure_control(self, profile_name, feedback, timeout_s, braking, recovery):
         self.feedback, self.braking = feedback, braking
@@ -112,7 +112,7 @@ class ControlRuntime:
         return (yield from self._step_motion(command))
 
     def _advance(self, torque):
-        # The caller applies this effort and refreshes the physical sensor frame before resuming.
+        # 调用方先施加该力矩并更新传感器帧，再进入下一轮控制。
         yield torque
         self._cycle += 1
 
@@ -139,6 +139,6 @@ class ControlRuntime:
         return self._observation
 
     def stop(self):
-        """Request a controlled stop. The simulation moves on subsequent ticks."""
+        """请求受控制动，仿真在后续步进中执行。"""
         self._command = replace(self._command, speed_m_s=0., yaw_rate_rad_s=0.)
         self._last_command = self._cycle

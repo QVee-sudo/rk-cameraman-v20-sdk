@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <robot name="rk_cameraman">
-  <!--CAD pose tree. The left and right D-point hinges are authored in the companion USD.-->
+  <!--CAD 位姿树。左右 D 点铰链定义在配套的 USD 文件中。-->
   <link name="base_link">
     <inertial>
       <origin xyz="0.0058039534477 0.0030409069557 0.0047839363487" rpy="0 0 0" />

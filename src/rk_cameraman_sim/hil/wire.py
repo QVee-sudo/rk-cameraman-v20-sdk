@@ -1,4 +1,4 @@
-"""Bounded JSON messages on a single reliable HIL byte stream."""
+"""在单条可靠的硬件在环字节流上传输长度受限的 JSON 消息。"""
 from dataclasses import dataclass
 import hashlib
 import json

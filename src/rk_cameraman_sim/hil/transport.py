@@ -1,4 +1,4 @@
-"""Subprocess transport shared by loopback and ADB HIL workers."""
+"""本地回环和 ADB 硬件在环工作进程共用的子进程传输层。"""
 import os
 import select
 import subprocess
@@ -23,7 +23,7 @@ def adb_device(endpoint):
 
 
 class Link:
-    """Own a worker process and exchange bounded frames over its pipes."""
+    """管理工作进程，通过管道交换长度受限的消息帧。"""
 
     def __init__(self, endpoint):
         self.device = None if endpoint == "loopback" else adb_device(endpoint)

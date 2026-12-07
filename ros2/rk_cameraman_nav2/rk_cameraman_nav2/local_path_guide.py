@@ -1,4 +1,4 @@
-"""Short detours in the observed part of the rolling Nav2 costmap."""
+"""在 Nav2 滚动代价地图的已观测区域内规划短绕行。"""
 
 from dataclasses import dataclass
 
@@ -62,7 +62,7 @@ def simplify(grid, safe, points):
 
 
 def local_guide(grid, path, position, side=0., lookahead=5., clearance=.34):
-    """Return path status and an observed detour, preserving the original rejoin."""
+    """返回路径状态及已观测区域内的绕行路径，保留接回原路径的路段。"""
     position = np.asarray(position)
     path = np.asarray(path)
     start = int(np.argmin(np.linalg.norm(path-position, axis=1)))
@@ -95,8 +95,8 @@ def local_guide(grid, path, position, side=0., lookahead=5., clearance=.34):
             return "DETOUR", recovery_path(grid, safe, previous, goal, position,
                                             remaining[index:])
 
-    # A front camera can leave the far side of a box unobserved. Approach an
-    # observed point to one side, then plan the rejoin as more space comes into view.
+    # 前向相机可能看不到箱体后方。先到箱体侧面的已观测位置，
+    # 获得更多视野后，再规划如何接回原路径。
     view = np.argwhere(np.isfinite(best.reshape(shape)))
     centers = grid.centers(view)
     toward = remaining[first] - position

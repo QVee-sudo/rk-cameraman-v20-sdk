@@ -1,4 +1,4 @@
-"""SI-unit control contract shared by V20 simulation backends."""
+"""V20 各仿真后端共用的国际单位制控制接口。"""
 from collections.abc import Mapping
 from dataclasses import dataclass
 from fractions import Fraction
@@ -25,7 +25,7 @@ class JointState:
     name: str
     position_rad: float
     velocity_rad_s: float
-    torque_nm: float  # Applied actuator effort from the last integrated substep.
+    torque_nm: float  # 最近一个积分子步实际施加的执行器力矩。
 
 
 @dataclass(frozen=True)
@@ -56,7 +56,7 @@ class State:
 
 
 class SimulationFault(RuntimeError):
-    """Physics became invalid. Reset is required before the next step."""
+    """物理状态已失效，下次步进前需要复位。"""
 
 
 class Backend(Protocol):
@@ -71,7 +71,7 @@ class Backend(Protocol):
 
 
 class PhysicsSchedule:
-    """Place each control deadline on the first physics tick at or after it."""
+    """将每个控制时刻对齐到达到或超过该时刻的首个物理步。"""
 
     def __init__(self, physics_hz: int, control_hz: float):
         if isinstance(physics_hz, bool) or not isinstance(physics_hz, Integral) or physics_hz <= 0:
@@ -120,7 +120,7 @@ class TorqueLimits:
             if effort != value:
                 guards.append(f"{name}:torque")
             speed = velocity.get(name, 0.0)
-            # At or beyond the speed cap, still permit braking against motion.
+            # 达到或超过速度上限时，仍允许施加与当前运动方向相反的制动力矩。
             if abs(speed) >= self.speed_caps[name] and effort * speed > 0:
                 effort = 0.0
                 guards.append(f"{name}:speed")

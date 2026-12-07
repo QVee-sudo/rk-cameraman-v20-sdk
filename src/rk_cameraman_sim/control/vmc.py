@@ -1,11 +1,11 @@
-"""V20 four-bar differential kinematics and quasi-static hip force mapping."""
+"""V20 四连杆微分运动学和髋关节准静态力映射。"""
 from dataclasses import dataclass
 
 import numpy as np
 
 from .four_bar import Leg, pitch, xz
 
-# d R_y(q)/dq = S R_y(q) in the ROS X-forward, Z-up plane.
+# 在 ROS 坐标系 X 朝前、Z 朝上的平面内，d R_y(q)/dq = S R_y(q)。
 S = np.array([[0., 1.], [-1., 0.]])
 
 
@@ -17,7 +17,7 @@ def differential(leg: Leg, q: float):
     d = leg.b + bd
     cd = d - c
     dc = S @ (c - leg.a)
-    # Differentiate each circle constraint defining the actual D joint.
+    # 对确定实际 D 点关节的两个圆约束分别求导。
     dd = np.linalg.solve(np.vstack([bd, cd]), [0., cd @ dc])
     daux = (S @ bd) @ dd / (bd @ bd)
     dshin = (S @ cd) @ (dd - dc) / (cd @ cd)
@@ -26,13 +26,13 @@ def differential(leg: Leg, q: float):
 
 
 def kinematics(leg: Leg, q: float):
-    """Wheel center XYZ, full dW/dq vector, and d(-Wz)/dq in base coordinates."""
+    """返回基座坐标系下的轮心 XYZ、完整 dW/dq 向量及 d(-Wz)/dq。"""
     _, _, _, _, wheel, dw, _, _ = differential(leg, q)
     return wheel, np.array([dw[0], 0., dw[1]]), -float(dw[1])
 
 
 def leg_gravity(leg: Leg, q: float, side: str, inertials, gravity_xz):
-    """Potential energy and its derivative for the four leg links at fixed base."""
+    """计算机身基座固定时四条腿部连杆的势能及其导数。"""
     return _gravity_from_geometry(leg, q, side, inertials, gravity_xz, differential(leg, q))
 
 
@@ -69,5 +69,5 @@ class Support:
         force = np.clip(normal_n + self.stiffness_n_m * (nominal_h + wheel[2])
                         - self.damping_n_s_m * jh * qd, self.min_force_n, self.max_force_n)
         _, gravity = _gravity_from_geometry(leg, q, side, inertials, -9.81 * xz(world_up_in_base), geometry)
-        # F is the external ground-on-robot force. The motor opposes J^T F.
+        # F 是地面对机器人的外力，电机输出与 J^T F 方向相反。
         return float(gravity - jac @ (force * world_up_in_base)), float(force)

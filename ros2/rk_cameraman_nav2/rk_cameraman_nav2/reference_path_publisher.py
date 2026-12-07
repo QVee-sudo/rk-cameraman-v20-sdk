@@ -1,4 +1,4 @@
-"""Send a straight odom-frame reference path to the V20 Nav2 integration."""
+"""向 V20 Nav2 联调节点发布 odom 坐标系下的直线参考路径。"""
 
 import argparse
 import math

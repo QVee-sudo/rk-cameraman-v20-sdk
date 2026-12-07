@@ -1,4 +1,4 @@
-"""Experimental sensor-only recovery around the existing balance controller."""
+"""在已有平衡控制器基础上实现的纯传感器倒地恢复实验功能。"""
 from dataclasses import dataclass, replace
 import math
 
@@ -49,7 +49,7 @@ def up_z(observation):
 
 
 class FallRecovery:
-    """Run one recovery or ordinary balance step per requested SDK tick."""
+    """SDK 每请求一步，就执行一次倒地恢复或常规平衡控制。"""
 
     def __init__(self, sim):
         self.sim = sim
@@ -210,7 +210,7 @@ class FallRecovery:
         estimator = SensorOdometry(old.legs, old.radius, old.attitude_time_s)
         estimator.orientation = self.orientation
         estimator.aligned = True
-        # Retain the odometry origin and hold its last translation during the motor action.
+        # 执行电机恢复动作时，保留里程计原点，并保持上次的平移量。
         estimator.axle_position = old.axle_position.copy()
         sim._estimator = estimator
         sim._sample()

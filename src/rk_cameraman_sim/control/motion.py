@@ -1,4 +1,4 @@
-"""Engine-independent velocity references and wheel effort allocation."""
+"""与仿真引擎解耦的速度参考生成和车轮力矩分配。"""
 from collections import deque
 from dataclasses import dataclass, field, replace
 import math
@@ -49,8 +49,8 @@ class _StopTail:
         self.elapsed_s += dt
         if self.elapsed_s < self.plateau_s:
             return self.direction*(self.speed-self.deceleration*self.elapsed_s)
-        # Releasing the deceleration linearly makes the remaining speed
-        # quadratic, zero at the end of the ramp, and monotone up to that point.
+        # 线性减小减速度幅值时，剩余速度按二次曲线变化，
+        # 并在斜坡末端前单调降至零。
         remaining_time = max(0., self.end_s-self.elapsed_s)
         return self.direction*.5*STOP_RELEASE_JERK*remaining_time**2
 
@@ -86,8 +86,8 @@ class MotionReference:
         if speed:
             if self._stop_tail is not None:
                 if self._stop_tail.in_release_ramp and self.speed:
-                    # Finishing the short release avoids a pitch spike from an
-                    # abrupt switch from braking to the full drive ramp.
+                    # 先完成短时制动退出，避免制动直接切到全加速斜坡时
+                    # 出现俯仰尖峰。
                     return
                 if self._stop_tail.in_release_ramp:
                     self._smooth_restart = self._stop_tail.elapsed_s-self._stop_tail.end_s < .2
@@ -103,8 +103,8 @@ class MotionReference:
                 direction = math.copysign(1., self.speed)
                 deceleration = self.acceleration_limit
                 tail_speed = deceleration**2/(2*STOP_RELEASE_JERK)
-                # Keep the validated onset. Join the tail only after reaching
-                # full deceleration, with enough speed left to release smoothly.
+                # 沿用已验证的制动起始段。达到全减速度后，且仍有足够余速
+                # 完成平滑退出时，才接入制动末段。
                 if (deceleration > 0. and abs(self.speed) >= tail_speed and
                         abs(direction*self._last_acceleration+deceleration) < 1e-9):
                     plateau = (abs(self.speed)-tail_speed)/deceleration
@@ -117,8 +117,8 @@ class MotionReference:
         self._ramp_speed = ramp_speed + clip(clip(speed, self.speed_limit)-ramp_speed, max_speed_change)
         next_speed = self._ramp_speed
         if self.speed_window_s:
-            # A finite mean reaches a constant target once the last ramp
-            # samples leave the window. It also preserves the slope bound.
+            # 斜坡的最后一批样本退出窗口后，有限窗口均值达到恒定目标，
+            # 同时保持斜率上限。
             if self._speed_window is None:
                 size = max(1, round(self.speed_window_s/self.dt))
                 self._speed_window = deque([ramp_speed]*size, maxlen=size)
@@ -126,8 +126,8 @@ class MotionReference:
             filtered = math.fsum(self._speed_window)/len(self._speed_window)
             next_speed = filtered + self.speed_ramp_share*(next_speed-filtered)
         elif self.speed_smoothing_s:
-            # Mix the rate-limited and filtered profiles. Both obey the same
-            # acceleration bound, including when the command reverses.
+            # 混合限速率曲线与滤波曲线，两者都满足相同的加速度限制，
+            # 速度指令反向时也适用。
             weight = -math.expm1(-self.dt/self.speed_smoothing_s)
             filtered = self.speed if self._smoothed_speed is None else self._smoothed_speed
             self._smoothed_speed = filtered + weight*(next_speed-filtered)
@@ -140,8 +140,8 @@ class MotionReference:
         if self._stop_tail is None:
             next_speed = self._command_speed(speed)
             if self._smooth_restart:
-                # A new request can arrive while the body is still recovering
-                # from braking. Soften the initial step in drive acceleration.
+                # 机身仍在从制动姿态恢复时可能收到新的行驶指令，
+                # 此时减小起步加速度的初始跃变。
                 step = next_speed-self.speed
                 self._smooth_restart = abs(step) > 1e-9
                 if self._smooth_restart:
@@ -160,10 +160,10 @@ class MotionReference:
 
 
 def acceleration_trim(model):
-    """Choose pitch and total wheel torque for constant axle acceleration."""
+    """求取轮轴以恒定加速度运动所需的俯仰角和车轮总力矩。"""
     a, b = np.asarray(model["A_c"]), np.asarray(model["B_c"])
-    # Rows 1 and 3 express axle and pitch acceleration. Pitch acceleration
-    # must remain zero while the steady lean generates axle acceleration.
+    # 矩阵索引 1 和 3 分别对应轮轴加速度和俯仰角加速度。
+    # 固定倾角产生轮轴加速度时，俯仰角加速度应保持为零。
     return np.linalg.solve(np.column_stack((a[[1, 3], 2], b[[1, 3], 0])), [1., 0.])
 
 
@@ -174,7 +174,7 @@ def balance_priority(common, differential, cap):
 
 
 def differential_hip_targets(average_deg, roll_rad, rate_rad_s, minimum_deg, maximum_deg):
-    # When the left attachment rises, shortening that leg lowers its side.
+    # 左侧安装点升高时，缩短左腿可降低该侧。
     room = min(.9, average_deg-minimum_deg, maximum_deg-average_deg)
     correction = clip(math.degrees(.75*roll_rad+.045*rate_rad_s), room)
     return average_deg+correction, average_deg-correction
@@ -200,7 +200,7 @@ def heading_frame(state: State):
 
 
 class MotionController:
-    """Feed forward the shaped references into the existing mid-leg controller."""
+    """将经过整形的参考量以前馈方式送入已有的中间腿姿控制器。"""
 
     def __init__(self, policy, postures, wheel_cap, dt, gimbal_pitch_kd, trim, turn_limits=None, brake=None):
         self.policy, self.postures, self.wheel_cap = policy, postures, wheel_cap
@@ -233,7 +233,7 @@ class MotionController:
                 hip_deg, roll, local.base.world_angular_velocity_rad_s[0], heading[0], heading[-1])
             offset = left-hip_deg
         if level_roll or self.roll_hip_offset_deg:
-            # Slew the trim to keep IMU startup transients from stepping the hips.
+            # 限制调平修正量的变化率，避免 IMU 启动瞬态引起髋关节指令阶跃。
             room = min(hip_deg-heading[0], heading[-1]-hip_deg)
             self.roll_hip_offset_deg = clip(self.roll_hip_offset_deg +
                                             clip(offset-self.roll_hip_offset_deg, 4.*self.ref.dt), room)
@@ -250,13 +250,13 @@ class MotionController:
         if self.previous_speed is None:
             self.ref.yaw = yaw
         else:
-            # Integrate signed axle travel along the changing heading. Turning
-            # at rest must not rotate a previously accumulated position error.
+            # 沿实时航向积分带方向的轮轴位移。原地转向时，
+            # 保留此前在固定坐标系中累积的位置误差方向。
             self.position += .5*self.ref.dt*(self.previous_speed+speed)
         self.previous_speed = speed
         if self.turn_limits:
-            # A combined drive/turn command should use the turning allowance
-            # for its intended cruising speed, even while the base is still at rest.
+            # 行驶与转向组合时，即便底盘仍处于静止，
+            # 也按目标巡航速度计算允许的转向范围。
             requested_speed = min(abs(forward), self.ref.speed_limit)
             cap = turn_rate_limit(max(abs(speed), abs(self.ref.speed), requested_speed), self.turn_limits.rate_rad_s,
                                   self.turn_limits.lateral_acceleration_m_s2)
@@ -287,10 +287,10 @@ class MotionController:
                 blend = max(0., 1.-abs(self.ref.speed)/.65)
                 self.stop_release_weight = blend**2*(3.-2.*blend)
             else:
-                # A renewed drive command fades the release trim.
+                # 收到新的行驶指令时，逐步撤销制动退出阶段的修正量。
                 self.stop_release_weight = max(0., self.stop_release_weight-self.ref.dt/.12)
             error[3] -= self.stop_release_weight*self.stop_pitch_rate
-        # The hip and gimbal commands still come from the same support policy.
+        # 髋关节与云台指令继续由同一支撑控制策略生成。
         effort, _ = self.policy._support_effort(local, attitude)
         pitch = local.joint("gimbal_pitch_joint")
         effort[pitch.name] += (.05-self.gimbal_pitch_kd)*pitch.velocity_rad_s

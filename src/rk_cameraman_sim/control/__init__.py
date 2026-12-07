@@ -1,1 +1,1 @@
-"""V20 control implementation."""
+"""V20 控制器实现。"""

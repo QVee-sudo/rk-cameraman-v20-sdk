@@ -1,4 +1,4 @@
-"""Depth projection and ROS messages shared by simulation and ARM64 HIL."""
+"""仿真和 ARM64 硬件在环共用的深度投影与 ROS 消息。"""
 
 import math
 
@@ -15,7 +15,7 @@ DEPTH_HZ = 15
 WIDTH, HEIGHT = 160, 120
 FOV_Y_DEG = 65.0
 CAMERA_POSITION = (.140, 0., -.02742)
-# In robot axes the optical axes point right, down and forward. Tilt down to observe the floor.
+# 相机光学坐标轴在机器人坐标系中依次指向右、下、前。相机向下倾斜以观察地面。
 BASE_FROM_OPTICAL = Rotation.from_euler("y", 18., degrees=True) * Rotation.from_matrix(
     [[0., 0., 1.], [-1., 0., 0.], [0., -1., 0.]]
 )
@@ -60,8 +60,8 @@ class DepthProjection:
 
     def project(self, depth, observation):
         valid = np.isfinite(depth) & (depth >= .06) & (depth <= self.max_range)
-        # Actual hit endpoints provide ray clearing. Preserve no-return pixels as unobserved.
-        # Decimation applies to free rays only so a sparse obstacle stays visible to the supervisor.
+        # 用有回波的射线清除沿途的占用，保留无回波像素对应的未知空间。
+        # 仅对用于清除的射线降采样，保留全部障碍点供安全监督器检查。
         points = (self.rays * depth[..., None])
         base = observation.base_in_odom
         orientation = Rotation.from_quat(np.roll(base.quaternion_wxyz, -1))

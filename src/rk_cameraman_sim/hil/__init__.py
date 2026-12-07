@@ -1,1 +1,1 @@
-"""Processor-in-the-loop support for the V20 controller."""
+"""V20 控制器的处理器在环支持。"""

@@ -1,4 +1,4 @@
-"""Synchronous V20 MuJoCo adapter for the shared P1 contract."""
+"""实现 P1 公共接口的 V20 MuJoCo 同步适配器。"""
 from math import isclose
 from numbers import Integral
 from pathlib import Path
@@ -77,7 +77,7 @@ class MujocoBackend:
             raise SimulationFault(f"Invalid MuJoCo state at physics step {self._steps}")
 
     def _capture(self, applied, guards):
-        # XBODY selects the link-frame origin (BODY selects the inertial frame).
+        # XBODY 对应连杆坐标系原点，BODY 对应惯性坐标系。
         mj.mj_objectVelocity(self.model, self.data, mj.mjtObj.mjOBJ_XBODY,
                              self._base.id, self._body_velocity, 0)
         base = BaseState(values(self._base.xpos), values(self._base.xquat),
@@ -107,8 +107,8 @@ class MujocoBackend:
             mj.mj_step(self.model, self.data)
             self._steps += 1
             self._check_finite()
-        # Copy the effort actually used by the final integrated step. Forward
-        # refreshes Cartesian kinematics and IMU at the new q/qd for feedback.
+        # 复制最后一个积分子步实际施加的力矩。执行 Forward 后，
+        # 按新的 q 和 qd 刷新笛卡尔运动学及 IMU 反馈。
         applied = {name: actuator.force.item() for name, actuator in self._actuators.items()}
         mj.mj_forward(self.model, self.data)
         self._check_finite()

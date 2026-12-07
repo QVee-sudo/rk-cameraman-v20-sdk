@@ -1,4 +1,4 @@
-"""First-person RGB-D with measured gimbal angles and simulation timestamps."""
+"""带实测云台角度和仿真时间戳的第一人称 RGB-D 接口。"""
 import math
 
 import mujoco

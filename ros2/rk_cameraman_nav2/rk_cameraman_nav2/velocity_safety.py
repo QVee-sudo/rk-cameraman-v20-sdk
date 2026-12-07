@@ -1,11 +1,11 @@
-"""Command validity checks shared with the local deployment tests."""
+"""与本地部署测试共用的指令有效性检查。"""
 
 from dataclasses import dataclass
 from enum import Enum
 import math
 
 
-# Forward m/s and yaw rad/s. The launcher uses the same caps for DWB and both command gates.
+# 前进速度单位为 m/s，偏航角速度单位为 rad/s。DWB 和两道指令检查使用同一组上限。
 PACE_LIMITS = {"smoke": (.20, .80), "walking": (1.45, .35), "guided": (1.30, .35)}
 GUIDED_STOP_HALF_WIDTH_M = .60
 
@@ -15,7 +15,7 @@ def command_limits(pace, speed=None):
 
 
 def front_stop_m(speed):
-    # Envelope from curved braking trials plus latency, front overhang and margin.
+    # 停车包络来自弯道制动测试，并计入延迟、前悬和安全余量。
     samples = ((1., 1.60), (1.30, 2.10), (1.45, 2.40), (2., 4.10), (3., 8.00))
     for (v0, d0), (v1, d1) in zip(samples, samples[1:]):
         if speed <= v1:
@@ -73,8 +73,8 @@ def supported_velocity(command, limits=PACE_LIMITS["smoke"]):
 def filter_velocity(state, filtered, raw, limits=PACE_LIMITS["smoke"]):
     if state != State.READY or not all(supported_velocity(command, limits) for command in (filtered, raw)):
         return 0., 0.
-    # The monitor and raw messages can arrive in either order. An older output may only
-    # reduce the current request, never override a new stop or drive the opposite way.
+    # 碰撞监控输出和原始指令可能乱序到达。旧输出仅可压低当前指令，
+    # 新的停车指令和当前行驶方向优先。
     for safe, requested in zip(filtered, raw):
         if safe * requested < 0. or abs(safe) > abs(requested) + 1e-6:
             return 0., 0.

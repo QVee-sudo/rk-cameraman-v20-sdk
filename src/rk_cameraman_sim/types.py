@@ -1,4 +1,4 @@
-"""Public command, observation and evaluation data types."""
+"""公开的指令、观测与评测数据类型。"""
 from dataclasses import dataclass
 import math
 
@@ -11,7 +11,7 @@ from .control.control_api import ImuState, State
 class MotionCommand:
     speed_m_s: float = 0.
     yaw_rate_rad_s: float = 0.
-    hip_deg: float = 45.  # CAD posture convention at the existing controller boundary.
+    hip_deg: float = 45.  # 控制器接口沿用 CAD 的姿态约定。
     level_roll: bool = False
     gimbal_yaw_rad: float = 0.
     gimbal_pitch_rad: float = 0.

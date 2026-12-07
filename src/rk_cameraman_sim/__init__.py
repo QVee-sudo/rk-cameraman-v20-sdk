@@ -1,4 +1,4 @@
-"""RK-Cameraman V20 simulation SDK."""
+"""RK-Cameraman V20 仿真 SDK。"""
 from typing import TYPE_CHECKING
 
 from .types import CameraFrame, MotionCommand, Observation, Odometry, TargetObservation, Truth

@@ -1,4 +1,4 @@
-"""IMU complementary attitude and planar encoder odometry for V20."""
+"""V20 的 IMU 互补姿态估计与编码器平面里程计。"""
 from dataclasses import dataclass, replace
 import math
 
@@ -13,7 +13,7 @@ GRAVITY = 9.81
 
 
 class PlanarOdometryError(ValueError):
-    """The wheel-axis attitude does not support the planar rolling model."""
+    """当前轮轴姿态超出平面滚动模型的适用范围。"""
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,7 @@ class SensorFrame:
 
 
 def leg_motion(legs, frame: SensorFrame, radius):
-    """Mean wheel-center geometry, relative velocity, and signed rolling speed."""
+    """计算平均轮心位置、相对速度和带方向的滚动速度。"""
     centers, rates, speed = [], [], []
     for side, leg in legs.items():
         hip = frame.joint(f"{side}_hip_joint")
@@ -36,7 +36,7 @@ def leg_motion(legs, frame: SensorFrame, radius):
         _, _, _, _, center, dw_xz, _, d_shin = differential(leg, hip.position_rad)
         centers.append(center)
         rates.append(np.array([dw_xz[0], 0., dw_xz[1]]) * hip.velocity_rad_s)
-        # Both wheel axes are +Y. The encoder turns relative to the shin.
+        # 左右轮轴均指向 +Y，编码器测量车轮相对小腿的转动。
         speed.append(radius * (wheel.velocity_rad_s + d_shin * hip.velocity_rad_s
                                + frame.imu.angular_velocity_rad_s[1]))
     return np.mean(centers, axis=0), np.mean(rates, axis=0), float(np.mean(speed))
@@ -58,7 +58,7 @@ def rolling_velocity(orientation, speed):
 
 
 class SensorOdometry:
-    """Produce the existing policy State from an IMU and joint-only sample."""
+    """仅从 IMU 和关节采样生成现有控制策略使用的 State。"""
 
     def __init__(self, legs, radius, attitude_time_s=2.):
         self.legs, self.radius = legs, radius
@@ -110,8 +110,8 @@ class SensorOdometry:
                 raise ValueError("Sensor clock must strictly increase")
             predicted = self.orientation * Rotation.from_rotvec(dt*.5*(last_gyro+gyro))
             _, predict_base, _, _ = self._velocity(predicted, speed, arm, relative, gyro)
-            # Match midpoint specific force to the causal two-sample derivative of
-            # the rolling-based base velocity. Both use the same orientation frame.
+            # 将中点比力与滚动模型估计的机身速度的两点后向差分对齐，
+            # 两者使用相同的姿态参考系。
             specific_mid = .5*(specific + predicted.inv().apply(self.orientation.apply(last_specific)))
             candidate = specific_mid - predicted.inv().apply((predict_base-last_base)/dt)
             orientation = self._fuse_gravity(predicted, candidate, sensors.time_s, dt)
@@ -127,7 +127,7 @@ class SensorOdometry:
 
 
 class TurnOdometry:
-    """Optional flat-ground navigation output for the V20 cylinder tire model."""
+    """V20 圆柱轮胎模型可选的平地导航估计结果。"""
 
     def __init__(self, tire_width_m):
         self.half_width_m = .5*tire_width_m
@@ -147,8 +147,8 @@ class TurnOdometry:
             yaw_rate = (forward[0]*deriv[1]-forward[1]*deriv[0])/(horizontal*horizontal)
             direction = np.array([forward[0], forward[1], 0.])/horizontal
             speed = float(axle_velocity @ direction)
-            # Lateral loading shifts the effective tire contact across the tread.
-            # The calibrated band leaves straight travel and spins uncorrected.
+            # 侧向载荷使轮胎有效接触点沿胎面横向移动。
+            # 补偿仅覆盖标定的区间，直行与原地旋转时保持原估计。
             lateral_accel = abs(speed*yaw_rate)
             contact_fraction = min(1., max(0., (lateral_accel-.18)/(.54-.18)))
             speed_delta = -math.copysign(self.half_width_m*abs(yaw_rate)*contact_fraction, speed)

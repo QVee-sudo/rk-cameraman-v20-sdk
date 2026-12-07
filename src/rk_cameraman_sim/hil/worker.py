@@ -1,4 +1,4 @@
-"""RK3588 HIL worker. The host owns the physics and sends only named sensor channels."""
+"""RK3588 硬件在环工作进程。主机负责物理仿真，仅发送按名称选定的传感器数据。"""
 import sys
 from time import perf_counter_ns
 
@@ -50,8 +50,8 @@ class Worker:
         command = unpack_command(message["command"])
         if self.fast_gimbal and command is not None:
             command = runtime._fast_gimbal_command(command)
-        # The input in this packet predates the phase in its reply. Only a later
-        # neutral request can acknowledge a newly published recovery interlock.
+        # 本包输入早于回复所报告的阶段。发布恢复联锁后，
+        # 必须由后续的零运动指令确认。
         self.tick = runtime._control_step(command, release_neutral=self.reported_phase == "neutral")
         try:
             torque = next(self.tick)
@@ -97,7 +97,7 @@ class Worker:
         runtime._torque_caps = TorqueLimits.load(DYNAMICS).torque_caps
         runtime._state = unpack_frame(message["frame"], runtime.physics_hz)
         observation = runtime._reset_control()
-        # Preserve the effective supervisor setting even for the deliberately early acceptance fixture.
+        # 即便验收用例刻意提前触发，也保留监督器的实际配置。
         runtime._drive["speed_limit"] = finite(cfg["recovery_speed_profile"])
         self.runtime, self.tick = runtime, None
         self.next_step = runtime._state.step_index

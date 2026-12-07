@@ -1,4 +1,4 @@
-"""Follow the room's ideal visible-person observation using the public SDK."""
+"""演示如何通过 SDK 接收房间中可见人物的理想观测并跟随。"""
 import argparse
 import json
 import math

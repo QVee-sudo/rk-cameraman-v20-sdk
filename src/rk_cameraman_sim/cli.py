@@ -1,4 +1,4 @@
-"""Command-line launchers for the installed SDK."""
+"""SDK 安装后的命令行启动入口。"""
 import argparse
 import json
 import math

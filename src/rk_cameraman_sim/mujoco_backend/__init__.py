@@ -1,1 +1,1 @@
-"""V20 mujoco_backend implementation."""
+"""V20 的 MuJoCo 仿真后端实现。"""

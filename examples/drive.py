@@ -1,4 +1,4 @@
-"""Drive a short waypoint route from a separate application using odometry."""
+"""演示外部应用如何根据里程计走完一段短航点路线。"""
 import json
 import math
 
