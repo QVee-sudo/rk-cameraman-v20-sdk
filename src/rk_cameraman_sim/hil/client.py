@@ -52,7 +52,7 @@ class HIL:
         self.recovery_enabled = sim._recovery is not None
         # 既有的高速提前交接验收用例中，实际采用的参考曲线
         # 与监督器的提前触发阈值是独立配置。
-        cfg = dict(control_hz=sim.control_hz, physics_hz=sim.physics_hz, braking=sim.braking,
+        cfg = dict(control_hz=sim.control_hz, physics_hz=sim.physics_hz,
                    recovery="experimental" if self.recovery_enabled else "off",
                    drive={key: getattr(sim._controller.ref, key) for key in sim._drive},
                    recovery_speed_profile=sim._drive["speed_limit"], timeout_ticks=sim._timeout_ticks,

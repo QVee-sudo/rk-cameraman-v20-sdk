@@ -1,4 +1,4 @@
-"""额定平地赛道使用的俯仰轨迹制动与连续退出策略。"""
+"""统一的俯仰轨迹制动与连续退出策略。"""
 import math
 from typing import NamedTuple
 
@@ -50,26 +50,44 @@ class _PitchPlan:
         return _PitchPlan(self.coefficients, target[:4], curve)
 
 
-class AssistedBrake:
-    """为从匀速状态开始的制动生成连续的车轮与姿态参考。"""
+class AutomaticBrake:
+    """根据零速请求和当前运动状态生成停车参考。"""
 
-    handoff_s = .35
+    handoff_s = .90
+    low_speed_limit_m_s = .35
 
     def __init__(self, model):
         a, b = np.asarray(model["A_c"]), np.asarray(model["B_c"]).ravel()
         coupling = b[1]/b[3]
         self.coefficients = (a[1, 2]-coupling*a[3, 2], coupling, a[3, 2], b[3])
+        self.reset()
+
+    def reset(self):
         self._plan = None
         self._releasing = False
         self._last_request = 0.
 
     def _profile(self, speed):
-        return 6.65, .40, .60
+        if abs(speed) <= self.low_speed_limit_m_s:
+            return .6 + 13. * abs(speed), .28, .44
+        if speed < 0.:
+            # 倒车制动时的载荷转移会更早触发髋关节保护。
+            return min(14., 6. + 3. * abs(speed)), .75, .65
+        approach = min(1., max(0., (speed - 2.2) / .8))
+        rated = min(1., max(0., (speed - 3.) / .6))
+        # 接近额定速度时延长制动建立时间，为机身形成制动倾角留出余量。
+        return 18. + 2. * approach, .42 + .10 * approach + .10 * rated, .65 + .07 * approach
 
     def _can_start(self, reference, speed, pitch, rate):
-        return (abs(reference.speed) > 1. and abs(reference._last_acceleration) < 1e-8
-                and speed * reference.speed > 0. and abs(pitch) <= math.radians(4.)
-                and abs(rate) <= .25)
+        if speed * reference.speed <= 0.:
+            return False
+        acceleration = abs(reference._last_acceleration)
+        if abs(speed) <= self.low_speed_limit_m_s:
+            # 低速滤波趋近稳态时仍有微小残差，按实用的匀速条件判定。
+            return (.09 <= abs(speed) and abs(reference.speed) >= .08 and acceleration <= .001
+                    and abs(pitch) <= math.radians(2.) and abs(rate) <= .20)
+        return (abs(reference.speed) > 1. and acceleration < 1e-8
+                and abs(pitch) <= math.radians(4.) and abs(rate) <= .25)
 
     def _stop_plan(self, position, speed, pitch, rate):
         pitch_deg, ramp, release = self._profile(speed)
@@ -90,7 +108,7 @@ class AssistedBrake:
         return _PitchPlan(self.coefficients, state, curve)
 
     def prepare(self, reference, request, observation, straight):
-        """处理制动模式切换，并在交还控制权时返回斜坡参考的起点。"""
+        """处理停车请求，并在结束制动参考时返回行驶参考的起点。"""
         interrupted = bool(request) or not straight
         anchor = None
         if self._plan is not None:
@@ -111,17 +129,3 @@ class AssistedBrake:
         if self._plan is not None:
             return self._plan.sample(dt)
         return None
-
-
-class LowSpeedBrake(AssistedBrake):
-    """用于已验证低速直行接近工况的短时俯仰轨迹。"""
-
-    max_speed_m_s = .26
-
-    def _can_start(self, reference, speed, pitch, rate):
-        return (.09 <= abs(speed) <= self.max_speed_m_s and abs(reference.speed) >= .08
-                and abs(reference._last_acceleration) < 1e-8 and speed * reference.speed > 0.
-                and abs(pitch) <= math.radians(2.) and abs(rate) <= .20)
-
-    def _profile(self, speed):
-        return .6 + 13. * abs(speed), .28, .44

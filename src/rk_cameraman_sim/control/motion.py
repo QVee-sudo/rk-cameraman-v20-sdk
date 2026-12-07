@@ -202,7 +202,7 @@ def heading_frame(state: State):
 class MotionController:
     """将经过整形的参考量以前馈方式送入已有的中间腿姿控制器。"""
 
-    def __init__(self, policy, postures, wheel_cap, dt, gimbal_pitch_kd, trim, turn_limits=None, brake=None):
+    def __init__(self, policy, postures, wheel_cap, dt, gimbal_pitch_kd, trim, turn_limits=None, *, brake):
         self.policy, self.postures, self.wheel_cap = policy, postures, wheel_cap
         self.ref = MotionReference(dt)
         self.turn_limits = turn_limits
@@ -261,19 +261,18 @@ class MotionController:
             cap = turn_rate_limit(max(abs(speed), abs(self.ref.speed), requested_speed), self.turn_limits.rate_rad_s,
                                   self.turn_limits.lateral_acceleration_m_s2)
             yaw_rate = clip(yaw_rate, cap)
-        if self.brake is not None:
-            straight = (hip_deg == 45. and not level_roll and not yaw_rate and abs(rate) < .12
-                        and all(abs(angle-45.) <= 1. for angle in measured))
-            anchor = self.brake.prepare(self.ref, forward, observation, straight)
-            if anchor is not None:
-                self.ref = replace(self.ref, position=anchor.position, speed=anchor.speed)
-                self.acceleration = 0.
+        straight = (hip_deg == 45. and not level_roll and not yaw_rate and abs(rate) < .12
+                    and all(abs(angle-45.) <= 1. for angle in measured))
+        anchor = self.brake.prepare(self.ref, forward, observation, straight)
+        if anchor is not None:
+            self.ref = replace(self.ref, position=anchor.position, speed=anchor.speed)
+            self.acceleration = 0.
         acceleration = self.ref.update(forward, yaw_rate)
         previous_acceleration = self.acceleration
         self.acceleration += (1-math.exp(-self.ref.dt/.12))*(acceleration-self.acceleration)
         lean, drive_torque = self.trim*self.acceleration
         position_ref, speed_ref, pitch_rate_ref = self.ref.position, self.ref.speed, 0.
-        brake_target = self.brake.target(self.ref.dt) if self.brake is not None else None
+        brake_target = self.brake.target(self.ref.dt)
         if brake_target is not None:
             position_ref, speed_ref, lean, pitch_rate_ref, drive_torque = brake_target
         error = observation.copy()

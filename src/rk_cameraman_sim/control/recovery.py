@@ -108,6 +108,8 @@ class FallRecovery:
         self.quiet_since = None
         self.steep_ticks = 0
         controller = self.sim._controller
+        # 恢复控制重新建立姿态参考，清除上一次运动的制动轨迹。
+        controller.brake.reset()
         controller.ref.position = controller.position
         controller.ref.yaw_rate = 0.
         controller.previous_speed = None

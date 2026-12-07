@@ -19,7 +19,7 @@ v20-sim --headless --seconds 5
 MUJOCO_GL=egl v20-sim --world follow_room --headless --seconds 1 --rgbd
 ```
 
-键盘以 W/S 和 A/D 同时控制运动和转向，Q/E 调整腿姿，Space 发送停车请求，按住 C 查看云台相机，R 重置，Esc 退出。默认键盘速度为 0.20 m/s，`--speed` 调整请求上限，最终受所用 World 的速度档约束。
+键盘以 W/S 和 A/D 同时控制运动和转向，Q/E 调整腿姿，松开 W/S 平缓收回速度请求，Space 立即请求停车，按住 C 查看云台相机，R 重置，Esc 退出。默认键盘速度为 0.20 m/s，`--speed` 调整请求上限，最终受所用 World 的速度档约束。
 
 ## 相机
 
@@ -50,7 +50,7 @@ with Simulation(world="follow_room", command_timeout_s=0.5) as sim:
 
 | 接口 | 约定 |
 | --- | --- |
-| `Simulation(world=..., feedback=..., command_timeout_s=..., braking=...)` | 默认 `flat`、传感器反馈和 0.5 s 仿真时间超时。World 也可以是自定义 MJCF 路径。普通停车是默认配置。 |
+| `Simulation(world=..., feedback=..., command_timeout_s=...)` | 默认 `flat`、传感器反馈和 0.5 s 仿真时间超时。World 也可以是自定义 MJCF 路径。 |
 | `step(command=None)` | 每次推进一个 120 Hz 控制周期，内部 8 个 960 Hz 物理子步。新指令刷新超时，省略指令时沿用上次请求，超时后请求零线速度和零转速。 |
 | `stop()` | 请求成形停车，保留腿姿和云台目标。调用后继续步进，车辆才会实际减速。 |
 | `reset()` | 清零仿真时间、指令与估计器，恢复场景和姿态，并返回初始观测。 |
@@ -65,17 +65,13 @@ with Simulation(world="follow_room", command_timeout_s=0.5) as sim:
 
 ## 停车策略
 
-上层以零线速度、零角速度请求停车。Python `sim.stop()` 会提出停车请求，随后继续调用 `sim.step()` 才会推进实际减速。当前公开版本的入口行为如下。
+单机 SDK、键盘、ROS 2 和 RK3588 共用一套自动制动。上层发送零线速度和零角速度，或在 Python 中调用 `sim.stop()` 后继续步进。指令超时同样请求停车。键盘松开 W/S 时以 0.40 m/s² 逐步收回速度请求，按 Space 直接请求零速。
 
-| 入口 | 实际行为 |
-| --- | --- |
-| 单机 `Simulation` 和 `v20-sim` | 默认使用普通停车参考。选择 `track` 加载额定赛道及其速度和转向约束。松开所有方向键或按住 Space 都会发送零速 |
-| ROS 2 联调 | 启动时自动接入 `TrackBrake`。上游撤回参考、指令超时或保护触发时，联调节点向底盘发送零速。控制器按速度和姿态判断是否使用俯仰制动轨迹，其他工况走普通减速参考 |
-| 旧赛道测试 | 显式指定 `--world track --braking assisted` 才使用早期 `AssistedBrake`。该选项用于复跑旧对照数据，适用约 45° 腿姿下、超过 1 m/s 的稳定直行，与倒地恢复实验模式互斥 |
+稳定直行且姿态满足制动条件时，控制器根据当前速度和方向规划俯仰轨迹，尽快停稳。转向、加速或腿姿偏离时，自动沿用保持平衡的受控减速参考。制动中重新给速时，按 0.90 s 连续交接参考。`track` 设定赛道和额定运动限制，停车语义与其他场景一致。
 
-早期辅助制动退出时，受新行驶指令、转向或腿姿变化打断，会用约 0.35 s 交回普通速度参考。Nav2 的自动策略沿用同类俯仰轨迹机制，具有独立的速度分段与交接参数。导航开发日常只发送停车请求，由控制器自动选用策略。
+额定平地 MuJoCo 直行实测，3.0 m/s 停车用 2.84 m、2.56 s，3.6 m/s 用 4.00 m、2.88 s。摩擦系数降至 0.20 时，3.0 m/s 试验发生倒地。板端锁步验证使用工作站仿真的地面和接触模型。
 
-实现见 [单机运行时](../src/rk_cameraman_sim/control/runtime.py)、[底盘运动控制](../src/rk_cameraman_sim/control/motion.py)、[Nav2 停车策略](../ros2/rk_cameraman_nav2/rk_cameraman_nav2/track_braking.py) 与 [键盘指令](../src/rk_cameraman_sim/viewer.py)。
+[共享制动实现](../src/rk_cameraman_sim/control/braking.py) · [键盘指令](../src/rk_cameraman_sim/viewer.py)
 
 ## 从外部代码接入
 
@@ -144,7 +140,7 @@ v20-sim --world follow_room --recovery experimental
 v20-sim --world track --headless --seconds 5 --recovery experimental
 ```
 
-Python 调用使用 `Simulation(world="follow_room", recovery="experimental")`。模式默认关闭，启用时使用传感器反馈和普通制动。小倾角扰动由原平衡控制处理。严重倾倒后等待 IMU 稳定，根据机身重力方向选择髋轮动作，再交回 LQR/VMC。起身动作受原电机限幅约束，最多尝试两次。成功后先松开 W/S/A/D，或在 Python 中传入一个线速度和角速度均为零的 `MotionCommand`，再发出新的行驶指令。超时时仿真暂停，可按 **R** 或调用 `reset()` 恢复初始状态。
+Python 调用使用 `Simulation(world="follow_room", recovery="experimental")`。模式默认关闭，启用时使用传感器反馈，停车仍走共享控制器。小倾角扰动由原平衡控制处理。严重倾倒后等待 IMU 稳定，根据机身重力方向选择髋轮动作，再交回 LQR/VMC。起身动作受原电机限幅约束，最多尝试两次。成功后先松开 W/S/A/D，或在 Python 中传入一个线速度和角速度均为零的 `MotionCommand`，再发出新的行驶指令。超时时仿真暂停，可按 **R** 或调用 `reset()` 恢复初始状态。
 
 `Simulation.recovery_phase` 提供 `drive`、`balance`、`settle`、`rise`、`capture`、`neutral` 或 `paused`，默认模式返回 `off`。`Simulation.recovery_reason` 提供阶段原因或 `None`。起身阶段 `Observation.odometry_valid` 为 `False` 时，平面位置停留在上一有效结果，应暂停用该位姿更新导航状态。仿真时钟、IMU 和关节读数仍可用于监控。起身后沿用原里程计坐标系，起身期间的平移误差可能保留。`paused` 状态停止仿真时钟。
 

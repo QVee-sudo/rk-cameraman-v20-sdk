@@ -19,22 +19,18 @@ from .worlds import (
 class Simulation(ControlRuntime):
     """以统一的仿真时钟驱动一台 V20，每次步进执行一个控制周期。"""
 
-    def __init__(self, world="flat", *, feedback="sensor", command_timeout_s=.5, braking="standard",
+    def __init__(self, world="flat", *, feedback="sensor", command_timeout_s=.5,
                  recovery="off", hil=None, hil_clock="lockstep"):
         if feedback not in ("sensor", "oracle"):
             raise ValueError("feedback must be 'sensor' or 'oracle'")
         if not math.isfinite(command_timeout_s) or command_timeout_s <= 0.:
             raise ValueError("command_timeout_s must be finite and positive")
         world_file, profile_name = world_path(world)
-        if braking not in ("standard", "assisted"):
-            raise ValueError("braking must be 'standard' or 'assisted'")
-        if braking == "assisted" and profile_name != "track":
-            raise ValueError("Assisted braking requires the rated track world")
         if recovery not in ("off", "experimental"):
             raise ValueError("recovery must be 'off' or 'experimental'")
-        if recovery == "experimental" and (feedback != "sensor" or braking != "standard"):
-            raise ValueError("Experimental recovery requires sensor feedback and standard braking")
-        self._configure_control(profile_name, feedback, command_timeout_s, braking, recovery)
+        if recovery == "experimental" and feedback != "sensor":
+            raise ValueError("Experimental recovery requires sensor feedback")
+        self._configure_control(profile_name, feedback, command_timeout_s, recovery)
         self._backend = MujocoBackend(world_file, DYNAMICS)
         if self._backend.physics_hz != self.physics_hz:
             raise ValueError(f"Expected the V20 {self.physics_hz} Hz physics timestep")

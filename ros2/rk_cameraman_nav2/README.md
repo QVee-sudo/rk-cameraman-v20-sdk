@@ -78,7 +78,6 @@ ros2 run rk_cameraman_nav2 reference_path_publisher --goal-x 12
 | `launch/simulation_launch.py`、`config/nav2_params.yaml` | 启动和配置仿真、DWB、Collision Monitor 和生命周期管理器 |
 | `mujoco_bridge` | 仿真步进、深度投影、地面筛选和 ROS 2 话题发布 |
 | `avoidance_coordinator` | 轨迹验收、局部引导、时效检查和最终速度 |
-| `track_braking.py` | 在仿真桥中接入根据速度和姿态自动选择制动轨迹的停车策略 |
 | `rviz/avoidance.rviz` | RViz 显示配置 |
 | `reference_path_publisher` | 独立参考路径示例，可换成算法部的节点 |
 

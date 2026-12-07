@@ -10,7 +10,7 @@ from ..control.sensor_state import SensorFrame
 from ..types import MotionCommand, Observation, Odometry, JointReading, Pose
 
 
-VERSION = 1
+VERSION = 2
 MAX_LINE = 8192
 ASSET_FILES = (
     "assets/profiles/default.json", "assets/robot/config/dynamics.yaml",

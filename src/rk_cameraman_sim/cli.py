@@ -12,8 +12,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--world", default="flat", help="flat, track, follow_room or a V20 MJCF path")
     parser.add_argument("--feedback", default="sensor", choices=("sensor", "oracle"))
-    parser.add_argument("--braking", default="standard", choices=("standard", "assisted"),
-                        help="Use assisted braking on the rated track")
     parser.add_argument("--recovery", default="off", choices=("off", "experimental"),
                         help="Enable experimental fall recovery with sensor feedback")
     parser.add_argument("--hil", help="Compute control on an installed worker at adb://HOST:PORT or loopback")
@@ -29,15 +27,13 @@ def main():
         parser.error("--seconds must be positive and finite")
     if args.speed is not None and (not math.isfinite(args.speed) or (not args.headless and args.speed < 0)):
         parser.error("--speed must be finite and nonnegative in GUI mode")
-    if args.braking == "assisted" and args.world != "track":
-        parser.error("--braking assisted requires --world track")
-    if args.recovery == "experimental" and (args.feedback != "sensor" or args.braking != "standard"):
-        parser.error("experimental recovery requires sensor feedback and standard braking")
+    if args.recovery == "experimental" and args.feedback != "sensor":
+        parser.error("experimental recovery requires sensor feedback")
     if args.hil and args.feedback != "sensor":
         parser.error("HIL requires sensor feedback")
     if args.hil_clock == "realtime" and not (args.hil and args.headless):
         parser.error("--hil-clock realtime requires --hil and --headless")
-    with Simulation(args.world, feedback=args.feedback, braking=args.braking, recovery=args.recovery,
+    with Simulation(args.world, feedback=args.feedback, recovery=args.recovery,
                     hil=args.hil, hil_clock=args.hil_clock) as sim:
         if not args.headless:
             from .viewer import show

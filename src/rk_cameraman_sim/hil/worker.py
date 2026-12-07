@@ -76,14 +76,13 @@ class Worker:
                 or not isinstance(session, str) or len(session) != 32):
             raise ValueError("HIL protocol, source, mechanical parameters, or joint order differ")
         cfg = message["config"]
-        braking, recovery = cfg["braking"], cfg["recovery"]
-        if (braking not in ("standard", "assisted") or recovery not in ("off", "experimental")
-                or recovery == "experimental" and braking != "standard"
+        recovery = cfg["recovery"]
+        if (recovery not in ("off", "experimental")
                 or type(cfg["fast_gimbal"]) is not bool or type(cfg["timeout_ticks"]) is not int
                 or cfg["timeout_ticks"] < 1):
             raise ValueError("Unsupported HIL controller configuration")
         runtime = BoardRuntime()
-        runtime._configure_control("flat", "sensor", .5, braking, recovery)
+        runtime._configure_control("flat", "sensor", .5, recovery)
         if (cfg["control_hz"], cfg["physics_hz"]) != (runtime.control_hz, runtime.physics_hz):
             raise ValueError("HIL control and physics rates differ")
         allowed = set().union(*runtime.profile["world_profiles"].values())

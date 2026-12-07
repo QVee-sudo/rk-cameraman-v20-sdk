@@ -25,11 +25,9 @@ from std_msgs.msg import Bool, Header
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 
 from rk_cameraman_sim import MotionCommand, Simulation
-from rk_cameraman_sim.control.braking import LowSpeedBrake
 from rk_cameraman_sim.worlds import geom_options, world_path
 from .depth_projection import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, DEPTH_HZ, FOV_Y_DEG, HEIGHT,
                          WIDTH, DepthProjection, point_cloud, stamp, transform)
-from .track_braking import TrackBrake
 from .velocity_safety import InputTimeouts, PACE_LIMITS, command_limits, supported_velocity
 
 GIMBAL_FRAME = "gimbal_rgb_optical"
@@ -99,16 +97,10 @@ class NavigationSimulation(Simulation):
             self._configure_rated_track()
             self.reset()
 
-    def _configure_control(self, profile_name, feedback, timeout_s, braking, recovery):
+    def _configure_control(self, profile_name, feedback, timeout_s, recovery):
         if self.pace != "smoke":
             profile_name = "track"
-        super()._configure_control(profile_name, feedback, timeout_s, braking, recovery)
-
-    def _reset_control(self):
-        observation = super()._reset_control()
-        brake = TrackBrake if self.pace != "smoke" else LowSpeedBrake
-        self._controller.brake = brake(self.profile["analytic"])
-        return observation
+        super()._configure_control(profile_name, feedback, timeout_s, recovery)
 
 
 class MuJoCoBridge(Node):

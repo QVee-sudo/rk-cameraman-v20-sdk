@@ -1,3 +1,4 @@
+import math
 import unittest
 from importlib.resources import files
 from pathlib import Path
@@ -28,30 +29,44 @@ class SimulationTests(unittest.TestCase):
             sim.stop()
             self.assertEqual(sim.step().command, MotionCommand())
 
+    def test_room_speed_brakes_after_filtered_reference_settles(self):
+        with Simulation("follow_room") as sim:
+            rate = sim.control_hz
+            for _ in range(4*rate):
+                sim.step(MotionCommand(.32))
+            self.assertGreater(sim.truth().axle_forward_speed_m_s, .30)
+            sim.stop()
+            for _ in range(round(.8*rate)):
+                observation = sim.step()
+                self.assertFalse(observation.guards)
+            self.assertLess(abs(sim.truth().axle_forward_speed_m_s), .10)
+
     def test_finite_boundary(self):
         with self.assertRaises(ValueError):
             MotionCommand(speed_m_s=float("nan"))
         with self.assertRaises(ValueError):
             Simulation(command_timeout_s=0.)
 
-    def test_assisted_braking_is_available_on_the_track(self):
-        with self.assertRaises(ValueError):
-            Simulation(braking="assisted")
-        with self.assertRaises(ValueError):
-            Simulation("track", braking="unknown")
-        with Simulation("track", braking="assisted") as sim:
-            for _ in range(5*sim.control_hz):
-                sim.step(MotionCommand(1.5))
-            sim.stop()
-            for _ in range(sim.control_hz//2):
-                observation = sim.step()
+    def test_zero_velocity_brakes_at_rated_track_speed(self):
+        with Simulation("track", recovery="experimental") as sim:
+            rate = sim.control_hz
+            for _ in range(2*rate):
+                sim.step()
+            for _ in range(8*rate):
+                sim.step(MotionCommand(3.))
+            before = sim.truth()
+            self.assertGreater(before.axle_forward_speed_m_s, 2.95)
+            settled = 0
+            for _ in range(round(3.2*rate)):
+                observation = sim.step(MotionCommand())
+                current = sim.truth()
                 self.assertFalse(observation.guards)
-            # 停车指令发出后，辅助制动参考应沿斜坡趋近零，
-            # 重新收到行驶指令时应平滑衔接。
-            self.assertGreater(observation.speed_reference_m_s, 0.)
-            self.assertLess(observation.speed_reference_m_s, 1.45)
-            resumed = sim.step(MotionCommand(1.5))
-            self.assertLess(abs(resumed.speed_reference_m_s-observation.speed_reference_m_s), .04)
+                self.assertEqual(sim.recovery_phase, "drive")
+                settled = settled+1 if abs(current.axle_forward_speed_m_s) <= .025 else 0
+                if settled >= rate//2:
+                    break
+            self.assertGreaterEqual(settled, rate//2)
+            self.assertLess(math.dist(current.axle_world_m[:2], before.axle_world_m[:2]), 3.1)
             self.assertEqual(sim.reset().speed_reference_m_s, 0.)
             self.assertEqual(sim.step().command, MotionCommand())
 

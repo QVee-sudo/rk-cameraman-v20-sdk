@@ -9,7 +9,7 @@ from scipy.spatial.transform import Rotation
 import yaml
 
 from .balance import MidLegBalance
-from .braking import AssistedBrake
+from .braking import AutomaticBrake
 from .four_bar import load_legs
 from .motion import MotionController, WHEELS, acceleration_trim, clip, heading_frame, heading_kinematics
 from .recovery import FallRecovery
@@ -25,8 +25,8 @@ DYNAMICS = ROBOT/"config/dynamics.yaml"
 class ControlRuntime:
     """使用适配器采集的状态，每个控制周期输出一组力矩指令。"""
 
-    def _configure_control(self, profile_name, feedback, timeout_s, braking, recovery):
-        self.feedback, self.braking = feedback, braking
+    def _configure_control(self, profile_name, feedback, timeout_s, recovery):
+        self.feedback = feedback
         self.profile = json.loads((ASSETS/"profiles/default.json").read_text())
         self._drive = dict(self.profile["world_profiles"][profile_name])
         self.control_hz = self.profile["control_hz"]
@@ -72,7 +72,7 @@ class ControlRuntime:
                                math.radians(equilibrium["pitch_deg"]), self.profile["K"],
                                equilibrium["normal_force_n"], gimbal_torque)
         wheel_cap = min(self._torque_caps[name] for name in WHEELS)
-        brake = AssistedBrake(self.profile["analytic"]) if self.braking == "assisted" else None
+        brake = AutomaticBrake(self.profile["analytic"])
         self._controller = MotionController(policy, self._postures, wheel_cap, 1/self.control_hz,
                                             self.profile["gimbal_pitch_kd_nm_per_rad_s"], self._trim,
                                             self._turn_limits, brake=brake)
