@@ -8,13 +8,14 @@ from nav_msgs.msg import Path
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
+from rclpy.utilities import remove_ros_args
 from rosgraph_msgs.msg import Clock
 from std_msgs.msg import Header
 
 
-class PathPublisher(Node):
+class ReferencePathPublisher(Node):
     def __init__(self, x, y, stop_at):
-        super().__init__("example_reference_path")
+        super().__init__("reference_path_publisher")
         self.pub = self.create_publisher(Path, "/avoidance/reference_path", 1)
         self.create_subscription(Clock, "/clock", self.publish, qos_profile_sensor_data)
         self.last_ns = None
@@ -48,13 +49,13 @@ def main():
     parser.add_argument("--goal-x", type=float, default=10.)
     parser.add_argument("--goal-y", type=float, default=0.)
     parser.add_argument("--stop-at", type=float, help="Stop publishing at this simulation time")
-    args = parser.parse_args()
+    args = parser.parse_args(remove_ros_args()[1:])
     if not .10 <= math.hypot(args.goal_x, args.goal_y) <= 50.:
         parser.error("Use a finite goal between 0.10 and 50 m from the origin")
     if args.stop_at is not None and (not math.isfinite(args.stop_at) or args.stop_at <= 0.):
         parser.error("--stop-at must be a positive simulation time")
     rclpy.init()
-    node = PathPublisher(args.goal_x, args.goal_y, args.stop_at)
+    node = ReferencePathPublisher(args.goal_x, args.goal_y, args.stop_at)
     try:
         rclpy.spin(node)
     except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):

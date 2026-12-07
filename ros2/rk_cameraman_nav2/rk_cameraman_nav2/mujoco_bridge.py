@@ -17,6 +17,7 @@ from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.signals import SignalHandlerOptions
+from rclpy.utilities import remove_ros_args
 from rosgraph_msgs.msg import Clock
 from scipy.spatial.transform import Rotation
 from sensor_msgs.msg import CameraInfo, Image, PointCloud2
@@ -26,10 +27,10 @@ from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 from rk_cameraman_sim import MotionCommand, Simulation
 from rk_cameraman_sim.control.braking import LowSpeedBrake
 from rk_cameraman_sim.worlds import geom_options, world_path
-from nav_sensors import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, DEPTH_HZ, FOV_Y_DEG, HEIGHT,
+from .depth_projection import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, DEPTH_HZ, FOV_Y_DEG, HEIGHT,
                          WIDTH, DepthProjection, point_cloud, stamp, transform)
-from track_brake import TrackBrake
-from safety import InputTimeouts, PACE_LIMITS, command_limits, supported_velocity
+from .track_braking import TrackBrake
+from .velocity_safety import InputTimeouts, PACE_LIMITS, command_limits, supported_velocity
 
 GIMBAL_FRAME = "gimbal_rgb_optical"
 
@@ -98,9 +99,9 @@ class NavigationSimulation(Simulation):
         return observation
 
 
-class Bridge(Node):
+class MuJoCoBridge(Node):
     def __init__(self, sim, gimbal_rgb=False):
-        super().__init__("v20_simulation")
+        super().__init__("mujoco_bridge")
         self.sim = sim
         self.velocity_limits = command_limits(sim.pace, getattr(sim, "nav_speed", None))
         self.odom_stride = 2 if sim.pace == "guided" and self.velocity_limits[0] > 1.45 else 1
@@ -204,7 +205,7 @@ def main():
     parser.add_argument("--scene", choices=("flat", "wall", "box", "follow-room"), default="box")
     parser.add_argument("--gimbal-rgb", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(remove_ros_args()[1:])
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     stopping = False
 
@@ -219,7 +220,7 @@ def main():
         world = make_world(args.world, args.scene, directory)
         with NavigationSimulation(world, args.pace) as sim:
             sim.nav_speed, sim.depth_range = args.nav_speed, args.depth_range
-            bridge = Bridge(sim, args.gimbal_rgb)
+            bridge = MuJoCoBridge(sim, args.gimbal_rgb)
             log_rows = csv.writer(log)
             stops = csv.writer(stop_log)
             stops.writerow(("received_s", "applied_s", "source", "planned_brake",

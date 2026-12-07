@@ -21,14 +21,15 @@ from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from rclpy.signals import SignalHandlerOptions
+from rclpy.utilities import remove_ros_args
 from rclpy.time import Time
 from rosgraph_msgs.msg import Clock as ClockMessage
 from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Bool, Header
 from tf2_ros import Buffer, TransformListener
 
-from local_guide import Grid, local_guide
-from safety import (GUIDED_STOP_HALF_WIDTH_M, InputTimeouts, PACE_LIMITS, State, Timed,
+from .local_path_guide import Grid, local_guide
+from .velocity_safety import (GUIDED_STOP_HALF_WIDTH_M, InputTimeouts, PACE_LIMITS, State, Timed,
                     command_limits, filter_velocity, supported_velocity)
 
 
@@ -67,9 +68,9 @@ def changed_in_front(previous, new, current):
     return bool(np.max(np.min(distances, axis=1)) >= .28)
 
 
-class Coordinator(Node):
+class AvoidanceCoordinator(Node):
     def __init__(self, args, log):
-        super().__init__("v20_avoidance")
+        super().__init__("avoidance_coordinator")
         self.timeout = InputTimeouts()
         self.velocity_limits = command_limits(args.pace, getattr(args, "nav_speed", None))
         self.guided = args.pace == "guided"
@@ -409,7 +410,7 @@ def main():
     parser.add_argument("--nav-speed", type=float)
     parser.add_argument("--stop-corridor-clearance", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(remove_ros_args()[1:])
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     stopping = False
 
@@ -420,7 +421,7 @@ def main():
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
     with args.log.open("w", newline="") as log:
-        coordinator = Coordinator(args, log)
+        coordinator = AvoidanceCoordinator(args, log)
         try:
             while rclpy.ok() and not stopping:
                 rclpy.spin_once(coordinator, timeout_sec=.05)

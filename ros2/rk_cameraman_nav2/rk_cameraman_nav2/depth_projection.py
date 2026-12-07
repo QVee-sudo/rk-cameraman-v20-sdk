@@ -8,7 +8,7 @@ from geometry_msgs.msg import Quaternion, Transform, TransformStamped, Vector3
 from scipy.spatial.transform import Rotation
 from sensor_msgs.msg import PointCloud2, PointField
 
-from ground_returns import heights_above_floor
+from .ground_returns import heights_above_floor
 
 DEPTH_FRAME = "base_depth_optical"
 DEPTH_HZ = 15

@@ -134,7 +134,7 @@ python -m mujoco.viewer --mjcf=src/rk_cameraman_sim/assets/robot/mjcf/rk_cameram
 
 HIL 使用 `hil/transport.py` 管理 ADB 或本机回环进程及消息收发。`hil/client.py` 在主机侧管理每拍时限、观测发布和故障暂停。`hil/wire.py` 定义消息格式，`hil/worker.py` 在板端调用共享控制运行时。
 
-通过 ROS 2 接入上层跟拍时，发布 `/avoidance/reference_path`，并订阅估计里程计、固定深度、云台 RGB 和避障状态。联调入口包含 Nav2、仿真桥、自带箱体场景和独立路径发布示例。 [ROS 2 跟拍轨迹联调](integrations/nav2/README.md)
+通过 ROS 2 接入上层跟拍时，发布 `/avoidance/reference_path`，并订阅估计里程计、固定深度、云台 RGB 和避障状态。联调入口包含 Nav2、仿真桥、自带箱体场景和独立路径发布示例。 [ROS 2 跟拍轨迹联调](ros2/rk_cameraman_nav2/README.md)
 
 自行实现其他 ROS 2 桥时，将 `Twist.linear.x`、`Twist.angular.z` 写入 `MotionCommand`，用同步循环推进仿真时钟。二维里程计用 `odom → base_footprint` 表达，`base_in_odom` 提供换算到 `base_link` 的三维估计。CameraInfo 使用对应帧时间和光学坐标。停速、复位与超时沿用 Python 契约。
 
@@ -178,7 +178,7 @@ SDK 复跑入口覆盖安装、步进、指令超时、Reset、相机采样、�
 
 ### ROS 2 跟拍轨迹联调
 
-- 增加本机 MuJoCo 和 Nav2 联调入口、轨迹接口文档及独立路径发布示例。
+- 提供 ROS 2 `ament_python` 联调包 `rk_cameraman_nav2`、Nav2 启动配置和独立参考路径发布节点。
 
 ### 2026-12-02 · 相机交付说明修正
 
