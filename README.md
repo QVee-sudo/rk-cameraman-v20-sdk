@@ -134,7 +134,9 @@ python -m mujoco.viewer --mjcf=src/rk_cameraman_sim/assets/robot/mjcf/rk_cameram
 
 HIL 使用 `hil/transport.py` 管理 ADB 或本机回环进程及消息收发。`hil/client.py` 在主机侧管理每拍时限、观测发布和故障暂停。`hil/wire.py` 定义消息格式，`hil/worker.py` 在板端调用共享控制运行时。
 
-ROS 2 作为可选接入方式。将 `Twist.linear.x`、`Twist.angular.z` 写入 `MotionCommand`，同步循环保持仿真时钟推进。发布 `/clock`、`nav_msgs/Odometry`、`/tf`、`sensor_msgs/Imu`、`JointState` 和 RGB-D 的 Image、CameraInfo。二维里程计用 `odom → base_footprint` 表达，`base_in_odom` 提供换算到 `base_link` 的三维估计。CameraInfo 使用对应帧时间和光学坐标。停速、复位与超时沿用 Python 契约。当前提供接口说明，ROS 2 话题、TF 与实时桥接仍需独立验收。
+通过 ROS 2 接入上层跟拍时，发布 `/avoidance/reference_path`，并订阅估计里程计、固定深度、云台 RGB 和避障状态。联调入口包含 Nav2、仿真桥、自带箱体场景和独立路径发布示例。 [ROS 2 跟拍轨迹联调](integrations/nav2/README.md)
+
+自行实现其他 ROS 2 桥时，将 `Twist.linear.x`、`Twist.angular.z` 写入 `MotionCommand`，用同步循环推进仿真时钟。二维里程计用 `odom → base_footprint` 表达，`base_in_odom` 提供换算到 `base_link` 的三维估计。CameraInfo 使用对应帧时间和光学坐标。停速、复位与超时沿用 Python 契约。
 
 Isaac Sim 5.1 可直接打开 `assets/robot/usd/rk_cameraman_v20_lightweight.usda`，同目录的三个引用层应一起复制。已有开发环境使用 **CPU Dynamics + MBP + Fabric**、960 Hz、TGS 128/8。共享控制器接入使用 `control/control_api.py` 的 `Backend` 契约，将六轴力矩和状态量映射到 Isaac Articulation，按相同单位及坐标系提供步进及反馈，再完成四连杆、站立、转向和控制回归。已有成果覆盖 USD、场景及六轴力矩验证；共享控制器闭环和 Isaac RGB-D SDK 入口待验收。
 
@@ -173,6 +175,10 @@ MUJOCO_GL=egl V20_TEST_RGBD=1 python -m unittest discover -s tests -v
 SDK 复跑入口覆盖安装、步进、指令超时、Reset、相机采样、额定赛道停车、航点跟踪、正常跟随和失观测停车。
 
 ## Changelog
+
+### ROS 2 跟拍轨迹联调
+
+- 增加本机 MuJoCo 和 Nav2 联调入口、轨迹接口文档及独立路径发布示例。
 
 ### 2026-12-02 · 相机交付说明修正
 

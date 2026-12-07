@@ -1,0 +1,288 @@
+"""MuJoCo adapter for the fixed navigation depth camera and estimated odometry."""
+
+import argparse
+import csv
+import math
+from pathlib import Path
+import signal
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
+import xml.etree.ElementTree as ET
+
+import mujoco
+import numpy as np
+import rclpy
+from geometry_msgs.msg import Twist
+from nav_msgs.msg import Odometry
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from rclpy.signals import SignalHandlerOptions
+from rosgraph_msgs.msg import Clock
+from scipy.spatial.transform import Rotation
+from sensor_msgs.msg import CameraInfo, Image, PointCloud2
+from std_msgs.msg import Bool, Header
+from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
+
+from rk_cameraman_sim import MotionCommand, Simulation
+from rk_cameraman_sim.control.braking import LowSpeedBrake
+from rk_cameraman_sim.worlds import geom_options, world_path
+from nav_sensors import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, DEPTH_HZ, FOV_Y_DEG, HEIGHT,
+                         WIDTH, DepthProjection, point_cloud, stamp, transform)
+from track_brake import TrackBrake
+from safety import InputTimeouts, PACE_LIMITS, command_limits, supported_velocity
+
+GIMBAL_FRAME = "gimbal_rgb_optical"
+
+
+def make_world(world, scene, directory):
+    path, _ = world_path(world)
+    root = ET.parse(path).getroot()
+    # The built-in worlds use files relative to the original MJCF. Keep these references intact.
+    for element in root.iter():
+        if "file" in element.attrib:
+            element.set("file", str((path.parent / element.get("file")).resolve()))
+    worldbody = root.find("worldbody")
+    base = root.find(".//body[@name='base_link']")
+    # Hide only robot visual meshes in depth. World objects and animated people remain visible.
+    for geom in base.iter("geom"):
+        if geom.get("group") == "2":
+            geom.set("group", "4")
+    optical = BASE_FROM_OPTICAL.as_matrix()
+    xyaxes = np.r_[optical[:, 0], -optical[:, 1]]
+    ET.SubElement(base, "camera", name="navigation_depth",
+                  pos=" ".join(map(str, CAMERA_POSITION)), xyaxes=" ".join(map(str, xyaxes)),
+                  fovy=str(FOV_Y_DEG))
+    if scene == "box":
+        ET.SubElement(worldbody, "geom", name="navigation_box", type="box", group="5",
+                      pos="5.5 0 .30", size=".25 .30 .30", rgba=".75 .42 .20 1")
+    elif scene == "wall":
+        ET.SubElement(worldbody, "geom", name="navigation_wall", type="box", group="5",
+                      pos="6 0 .35", size=".05 1 .35", rgba=".75 .42 .20 1")
+    generated = Path(directory) / "navigation.xml"
+    ET.ElementTree(root).write(generated, encoding="utf-8")
+    return generated
+
+
+class NavigationDepth(DepthProjection):
+    def __init__(self, sim):
+        super().__init__(getattr(sim, "depth_range", 2.50), getattr(sim, "pace", "smoke"),
+                         getattr(sim, "nav_speed", None) or 0., WIDTH, HEIGHT)
+        backend = sim._backend
+        self.data = backend.data
+        self.renderer = mujoco.Renderer(backend.model, height=HEIGHT, width=WIDTH)
+        self.renderer.enable_depth_rendering()
+        self.options = geom_options()
+
+    def capture(self, observation):
+        self.renderer.update_scene(self.data, camera="navigation_depth", scene_option=self.options)
+        return self.project(self.renderer.render(), observation)
+
+
+class NavigationSimulation(Simulation):
+    def __init__(self, world, pace):
+        self.pace = pace
+        super().__init__(world=world)
+        if self.pace != "smoke":
+            self._configure_rated_track()
+            self.reset()
+
+    def _configure_control(self, profile_name, feedback, timeout_s, braking, recovery):
+        if self.pace != "smoke":
+            profile_name = "track"
+        super()._configure_control(profile_name, feedback, timeout_s, braking, recovery)
+
+    def _reset_control(self):
+        observation = super()._reset_control()
+        brake = TrackBrake if self.pace != "smoke" else LowSpeedBrake
+        self._controller.brake = brake(self.profile["analytic"])
+        return observation
+
+
+class Bridge(Node):
+    def __init__(self, sim, gimbal_rgb=False):
+        super().__init__("v20_simulation")
+        self.sim = sim
+        self.velocity_limits = command_limits(sim.pace, getattr(sim, "nav_speed", None))
+        self.odom_stride = 2 if sim.pace == "guided" and self.velocity_limits[0] > 1.45 else 1
+        self.depth = NavigationDepth(sim)
+        self.clock_pub = self.create_publisher(Clock, "/clock", 10)
+        self.odom_pub = self.create_publisher(Odometry, "/odom", 5)
+        self.valid_pub = self.create_publisher(Bool, "/avoidance/odometry_valid", 1)
+        self.return_pub = self.create_publisher(PointCloud2, "/avoidance/depth/returns", qos_profile_sensor_data)
+        self.obstacle_pub = self.create_publisher(PointCloud2, "/avoidance/depth/obstacles", qos_profile_sensor_data)
+        self.image_pub = self.create_publisher(Image, "/base_depth/image", qos_profile_sensor_data)
+        self.camera_info = self.create_publisher(CameraInfo, "/base_depth/camera_info", qos_profile_sensor_data)
+        if gimbal_rgb:
+            self.gimbal_image = self.create_publisher(Image, "/gimbal_rgb/image", qos_profile_sensor_data)
+            self.gimbal_info = self.create_publisher(CameraInfo, "/gimbal_rgb/camera_info", qos_profile_sensor_data)
+        self.create_subscription(Twist, "/cmd_vel", self.receive_velocity, 1)
+        self.tf = TransformBroadcaster(self)
+        self.static_tf = StaticTransformBroadcaster(self)
+        self.static_tf.sendTransform(transform(Header(frame_id="base_link"), DEPTH_FRAME,
+                                               CAMERA_POSITION, BASE_FROM_OPTICAL))
+        self.command = MotionCommand()
+        self.last_command = -math.inf
+        self.received_at_s = 0.
+        self.command_source = "timeout"
+        self.command_timeout = InputTimeouts().command
+
+    def receive_velocity(self, msg):
+        velocity = msg.linear.x, msg.angular.z
+        valid = supported_velocity(velocity, self.velocity_limits)
+        self.command = MotionCommand(*velocity) if valid else MotionCommand()
+        self.command_source = "cmd_vel" if valid else "invalid"
+        self.last_command = monotonic()
+        self.received_at_s = self.sim.time_s
+
+    def step(self):
+        if monotonic() - self.last_command > self.command_timeout:
+            self.command = MotionCommand()
+            self.command_source = "timeout"
+        observation = self.sim.step(self.command)
+        # A 60 Hz transform/odometry stream still covers every 15 Hz depth stamp
+        # and avoids reader backlogs on the wide-area simulation profile.
+        if round(observation.time_s*self.sim.control_hz) % self.odom_stride:
+            return observation
+        header = Header(stamp=stamp(observation.time_s), frame_id="odom")
+        self.clock_pub.publish(Clock(clock=header.stamp))
+        odometry = observation.odometry
+        yaw = Rotation.from_euler("z", odometry.yaw_rad)
+        orientation = Rotation.from_quat(np.roll(observation.base_in_odom.quaternion_wxyz, -1))
+        footprint = transform(header, "base_footprint", (odometry.x_m, odometry.y_m, 0.), yaw)
+        base = transform(Header(stamp=header.stamp, frame_id="base_footprint"), "base_link",
+                         (0., 0., observation.base_in_odom.position_m[2]), yaw.inv() * orientation)
+        self.tf.sendTransform([footprint, base])
+        msg = Odometry(header=header, child_frame_id="base_footprint")
+        msg.pose.pose.position.x, msg.pose.pose.position.y = odometry.x_m, odometry.y_m
+        msg.pose.pose.orientation = footprint.transform.rotation
+        msg.twist.twist.linear.x = odometry.forward_speed_m_s
+        msg.twist.twist.linear.y = odometry.left_speed_m_s
+        msg.twist.twist.angular.z = odometry.yaw_rate_rad_s
+        self.odom_pub.publish(msg)
+        self.valid_pub.publish(Bool(data=observation.odometry_valid))
+        return observation
+
+    def publish_depth(self, observation):
+        image, returns, obstacles = self.depth.capture(observation)
+        header = Header(stamp=stamp(observation.time_s), frame_id=DEPTH_FRAME)
+        self.obstacle_pub.publish(point_cloud(header, obstacles))
+        self.return_pub.publish(point_cloud(header, returns))
+        if self.image_pub.get_subscription_count():
+            self.image_pub.publish(Image(header=header, height=HEIGHT, width=WIDTH, encoding="32FC1",
+                                         is_bigendian=0, step=4*WIDTH, data=image.astype("<f4").tobytes()))
+        if self.camera_info.get_subscription_count():
+            f, cx, cy = self.depth.focal, self.depth.cx, self.depth.cy
+            self.camera_info.publish(CameraInfo(
+                header=header, width=WIDTH, height=HEIGHT, distortion_model="plumb_bob",
+                d=[0.]*5, k=[f, 0., cx, 0., f, cy, 0., 0., 1.], r=np.eye(3).reshape(-1),
+                p=[f, 0., cx, 0., 0., f, cy, 0., 0., 0., 1., 0.],
+            ))
+        return len(returns), len(obstacles)
+
+    def publish_gimbal(self):
+        frame = self.sim.read_rgbd()
+        if frame is None:
+            raise RuntimeError("Choose a world containing the SDK gimbal camera")
+        header = Header(stamp=stamp(frame.time_s), frame_id=GIMBAL_FRAME)
+        mount = frame.base_from_optical
+        self.tf.sendTransform(transform(Header(stamp=header.stamp, frame_id="base_link"), GIMBAL_FRAME,
+                                       mount[:3, 3], Rotation.from_matrix(mount[:3, :3])))
+        rgb = frame.rgb
+        height, width = rgb.shape[:2]
+        self.gimbal_info.publish(CameraInfo(header=header, width=width, height=height,
+                                           k=frame.intrinsics.reshape(-1)))
+        self.gimbal_image.publish(Image(header=header, height=height, width=width,
+                                        encoding="rgb8", step=3*width, data=rgb.tobytes()))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--world", default="flat")
+    parser.add_argument("--pace", choices=PACE_LIMITS, default="smoke")
+    parser.add_argument("--nav-speed", type=float)
+    parser.add_argument("--depth-range", type=float, default=2.50)
+    parser.add_argument("--scene", choices=("flat", "wall", "box", "follow-room"), default="box")
+    parser.add_argument("--gimbal-rgb", action="store_true")
+    parser.add_argument("--log", type=Path, required=True)
+    args = parser.parse_args()
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    stopping = False
+
+    def stop(_signum, _frame):
+        nonlocal stopping
+        stopping = True
+
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
+    with (TemporaryDirectory(prefix="v20-nav-") as directory, args.log.open("w", newline="") as log,
+          args.log.with_name("stop-edges.csv").open("w", newline="") as stop_log):
+        world = make_world(args.world, args.scene, directory)
+        with NavigationSimulation(world, args.pace) as sim:
+            sim.nav_speed, sim.depth_range = args.nav_speed, args.depth_range
+            bridge = Bridge(sim, args.gimbal_rgb)
+            log_rows = csv.writer(log)
+            stops = csv.writer(stop_log)
+            stops.writerow(("received_s", "applied_s", "source", "planned_brake",
+                            "prev_v_cmd", "prev_w_cmd", "v_truth_at_first_step", "x_truth_m", "y_truth_m"))
+            log_rows.writerow(("sim_s", "wall_s", "v_cmd", "w_cmd", "v_odom", "w_odom",
+                               "x_odom", "y_odom", "x_truth", "y_truth", "v_truth",
+                               "room_contacts", "returns", "obstacles", "depth_ms",
+                               "person_x_truth", "person_y_truth", "person_contacts", "person_clearance_m",
+                               "person_odom_x_truth", "person_odom_y_truth"))
+            started = deadline = monotonic()
+            period = 1 / sim.control_hz
+            next_depth = 1 / DEPTH_HZ
+            previous = MotionCommand()
+            try:
+                while rclpy.ok() and not stopping:
+                    rclpy.spin_once(bridge, timeout_sec=0.)
+                    observation = bridge.step()
+                    command = observation.command
+                    if ((previous.speed_m_s or previous.yaw_rate_rad_s)
+                            and not (command.speed_m_s or command.yaw_rate_rad_s)):
+                        truth = sim.truth()
+                        stops.writerow((bridge.received_at_s, observation.time_s, bridge.command_source,
+                                        int(sim._controller.brake._plan is not None),
+                                        previous.speed_m_s, previous.yaw_rate_rad_s,
+                                        truth.axle_forward_speed_m_s, *truth.axle_world_m[:2]))
+                        stop_log.flush()
+                    previous = command
+                    if observation.time_s + 1e-7 >= next_depth:
+                        next_depth += 1 / DEPTH_HZ
+                        capture_started = monotonic()
+                        count = bridge.publish_depth(observation)
+                        capture_ms = (monotonic()-capture_started)*1e3
+                        if args.gimbal_rgb:
+                            bridge.publish_gimbal()
+                        # Evaluation-only reads for robot state and contact metrics.
+                        truth = sim.truth()
+                        odom = observation.odometry
+                        person_xy = (truth.person.x_m, truth.person.y_m) if truth.person else ("", "")
+                        person_odom = ("", "")
+                        if truth.person:
+                            dx, dy = np.asarray(person_xy)-sim._origin_xy
+                            person_odom = sim._odom_from_initial.apply((dx, dy, 0.))[:2]
+                        log_rows.writerow((observation.time_s, monotonic()-started, bridge.command.speed_m_s,
+                                           bridge.command.yaw_rate_rad_s, odom.forward_speed_m_s,
+                                           odom.yaw_rate_rad_s, odom.x_m, odom.y_m,
+                                           *truth.axle_world_m[:2], truth.axle_forward_speed_m_s,
+                                           truth.room_contacts, *count, capture_ms, *person_xy,
+                                           truth.person_contacts, truth.person_clearance_m, *person_odom))
+                        log.flush()
+                    deadline += period
+                    delay = deadline-monotonic()
+                    if delay > 0.:
+                        sleep(delay)
+                    elif delay < -2*period:
+                        deadline = monotonic()
+            except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+                pass
+            finally:
+                bridge.depth.renderer.close()
+                bridge.destroy_node()
+    if rclpy.ok():
+        rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
