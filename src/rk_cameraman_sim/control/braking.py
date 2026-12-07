@@ -53,6 +53,8 @@ class _PitchPlan:
 class AssistedBrake:
     """Provide a continuous wheel/attitude reference for a steady-speed stop."""
 
+    handoff_s = .35
+
     def __init__(self, model):
         a, b = np.asarray(model["A_c"]), np.asarray(model["B_c"]).ravel()
         coupling = b[1]/b[3]
@@ -61,19 +63,31 @@ class AssistedBrake:
         self._releasing = False
         self._last_request = 0.
 
+    def _profile(self, speed):
+        return 6.65, .40, .60
+
+    def _can_start(self, reference, speed, pitch, rate):
+        return (abs(reference.speed) > 1. and abs(reference._last_acceleration) < 1e-8
+                and speed * reference.speed > 0. and abs(pitch) <= math.radians(4.)
+                and abs(rate) <= .25)
+
     def _stop_plan(self, position, speed, pitch, rate):
-        ramp, release = .40, .60
-        peak = -math.copysign(math.radians(6.65), speed)
-        start, hold, end = [pitch, rate, 0.], [peak, 0., 0.], [0., 0., 0.]
+        pitch_deg, ramp, release = self._profile(speed)
+        peak = -math.copysign(math.radians(pitch_deg), speed)
+        return self._speed_plan((position, speed, pitch, rate), 0., peak, ramp, release)
+
+    def _speed_plan(self, state, goal, peak, ramp, release, *, curvature=0.):
+        _, speed, pitch, rate = state
+        start, hold, end = [pitch, rate, curvature], [peak, 0., 0.], [0., 0., 0.]
         leading = BPoly.from_derivatives([0., ramp], [start, hold]).integrate(0., ramp)
         trailing = BPoly.from_derivatives([0., release], [hold, end]).integrate(0., release)
         gain, coupling, _, _ = self.coefficients
-        plateau = ((-speed+coupling*rate)/gain-leading-trailing)/peak
+        plateau = ((goal-speed+coupling*rate)/gain-leading-trailing)/peak
         if plateau <= 0.:
             return None
         curve = BPoly.from_derivatives([0., ramp, ramp+plateau, ramp+plateau+release],
                                        [start, hold, hold, end])
-        return _PitchPlan(self.coefficients, (position, speed, pitch, rate), curve)
+        return _PitchPlan(self.coefficients, state, curve)
 
     def prepare(self, reference, request, observation, straight):
         """Handle mode changes and return a ramp anchor when yielding control."""
@@ -84,12 +98,11 @@ class AssistedBrake:
                 anchor = self._plan.sample()
                 self._plan, self._releasing = None, False
             elif interrupted and not self._releasing:
-                self._plan = self._plan.release(.35)
+                self._plan = self._plan.release(self.handoff_s)
                 self._releasing = True
-        elif straight and not request and self._last_request and abs(reference.speed) > 1.:
+        elif straight and not request and self._last_request:
             _, speed, pitch, rate = observation
-            if (abs(reference._last_acceleration) < 1e-8 and speed*reference.speed > 0.
-                    and abs(pitch) <= math.radians(4.) and abs(rate) <= .25):
+            if self._can_start(reference, speed, pitch, rate):
                 self._plan = self._stop_plan(reference.position, speed, pitch, rate)
         self._last_request = request
         return anchor
@@ -98,3 +111,17 @@ class AssistedBrake:
         if self._plan is not None:
             return self._plan.sample(dt)
         return None
+
+
+class LowSpeedBrake(AssistedBrake):
+    """Short pitch trajectory for the validated low-speed straight approach."""
+
+    max_speed_m_s = .26
+
+    def _can_start(self, reference, speed, pitch, rate):
+        return (.09 <= abs(speed) <= self.max_speed_m_s and abs(reference.speed) >= .08
+                and abs(reference._last_acceleration) < 1e-8 and speed * reference.speed > 0.
+                and abs(pitch) <= math.radians(2.) and abs(rate) <= .20)
+
+    def _profile(self, speed):
+        return .6 + 13. * abs(speed), .28, .44
