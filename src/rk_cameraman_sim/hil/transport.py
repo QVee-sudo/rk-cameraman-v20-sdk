@@ -1,11 +1,12 @@
-"""本地回环和 ADB 硬件在环工作进程共用的子进程传输层。"""
+"""硬件在环工作进程共用的标准输入输出传输层。"""
 import os
 import select
+import shlex
 import subprocess
 import sys
 import time
-from urllib.parse import urlsplit
 
+from .config import adb_device as adb_device, load_connection
 from .wire import MAX_LINE, decode, frame_bytes
 
 
@@ -14,19 +15,12 @@ WORKER = "rk_cameraman_sim.hil.worker"
 ADB = ("adb", "-H", "127.0.0.1", "-P", "5037")
 
 
-def adb_device(endpoint):
-    url = urlsplit(endpoint)
-    if (url.scheme != "adb" or url.username or not url.hostname or url.path or url.query or url.fragment
-            or not url.port or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-" for c in url.hostname)):
-        raise ValueError("Use --hil adb://HOST:PORT or --hil loopback")
-    return f"{url.hostname}:{url.port}"
-
-
 class Link:
     """管理工作进程，通过管道交换长度受限的消息帧。"""
 
     def __init__(self, endpoint):
-        self.device = None if endpoint == "loopback" else adb_device(endpoint)
+        self.config = load_connection(endpoint)
+        self.device = self.config.device if self.config.transport == "adb" else None
         self.connected_here = False
         self.child = None
         self.buffer = b""
@@ -34,10 +28,18 @@ class Link:
     def open(self):
         if self.child is not None:
             return
-        if self.device is None:
+        transport = self.config.transport
+        if transport == "loopback":
             command = [sys.executable, "-B", "-u", "-m", WORKER]
-        else:
+        elif transport == "stdio":
+            command = self.config.command
+        elif transport == "adb":
             command = self._board_command()
+        else:
+            command = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5"]
+            if self.config.port is not None:
+                command += ["-p", str(self.config.port)]
+            command += ["--", self.config.device, self._worker_command()]
         self.child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
         self.buffer = b""
         os.set_blocking(self.child.stdin.fileno(), False)
@@ -47,21 +49,27 @@ class Link:
         device = self.device
         state = subprocess.run((*ADB, "-s", device, "get-state"), capture_output=True, text=True, timeout=5)
         if state.stdout.strip() != "device":
+            if ":" not in device:
+                raise ConnectionError(f"ADB USB device {device} is unavailable or unauthorized")
             reply = subprocess.run((*ADB, "connect", device), capture_output=True, text=True, timeout=8)
             self.connected_here = reply.stdout.startswith(f"connected to {device}")
             if not self.connected_here and not reply.stdout.startswith(f"already connected to {device}"):
                 detail = reply.stdout.strip() or reply.stderr.strip()
                 raise ConnectionError(f"ADB could not connect to {device}: {detail}")
 
-        affinity = ""
-        cpu = os.environ.get("RK_V20_HIL_CPU")
+        return [*ADB, "-s", device, "shell", "-T", self._worker_command()]
+
+    def _worker_command(self):
+        bundle = self.config.bundle or BUNDLE
+        cpu = str(self.config.cpu) if self.config.cpu is not None else os.environ.get("RK_V20_HIL_CPU")
+        command = []
         if cpu is not None:
             if not cpu.isascii() or not cpu.isdecimal():
                 raise ValueError("RK_V20_HIL_CPU must be one numeric board CPU index")
-            affinity = f"taskset -c {cpu} "
-        remote = (f"cd {BUNDLE} && exec {affinity}env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 "
-                  f"PYTHONPATH={BUNDLE}/src:{BUNDLE}/site python3 -B -u -m {WORKER}")
-        return [*ADB, "-s", device, "shell", "-T", remote]
+            command += ["taskset", "-c", cpu]
+        command += ["env", "OPENBLAS_NUM_THREADS=1", "OMP_NUM_THREADS=1",
+                    f"PYTHONPATH={bundle}/src:{bundle}/site", self.config.python, "-B", "-u", "-m", WORKER]
+        return f"cd {shlex.quote(bundle)} && exec {shlex.join(command)}"
 
     @staticmethod
     def _remaining(deadline):

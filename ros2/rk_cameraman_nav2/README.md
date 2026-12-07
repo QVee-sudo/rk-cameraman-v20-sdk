@@ -17,28 +17,19 @@ flowchart LR
 
 ## 安装与启动
 
-联调包 `rk_cameraman_nav2` 采用 ROS 2 Humble 的 `ament_python` 布局。工作站需要 Linux、MuJoCo EGL、ROS 2 Humble 和以下依赖。使用图形查看时可另外安装 `ros-humble-rviz2`。
+联调包 `rk_cameraman_nav2` 采用 ROS 2 Humble 的 `ament_python` 布局。先完成仓库根目录的共用安装流程。使用 RViz 时可另外安装 `ros-humble-rviz2`。 [工作站安装](../../docs/sdk.md#安装与运行)
 
-在 SDK 仓库根目录安装并构建。
+在仓库根目录加载共用环境。默认使用箱体场景和 1.30 m/s 前进指令上限。障碍中心位于世界 X = 5.50 m。
 
 ```bash
-sudo apt install python3-colcon-common-extensions python3-venv \
-  ros-humble-nav2-controller ros-humble-nav2-dwb-controller \
-  ros-humble-nav2-collision-monitor ros-humble-nav2-lifecycle-manager
 source /opt/ros/humble/setup.bash
-python3 -m venv --system-site-packages .venv
 source .venv/bin/activate
-python -m pip install -e . && \
-  python /usr/bin/colcon build --base-paths ros2 --packages-select rk_cameraman_nav2
 source install/local_setup.bash
-```
-
-用当前 venv 的 Python 运行 colcon，使安装的节点可导入同一环境中的 MuJoCo SDK。默认使用箱体场景和 1.30 m/s 前进指令上限。障碍中心位于世界 X = 5.50 m。
-
-```bash
 export ROS_DOMAIN_ID=79 ROS_LOCALHOST_ONLY=1
 ros2 launch rk_cameraman_nav2 simulation_launch.py scene:=box
 ```
+
+默认在工作站执行底层控制。若要把底层控制放到板卡，在上面的启动命令末尾追加 `hil:=hil/local/board.yaml`。用 `hil:=loopback` 可先验证本机通信。 [HIL 接入指南](../../hil/README.md)
 
 在另一个终端启动参考路径发布节点。原点到 X = 12 m 的参考线穿过箱体，可观察避障后的路径与速度。
 

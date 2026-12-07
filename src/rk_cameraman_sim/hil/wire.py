@@ -20,10 +20,19 @@ GUARDS = frozenset(f"{joint}:{kind}" for joint in JOINT_NAMES for kind in ("spee
 PHASES = frozenset(("off", "drive", "balance", "settle", "rise", "capture", "neutral", "paused"))
 
 
+def _fingerprint_paths(root):
+    return (*ASSET_FILES, "types.py", "hil/wire.py", "hil/worker.py",
+            *(str(path.relative_to(root)) for path in sorted((root/"control").glob("*.py"))))
+
+
+def worker_files():
+    root = Path(__file__).resolve().parents[1]
+    return ("__init__.py", "hil/__init__.py", *_fingerprint_paths(root))
+
+
 def fingerprint():
     root = Path(__file__).resolve().parents[1]
-    paths = (*ASSET_FILES, "types.py", "hil/wire.py", "hil/worker.py",
-             *(str(path.relative_to(root)) for path in sorted((root/"control").glob("*.py"))))
+    paths = _fingerprint_paths(root)
     digest = hashlib.sha256()
     for path in paths:
         digest.update(path.encode()+b"\0")

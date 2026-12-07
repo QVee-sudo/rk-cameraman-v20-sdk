@@ -103,6 +103,8 @@ def _setup(context):
         '--world', world, '--scene', scene, '--pace', 'guided', '--nav-speed', str(speed),
         '--depth-range', str(depth_range), '--log', str(output / 'simulation.csv'),
     ]
+    if value('hil'):
+        bridge_args.extend(['--hil', value('hil')])
     if value('gimbal_rgb') == 'true' or scene == 'follow-room':
         bridge_args.append('--gimbal-rgb')
     avoidance_args = [
@@ -145,6 +147,7 @@ def generate_launch_description():
         DeclareLaunchArgument('world', default_value='', description='SDK world name or custom MJCF path'),
         DeclareLaunchArgument('max_speed', default_value='1.30', description='Forward speed limit in m/s'),
         DeclareLaunchArgument('depth_range', default_value='', description='Override depth cutoff in metres'),
+        DeclareLaunchArgument('hil', default_value='', description='HIL YAML profile or loopback'),
         DeclareLaunchArgument('gimbal_rgb', default_value='false', choices=BOOLEAN_CHOICES),
         DeclareLaunchArgument('rviz', default_value='false', choices=BOOLEAN_CHOICES),
         DeclareLaunchArgument('duration', default_value='0', description='Wall time in seconds, 0 runs until stopped'),

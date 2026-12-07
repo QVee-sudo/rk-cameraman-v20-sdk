@@ -14,7 +14,7 @@ def main():
     parser.add_argument("--feedback", default="sensor", choices=("sensor", "oracle"))
     parser.add_argument("--recovery", default="off", choices=("off", "experimental"),
                         help="Enable experimental fall recovery with sensor feedback")
-    parser.add_argument("--hil", help="Compute control on an installed worker at adb://HOST:PORT or loopback")
+    parser.add_argument("--hil", help="硬件在环 YAML 配置路径，也可用 adb://HOST:PORT 或 loopback")
     parser.add_argument("--hil-clock", default="lockstep", choices=("lockstep", "realtime"),
                         help="Pace Headless HIL against the 120 Hz wall clock")
     parser.add_argument("--headless", action="store_true")

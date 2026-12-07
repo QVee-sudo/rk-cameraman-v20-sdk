@@ -6,12 +6,22 @@
 
 `Simulation` 是 MuJoCo 的同步仿真接口。`v20-sim` 默认启动图形界面，`--headless` 用于无窗口步进。Python 版本及依赖见 [项目配置](../setup.cfg)。有图形会话时可使用键盘界面。离屏 RGB-D 可用 `MUJOCO_GL=egl` 运行。
 
-在 Linux 仓库根目录安装并启动。
+在已配置 ROS 2 Humble 软件源的 Ubuntu 22.04 工作站安装系统依赖。ROS 2 节点和 SDK 使用同一个仓库根目录和 `.venv`。
 
 ```bash
-python3 -m venv .venv
+sudo apt install python3-venv python3-colcon-common-extensions \
+  ros-humble-nav2-controller ros-humble-nav2-dwb-controller \
+  ros-humble-nav2-collision-monitor ros-humble-nav2-lifecycle-manager
+./scripts/setup.sh
+```
+
+安装脚本用 Ubuntu 的 Python 3.10 创建或复用 `.venv`，在其中以可编辑模式安装 SDK，并用同一个解释器构建 ROS 2 节点。打开新终端后，在仓库根目录加载环境。
+
+```bash
+source /opt/ros/humble/setup.bash
 source .venv/bin/activate
-python -m pip install -e . && v20-sim --world follow_room
+source install/local_setup.bash
+v20-sim --world follow_room
 ```
 
 ```bash
@@ -119,19 +129,7 @@ Isaac Sim 5.1 可直接打开 `assets/robot/usd/rk_cameraman_v20_lightweight.usd
 
 ## RK3588 硬件在环
 
-启用 `--hil adb://HOST:PORT` 后，工作站以 960 Hz 推进 MuJoCo。板端每个 120 Hz 控制周期接收同拍的 IMU、六轴编码器和运动指令，运行状态估计、底盘控制、云台控制及可选的倒地恢复，回传六轴力矩。工作站负责施加原电机限幅、渲染和真值评测。
-
-```bash
-v20-sim --world follow_room --hil adb://HOST:PORT --recovery experimental
-v20-sim --world track --hil adb://HOST:PORT --headless --seconds 5
-v20-sim --world track --hil loopback --headless --seconds 1
-```
-
-工作站使用本机 ADB 服务。板端需具备 Python、NumPy、SciPy 和 PyYAML。把同一版本的 `src/rk_cameraman_sim` 放入板端 `/data/local/tmp/rk-v20-hil/current/src/`，将板端 Python 的对应架构依赖放入相邻的 `site/`，或使用板端已有的 Python 依赖。板端实际需要 `control/`、`hil/`、`types.py`、包入口、`assets/profiles/default.json` 及协议中 `ASSET_FILES` 列出的机械配置。首次步进会校验双方协议版本、控制源码、配置摘要和关节顺序。`loopback` 用本机独立子进程验证同一通信路径。
-
-Python 使用 `Simulation(world="track", hil="adb://HOST:PORT")`。`sim.time_s` 是已完成的物理时刻，`sim.observation.time_s` 是对应板端返回的传感器时刻。正常步进时两者相差一个控制周期，真值对照应按各自时间戳匹配。相机帧和云台外参使用当前渲染时刻。通信异常后力矩清零、仿真暂停，`sim.hil_status` 给出错误和时序统计。`reset()` 清除暂停，下一步重新建立板端会话。
-
-默认锁步会等待板端结果。`--headless --hil-clock realtime` 用于 120 Hz 实时验收，回包和物理步进分别使用 6 ms 与 8.33 ms 的时限，超时立即暂停。实时能力取决于板卡负载、调频和 ADB 时延。Linux 板端有 `taskset` 时，可通过工作站环境变量 `RK_V20_HIL_CPU` 指定控制进程使用的单个板端 CPU 编号。
+Python 和 ROS 2 入口共用硬件在环连接配置。本机默认执行底层控制，指定 `hil` 后切到板端。板端程序从当前仓库导出。安装、通信协议、时钟与故障处理见 [HIL 接入指南](../hil/README.md)。
 
 ## 倒地恢复实验模式
 

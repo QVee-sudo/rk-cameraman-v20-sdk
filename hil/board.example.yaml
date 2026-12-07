@@ -1,0 +1,7 @@
+# 复制到 hil/local/board.yaml，再填写本机连接的板卡。
+transport: adb
+# USB 填 adb devices 显示的序列号。网络 ADB 填地址和端口。
+device: "board.local:5555"
+bundle: /data/local/tmp/v20-hil
+python: python3
+# cpu: 7

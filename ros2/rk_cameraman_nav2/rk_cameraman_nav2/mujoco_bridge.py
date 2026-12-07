@@ -84,15 +84,15 @@ class NavigationDepth(DepthProjection):
         self.renderer.enable_depth_rendering()
         self.options = geom_options()
 
-    def capture(self, observation):
+    def render(self):
         self.renderer.update_scene(self.data, camera="navigation_depth", scene_option=self.options)
-        return self.project(self.renderer.render(), observation)
+        return self.renderer.render()
 
 
 class NavigationSimulation(Simulation):
-    def __init__(self, world, pace):
+    def __init__(self, world, pace, hil=None):
         self.pace = pace
-        super().__init__(world=world)
+        super().__init__(world=world, hil=hil)
         if self.pace != "smoke":
             self._configure_rated_track()
             self.reset()
@@ -144,6 +144,8 @@ class MuJoCoBridge(Node):
             self.command = MotionCommand()
             self.command_source = "timeout"
         observation = self.sim.step(self.command)
+        if self.sim.recovery_phase == "paused":
+            raise RuntimeError(f"硬件在环已暂停：{self.sim.recovery_reason}")
         # 60 Hz 的 TF 和里程计覆盖 15 Hz 深度帧的所有时间戳，
         # 并减少大范围仿真配置下的订阅端积压。
         if round(observation.time_s*self.sim.control_hz) % self.odom_stride:
@@ -167,8 +169,9 @@ class MuJoCoBridge(Node):
         self.valid_pub.publish(Bool(data=observation.odometry_valid))
         return observation
 
-    def publish_depth(self, observation):
-        image, returns, obstacles = self.depth.capture(observation)
+    def publish_depth(self, observation, frame=None):
+        depth = self.depth.render() if frame is None else frame
+        image, returns, obstacles = self.depth.project(depth, observation)
         header = Header(stamp=stamp(observation.time_s), frame_id=DEPTH_FRAME)
         self.obstacle_pub.publish(point_cloud(header, obstacles))
         self.return_pub.publish(point_cloud(header, returns))
@@ -184,8 +187,9 @@ class MuJoCoBridge(Node):
             ))
         return len(returns), len(obstacles)
 
-    def publish_gimbal(self):
-        frame = self.sim.read_rgbd()
+    def publish_gimbal(self, frame=None):
+        if frame is None:
+            frame = self.sim.read_rgbd()
         if frame is None:
             raise RuntimeError("Choose a world containing the SDK gimbal camera")
         header = Header(stamp=stamp(frame.time_s), frame_id=GIMBAL_FRAME)
@@ -207,6 +211,7 @@ def main():
     parser.add_argument("--nav-speed", type=float)
     parser.add_argument("--depth-range", type=float, default=2.50)
     parser.add_argument("--scene", choices=("flat", "wall", "box", "follow-room"), default="box")
+    parser.add_argument("--hil", help="硬件在环配置文件或 loopback")
     parser.add_argument("--gimbal-rgb", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args(remove_ros_args()[1:])
@@ -222,7 +227,7 @@ def main():
     with (TemporaryDirectory(prefix="v20-nav-") as directory, args.log.open("w", newline="") as log,
           args.log.with_name("stop-edges.csv").open("w", newline="") as stop_log):
         world = make_world(args.world, args.scene, directory)
-        with NavigationSimulation(world, args.pace) as sim:
+        with NavigationSimulation(world, args.pace, hil=args.hil) as sim:
             sim.nav_speed, sim.depth_range = args.nav_speed, args.depth_range
             bridge = MuJoCoBridge(sim, args.gimbal_rgb)
             log_rows = csv.writer(log)
@@ -241,13 +246,23 @@ def main():
             try:
                 while rclpy.ok() and not stopping:
                     rclpy.spin_once(bridge, timeout_sec=0.)
+                    depth_frame = gimbal_frame = truth_at_capture = None
+                    capture_ms = 0.
+                    if args.hil and sim.time_s + 1e-7 >= next_depth:
+                        # 板端回包对应物理推进前的 IMU 与编码器时刻，同拍采集图像。
+                        capture_started = monotonic()
+                        depth_frame = bridge.depth.render()
+                        capture_ms = (monotonic()-capture_started)*1e3
+                        if args.gimbal_rgb:
+                            gimbal_frame = sim.read_rgbd()
+                        truth_at_capture = sim.truth()
                     observation = bridge.step()
                     command = observation.command
                     if ((previous.speed_m_s or previous.yaw_rate_rad_s)
                             and not (command.speed_m_s or command.yaw_rate_rad_s)):
                         truth = sim.truth()
                         stops.writerow((bridge.received_at_s, observation.time_s, bridge.command_source,
-                                        int(sim._controller.brake._plan is not None),
+                                        "" if args.hil else int(sim._controller.brake._plan is not None),
                                         previous.speed_m_s, previous.yaw_rate_rad_s,
                                         truth.axle_forward_speed_m_s, *truth.axle_world_m[:2]))
                         stop_log.flush()
@@ -255,12 +270,12 @@ def main():
                     if observation.time_s + 1e-7 >= next_depth:
                         next_depth += 1 / DEPTH_HZ
                         capture_started = monotonic()
-                        count = bridge.publish_depth(observation)
-                        capture_ms = (monotonic()-capture_started)*1e3
+                        count = bridge.publish_depth(observation, depth_frame)
+                        capture_ms += (monotonic()-capture_started)*1e3
                         if args.gimbal_rgb:
-                            bridge.publish_gimbal()
+                            bridge.publish_gimbal(gimbal_frame)
                         # 机器人真值状态和接触数据仅用于评测。
-                        truth = sim.truth()
+                        truth = sim.truth() if truth_at_capture is None else truth_at_capture
                         odom = observation.odometry
                         person_xy = (truth.person.x_m, truth.person.y_m) if truth.person else ("", "")
                         person_odom = ("", "")
