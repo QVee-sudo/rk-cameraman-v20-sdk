@@ -9,7 +9,7 @@ from rk_cameraman_sim.worlds import Person, ROOM_GROUP
 
 
 class ManualPerson(Person):
-    max_speed_m_s = 2.0
+    max_speed_m_s = 3.5
     command_timeout_s = .30
     acceleration_m_s2 = 2.2
     deceleration_m_s2 = 3.2

@@ -31,8 +31,9 @@ from tf2_ros import Buffer, TransformListener
 
 from .local_path_guide import Grid, local_guide
 from .velocity_safety import (CONTROLLER_SPEED_TOPIC, GUIDED_STOP_HALF_WIDTH_M, InputTimeouts, PACE_LIMITS, State, Timed,
-                             VisualReferenceLease, command_limits, filter_velocity,
-                             supported_velocity, visual_velocity_limits)
+                             VisualReferenceLease, command_limits, dynamic_front_stop_m, filter_velocity,
+                             observed_forward_clearance, speed_for_clearance, supported_velocity,
+                             visual_velocity_limits)
 
 
 def ns(stamp):
@@ -94,6 +95,7 @@ class AvoidanceCoordinator(Node):
         self.velocity_limits = command_limits(args.pace, getattr(args, "nav_speed", None))
         self.visual_reference = VisualReferenceLease() if args.reference == "visual" else None
         self.guided = args.pace == "guided"
+        self.dynamic_stop = args.dynamic_stop
         # 交互路径可能在箱体侧面更新，绕行时要为完整的前向停车走廊
         # 留出空间，覆盖 DWB 车体轮廓以外的制动区域。
         self.guide_clearance = GUIDED_STOP_HALF_WIDTH_M + .12 if args.stop_corridor_clearance else .34
@@ -106,7 +108,8 @@ class AvoidanceCoordinator(Node):
                            "v_filtered", "w_filtered", "v_final", "w_final",
                            "depth_stamp_s", "reference_stamp_s", "candidates", "gate_ms", "guidance",
                            "depth_wall_age_s", "obstacle_wall_age_s", "obstacle_stamp_s",
-                           "visual_speed_limit_m_s"))
+                           "visual_speed_limit_m_s", "odom_speed_m_s", "clearance_m", "dynamic_speed_limit_m_s",
+                           "dynamic_stop_m", "dynamic_reason"))
         self.log_file = log
         self.depth = Timed()
         self.obstacles = Timed()
@@ -127,6 +130,7 @@ class AvoidanceCoordinator(Node):
         self.pose_yaw = self.odom_speed = 0.
         self.guide_status = "REFERENCE_CLEAR"
         self.guide_at = self.map_at = self.submitted_at = -math.inf
+        self.map_stamp = 0
         self.guide_mode = None
         self.detour_side = 0.
         self.goal = self.pending = None
@@ -148,8 +152,9 @@ class AvoidanceCoordinator(Node):
         self.create_subscription(PointCloud2, "/avoidance/depth/obstacles", self.receive_obstacles,
                                  qos_profile_sensor_data)
         self.create_subscription(RosPath, "/avoidance/reference_path", self.receive_path, 1)
-        if self.visual_reference is not None:
+        if self.visual_reference is not None or self.dynamic_stop:
             self.speed_limit_pub = self.create_publisher(SpeedLimit, CONTROLLER_SPEED_TOPIC, 1)
+        if self.visual_reference is not None:
             self.create_subscription(SpeedLimit, "/avoidance/reference_speed_limit", self.receive_speed_limit, 1)
         self.create_subscription(Twist, "/avoidance/cmd_vel_raw", self.receive_raw, 1)
         self.create_subscription(Twist, "/avoidance/cmd_vel_filtered", self.receive_filtered, 1)
@@ -193,6 +198,7 @@ class AvoidanceCoordinator(Node):
             cells = np.asarray(msg.data, dtype=np.int16).reshape(msg.info.height, msg.info.width)
             self.map = Grid(cells, (point.x, point.y), msg.info.resolution)
             self.map_at = monotonic()
+            self.map_stamp = ns(msg.header.stamp)
 
     def receive_odom_valid(self, msg):
         self.odom_valid = Timed(monotonic(), msg.data)
@@ -444,6 +450,16 @@ class AvoidanceCoordinator(Node):
                 return State.READY
         return State.TF_UNAVAILABLE
 
+    def dynamic_clearance(self, now):
+        if (self.map is None or self.pose_xy is None or not self.odom.valid
+                or now-self.map_at > .60 or not self.is_fresh_stamp(self.map_stamp, .60)):
+            return None, 0., State.DYNAMIC_MAP_UNAVAILABLE
+        horizon = dynamic_front_stop_m(self.velocity_limits[0])+2*self.map.resolution
+        clearance = observed_forward_clearance(self.map, self.pose_xy, self.pose_yaw, horizon)
+        cap = math.floor(speed_for_clearance(clearance)*20+1e-6)/20
+        stop = cap == 0. or clearance <= dynamic_front_stop_m(self.odom_speed)
+        return clearance, cap, State.DYNAMIC_CLEARANCE_STOP if stop else State.READY
+
     def tick(self):
         now = monotonic()
         fresh_path = self.reference.valid and self.is_fresh_stamp(self.reference_stamp, self.timeout.reference)
@@ -454,10 +470,17 @@ class AvoidanceCoordinator(Node):
         limits = self.velocity_limits
         if paired and lease is not None and fresh_path:
             limits = visual_velocity_limits(lease.speed_m_s, limits)
+        speed_limit = limits[0] if lease is not None and paired and fresh_path else ""
+        clearance = cap = stop_distance = ""
+        dynamic_reason = State.READY
+        if self.dynamic_stop and fresh_path and paired and self.alignment is None:
+            clearance, cap, dynamic_reason = self.dynamic_clearance(now)
+            stop_distance = dynamic_front_stop_m(max(self.odom_speed, self.raw_velocity[0]))
+            limits = visual_velocity_limits(min(limits[0], cap), self.velocity_limits) or (0., 0.)
+        if paired and fresh_path and (lease is not None or self.dynamic_stop) and limits[0] > 0.:
             # Humble 的绝对限速达到底层上限时不会重置先前的较低值，百分比模式可明确写回 100%。
             percent = 100.*(limits[0]/self.velocity_limits[0])
-            self.speed_limit_pub.publish(SpeedLimit(header=lease.path[0].header, percentage=True, speed_limit=percent))
-        speed_limit = limits[0] if lease is not None and paired and fresh_path else ""
+            self.speed_limit_pub.publish(SpeedLimit(header=self.path.header, percentage=True, speed_limit=percent))
         if self.alignment is not None:
             limits = (0., limits[1])
         if paired or not fresh_path:
@@ -465,10 +488,12 @@ class AvoidanceCoordinator(Node):
                 self.update_guide(now)
             self.reconcile_goal(fresh_path)
         signal = self.freshness(now)
-        if signal == State.READY and lease is not None:
-            if not paired:
+        if signal == State.READY:
+            if dynamic_reason != State.READY:
+                signal = dynamic_reason
+            elif not paired:
                 signal = State.REFERENCE_LIMIT_PENDING
-            elif not supported_velocity(self.raw_velocity, limits):
+            elif (lease is not None or self.dynamic_stop) and not supported_velocity(self.raw_velocity, limits):
                 signal = State.REFERENCE_LIMIT_EXCEEDED
         final = self.safe_velocity(signal, limits)
         velocity = Twist()
@@ -511,6 +536,8 @@ class AvoidanceCoordinator(Node):
                       trajectory_valid=str(valid).lower(), candidates=candidates, guidance=self.guide_status)
         if lease is not None:
             fields["visual_speed_limit_m_s"] = speed_limit
+        if self.dynamic_stop:
+            fields.update(clearance_m=clearance, dynamic_speed_limit_m_s=cap, dynamic_stop_m=stop_distance)
         self.diagnostic_pub.publish(DiagnosticArray(header=header, status=[DiagnosticStatus(
             level=DiagnosticStatus.OK if state == "EXECUTING" else DiagnosticStatus.WARN,
             name="v20/avoidance", message=reason, hardware_id="mujoco",
@@ -523,7 +550,8 @@ class AvoidanceCoordinator(Node):
                            *self.raw_velocity, *self.filtered_velocity, *final, self.depth_stamp/1e9,
                            self.reference_stamp/1e9, candidates, (monotonic()-now)*1e3, self.guide_status,
                            now-self.depth.received, now-self.obstacles.received, self.obstacles_stamp/1e9,
-                           speed_limit))
+                           speed_limit, self.odom_speed, clearance, cap, stop_distance,
+                           dynamic_reason.value if self.dynamic_stop else ""))
         self.log_file.flush()
 
     def safe_velocity(self, signal, limits):
@@ -543,6 +571,7 @@ def main():
     parser.add_argument("--reference", choices=("fixed", "external", "visual"), default="fixed")
     parser.add_argument("--pace", choices=PACE_LIMITS, default="smoke")
     parser.add_argument("--nav-speed", type=float)
+    parser.add_argument("--dynamic-stop", action="store_true")
     parser.add_argument("--stop-corridor-clearance", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args(remove_ros_args()[1:])

@@ -45,6 +45,8 @@ def setup(context):
         "scene": get("scene"),
         "reference": "visual",
         "max_speed": str(nav_speed),
+        "dynamic_stop": get("dynamic_stop"),
+        "diagnostic_candidates": get("diagnostic_candidates"),
         "person_route": route,
         "manual_person": get("manual_person"),
         "viewer": get("viewer"),
@@ -73,7 +75,8 @@ def setup(context):
     actions = [LogInfo(msg=f"F2 验收输出目录 {output}"), simulation,
                RegisterEventHandler(OnProcessExit(target_action=follow, on_exit=on_exit)), follow]
     if manual:
-        panel = Node(package=PACKAGE, executable="person_teleop", output="log")
+        panel = Node(package=PACKAGE, executable="person_teleop", output="log",
+                     arguments=["--speed", get("person_speed")])
 
         def panel_exit(event, context):
             if context.is_shutdown:
@@ -98,9 +101,14 @@ def generate_launch_description():
         DeclareLaunchArgument("person_route", default_value="", description="覆盖人物路线的 JSON"),
         DeclareLaunchArgument("scene", default_value="follow-open", choices=("follow-open", "follow-sight")),
         DeclareLaunchArgument("manual_person", default_value="false", choices=("false", "true")),
+        DeclareLaunchArgument("person_speed", default_value=".50", description="人物遥控初始速度，m/s"),
         DeclareLaunchArgument("record_bag", default_value="false", choices=("false", "true")),
         DeclareLaunchArgument("max_speed", default_value="", description="导航速度上限，遥控默认 1.45 m/s"),
         DeclareLaunchArgument("follow_speed", default_value="", description="视觉速度上限，遥控默认等于导航上限"),
+        DeclareLaunchArgument("dynamic_stop", default_value="false", choices=("false", "true"),
+                              description="本地仿真按已观测净空启用动态限速"),
+        DeclareLaunchArgument("diagnostic_candidates", default_value="false", choices=("false", "true"),
+                              description="记录高速档的 DWB 候选"),
         DeclareLaunchArgument("target_height_fraction", default_value="", description="人物框高度占比，遥控默认 0.50"),
         DeclareLaunchArgument("scale_metric", default_value="area", choices=("area", "height")),
         DeclareLaunchArgument("loss_strategy", default_value="hold", choices=("hold", "search")),

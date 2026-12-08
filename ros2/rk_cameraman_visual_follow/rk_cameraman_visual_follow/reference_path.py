@@ -52,8 +52,15 @@ def build_reference_path(pose: tuple[float, float, float], intent: FollowIntent,
     preview = (settings.large_box_fraction-height)/(settings.large_box_fraction-settings.small_box_fraction)
     # 高速预览只给远小框。中等框仍保持原长度，避免局部引导把前方人物当作绕行目标。
     far_weight = max(0., min(1., (settings.small_box_fraction-height)/.06))
-    fast_preview = far_weight*min(.80, 1.7*max(0., intent.speed_m_s-1.))
-    length_limit = settings.max_length_m+settings.additional_preview_m*max(0., min(1., preview))+fast_preview
+    base_preview = settings.max_length_m+settings.additional_preview_m*max(0., min(1., preview))
+    fast_preview = min(.80, 1.7*max(0., intent.speed_m_s-1.))
+    if intent.speed_m_s > 1.45:
+        # 远处目标的高速参考覆盖 DWB 1.7 s 预测及 0.8 m 前向裁剪余量。
+        # 仅在更小的图像尺度平滑启用长预瞄，减少近处人物落入路径终段而被引导绕行。
+        sprint_weight = max(0., min(1., (.24-height)/.06))
+        extra = max(0., intent.speed_m_s*1.7+.80-base_preview-fast_preview)
+        fast_preview += sprint_weight*extra
+    length_limit = base_preview+far_weight*fast_preview
     length = min(length_limit, max(settings.min_length_m, intent.speed_m_s*settings.horizon_s))
     requested_curvature = intent.yaw_rate_rad_s/intent.speed_m_s
     # Humble 的绝对速度上限同时按比例缩放偏航速度，曲率须落在同一采样包络内。

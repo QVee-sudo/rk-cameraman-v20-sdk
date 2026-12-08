@@ -73,3 +73,9 @@ class ReferencePathTests(unittest.TestCase):
     def test_selected_scale_sets_preview_while_logged_height_remains_literal(self):
         intent = FollowIntent(FollowMode.FOLLOW, 1.45, height_fraction=.45, control_height_fraction=.27)
         self.assertGreaterEqual(build_reference_path((0., 0., 0.), intent)[-1][0], 3.45)
+
+    def test_three_meters_per_second_matches_dwb_preview_only_when_target_is_small(self):
+        for scale, expected in ((.18, 5.90), (.24, 3.65), (.27, 3.65), (.50, 2.05)):
+            intent = FollowIntent(FollowMode.FOLLOW, 3., height_fraction=scale)
+            path = build_reference_path((0., 0., 0.), intent)
+            self.assertAlmostEqual(path[-1][0], expected)

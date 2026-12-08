@@ -7,7 +7,9 @@ import tkinter as tk
 from tkinter import ttk
 
 import rclpy
-from geometry_msgs.msg import Twist
+from diagnostic_msgs.msg import DiagnosticArray
+from geometry_msgs.msg import PoseStamped, Twist
+from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rclpy.signals import SignalHandlerOptions
@@ -15,12 +17,14 @@ from rclpy.utilities import remove_ros_args
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
 
+from rk_cameraman_nav2.manual_person import ManualPerson
+
 
 COMMAND_TOPIC = "/simulation/person/cmd_vel"
 MARKER_TOPIC = "/acceptance/event"
 IMAGE_TOPIC = "/visual_follow/annotated"
 MIN_SPEED = .20
-MAX_SPEED = 2.
+MAX_SPEED = ManualPerson.max_speed_m_s
 KEY_AXES = {"w": "w", "up": "w", "s": "s", "down": "s", "a": "a", "left": "a",
             "d": "d", "right": "d"}
 CONTROL_KEYS = KEY_AXES.keys() | {"space", "m", "bracketleft", "bracketright"}
@@ -48,10 +52,15 @@ class PersonTeleop(Node):
         self.marker_number = 0
         self.stopping = False
         self.image = None
+        self.person_position = None
         self.command = self.create_publisher(Twist, COMMAND_TOPIC, 1)
         self.marker = self.create_publisher(String, MARKER_TOPIC, 10)
-        self.create_subscription(Image, IMAGE_TOPIC, self.show_image,
-                                 QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
+        latest_sample = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+        self.create_subscription(Image, IMAGE_TOPIC, self.show_image, latest_sample)
+        self.create_subscription(PoseStamped, "/simulation/person/pose", self.show_person_pose, latest_sample)
+        self.create_subscription(Odometry, "/odom", self.show_robot_speed, latest_sample)
+        self.create_subscription(DiagnosticArray, "/visual_follow/status", self.show_tracking_status, 1)
+        self.create_subscription(DiagnosticArray, "/avoidance/status", self.show_navigation_status, 1)
 
         root.title("V20 F2 人物遥控")
         style = ttk.Style(root)
@@ -80,12 +89,17 @@ class PersonTeleop(Node):
                                                          arrow=tk.LAST, state=tk.HIDDEN)
         self.speed = tk.DoubleVar(root, speed)
         self.command_label = tk.StringVar(root)
+        self.person_speed_label = tk.StringVar(root, "人物实速 — m/s")
+        self.robot_speed_label = tk.StringVar(root, "底盘速度估计 — m/s")
+        self.tracking_label = tk.StringVar(root, "视觉 等待数据")
+        self.navigation_label = tk.StringVar(root, "导航 等待数据")
         self.marker_label = tk.StringVar(root, "尚未添加验收标记")
-        tk.Scale(side, label="人物速度 (m/s)", from_=MIN_SPEED, to=MAX_SPEED, resolution=.05,
+        tk.Scale(side, label="人物设定速度 (m/s)", from_=MIN_SPEED, to=MAX_SPEED, resolution=.05,
                  orient="horizontal", variable=self.speed, length=230, takefocus=False,
                  font=("WenQuanYi Micro Hei", 11), command=self.change_speed).grid(sticky="w", pady=6)
-        ttk.Label(side, textvariable=self.command_label, style="Teleop.TLabel").grid(sticky="w")
-        ttk.Label(side, textvariable=self.marker_label, style="Teleop.TLabel").grid(sticky="w")
+        for label in (self.command_label, self.person_speed_label, self.robot_speed_label,
+                      self.tracking_label, self.navigation_label, self.marker_label):
+            ttk.Label(side, textvariable=label, style="Teleop.TLabel").grid(sticky="w")
         self.frame_label = tk.StringVar(root)
         ttk.Label(content, textvariable=self.frame_label, style="Teleop.TLabel").grid(row=2, column=0, sticky="w")
         root.bind("<KeyPress>", self.press)
@@ -106,6 +120,37 @@ class PersonTeleop(Node):
         self.canvas.itemconfigure(self.image_slot, image=self.image)
         stamp = frame.header.stamp
         self.frame_label.set(f"图像仿真时间 {stamp.sec+stamp.nanosec/1e9:.2f} s")
+
+    def show_person_pose(self, msg):
+        stamp, point = msg.header.stamp, msg.pose.position
+        now = stamp.sec + stamp.nanosec/1e9
+        previous = self.person_position
+        self.person_position = (now, point.x, point.y)
+        if previous is None or now <= previous[0]:
+            self.person_speed_label.set("人物实速 — m/s")
+            return
+        speed = math.hypot(point.x-previous[1], point.y-previous[2])/(now-previous[0])
+        self.person_speed_label.set(f"人物实速 {speed:.2f} m/s")
+
+    def show_robot_speed(self, msg):
+        speed = msg.twist.twist.linear.x
+        self.robot_speed_label.set(f"底盘速度估计 {speed:+.2f} m/s")
+
+    def show_tracking_status(self, msg):
+        status = next((item.message for item in msg.status if item.name == "v20/visual_follow"), "")
+        if status:
+            name = {"TRACKING": "已锁定", "LOST": "失锁", "CONFIRMING": "确认目标",
+                    "UNLOCKED": "等待人物", "STALE": "图像过期"}.get(status, status)
+            self.tracking_label.set(f"视觉 {name}")
+
+    def show_navigation_status(self, msg):
+        status = next((item.message for item in msg.status if item.name == "v20/avoidance"), "")
+        if status:
+            name = {"PLAN_ACCEPTED": "执行路径", "GOAL_REACHED": "到达目标",
+                    "COLLISION_MONITOR_STOP": "碰撞保护停车", "REFERENCE_INVALID": "等待有效路径",
+                    "TF_UNAVAILABLE": "等待坐标变换", "ALIGNMENT_BLOCKED": "原地对正受阻",
+                    "REFERENCE_LIMIT_EXCEEDED": "限速保护停车"}.get(status, status)
+            self.navigation_label.set(f"导航 {name}")
 
     def press(self, event):
         key = event.keysym.lower()

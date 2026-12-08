@@ -67,7 +67,7 @@ class ManualPersonTests(unittest.TestCase):
 
     @patch("rk_cameraman_nav2.manual_person.monotonic", return_value=10.)
     def test_diagonal_speed_ramps_to_limit_and_keeps_gait_phase_after_stopping(self, clock):
-        self.command(2., 2.)
+        self.command(math.sqrt(2.), math.sqrt(2.))
         self.advance(10)
         self.assertAlmostEqual(math.hypot(*self.person.velocity), .22)
         self.assertAlmostEqual(self.position().x_m - 2.85, self.position().y_m)
@@ -88,6 +88,27 @@ class ManualPersonTests(unittest.TestCase):
         self.advance(10)
         self.assertEqual(self.position(), stopped)
         self.assertEqual(self.person.gait_s, phase_at_rest)
+
+    @patch("rk_cameraman_nav2.manual_person.monotonic", return_value=10.)
+    def test_sprint_reaches_three_and_a_half_metres_per_second_then_stops(self, clock):
+        # 朝开阔地的一侧跑，避开此测试模型中的屏风。
+        self.command(-4.)
+        self.advance(5)
+        self.assertAlmostEqual(self.person.velocity[0], -.11)
+        self.advance(155)
+        self.assertAlmostEqual(self.person.velocity[0], -3.5)
+        started = self.position()
+        self.advance(20)
+        self.assertAlmostEqual((self.position().x_m-started.x_m)/.2, -3.5)
+
+        self.command(0.)
+        self.advance(50)
+        self.assertAlmostEqual(self.person.velocity[0], -1.9)
+        self.advance(60)
+        self.assertAlmostEqual(self.person.velocity[0], 0.)
+        stopped = self.position()
+        self.advance(20)
+        self.assertEqual(self.position(), stopped)
 
     @patch("rk_cameraman_nav2.manual_person.monotonic", return_value=10.)
     def test_command_timeout_and_reset_stop_person(self, clock):

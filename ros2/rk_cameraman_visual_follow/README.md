@@ -88,9 +88,11 @@ ros2 launch rk_cameraman_visual_follow visual_follow.launch.py \
   output_dir:=/tmp/v20-manual-new
 ```
 
-点击 **V20 F2 人物遥控** 窗口观看实时云台检测。WASD 或方向键按住移动，W 指向世界 +X，A 指向世界 +Y。松键、空格或窗口失焦时人物减速停下，滑条或 `[`、`]` 调节人物速度至 0.20–2.00 m/s。按 M 在录包中写入编号标记。人物遥控按仿真时钟限制加速、减速和转身，步态随实走距离推进。改用 `scene:=follow-sight` 可测试 L2 屏风遮挡。
+点击 **V20 F2 人物遥控** 窗口观看实时云台检测。WASD 或方向键按住移动，W 指向世界 +X，A 指向世界 +Y。松键、空格或窗口失焦时人物减速停下，滑条或 `[`、`]` 调节人物速度至 0.20–3.50 m/s。按 M 在录包中写入编号标记。人物遥控按仿真时钟限制加速、减速和转身。面板分别显示人物实速、底盘速度估计、视觉锁定与导航状态。高速沿用随行程加快的步行动画。改用 `scene:=follow-sight` 可测试 L2 屏风遮挡。
 
 按住移动键时，MuJoCo 窗口在人物头顶显示蓝色箭头，遥控面板同步标出世界坐标方向。默认观察视角与面板同向，W 朝上、A 朝左。组合键显示合成方向，松开移动键或按空格后箭头消失。
+
+开阔地提速试验可在上述命令中加 `person_speed:=1.30 max_speed:=3.0 follow_speed:=3.0 dynamic_stop:=true`，再用滑条让人物提速。`dynamic_stop` 是本地仿真试验参数，按固定深度相机生成的滚动代价地图估算前方净空，默认关闭。3.0 m/s 是底盘指令上限，3.50 m/s 是人物遥控上限。
 
 面板发布 `/simulation/person/cmd_vel` 驱动仿真人物。人物真值 `/simulation/person/pose` 使用 `world` 坐标系，配合 CSV 中的全局轮轴真值评测。视觉跟随继续读取 RGB、云台反馈和自身估计里程计。录包位于输出目录的 `rosbag/`，包括图像、里程计、人物指令与位置、参考路径、代价地图、各级速度和 `/acceptance/event`。关闭后可用 `ros2 bag info /tmp/v20-manual-new/rosbag` 检查。
 

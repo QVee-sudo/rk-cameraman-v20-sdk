@@ -19,7 +19,7 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 import yaml
 
-from rk_cameraman_nav2.velocity_safety import (CONTROLLER_SPEED_TOPIC, GUIDED_STOP_HALF_WIDTH_M,
+from rk_cameraman_nav2.velocity_safety import (CONTROLLER_SPEED_TOPIC, GUIDED_STOP_HALF_WIDTH_M, NEAR_STOP_M,
                                                command_limits, front_stop_m)
 
 PACKAGE = 'rk_cameraman_nav2'
@@ -29,12 +29,14 @@ SCENES = ('flat', 'box', 'wall', *FOLLOW_SCENES)
 BOOLEAN_CHOICES = ('false', 'true')
 
 
-def _write_nav2_params(template, output, speed, depth_range, reference='external'):
+def _write_nav2_params(template, output, speed, depth_range, reference='external', *,
+                       dynamic_stop=False, diagnostic_candidates=False):
     parameters = yaml.safe_load(template.read_text())
     speed, yaw_rate = command_limits('guided', speed)
     controller = parameters['controller_server']['ros__parameters']
-    if reference == 'visual':
+    if reference == 'visual' or dynamic_stop:
         controller['speed_limit_topic'] = CONTROLLER_SPEED_TOPIC
+    if reference == 'visual':
         controller['controller_plugins'].append('Align')
         controller['goal_checker_plugins'].append('alignment_checker')
         controller['alignment_checker'] = dict(
@@ -63,11 +65,11 @@ def _write_nav2_params(template, output, speed, depth_range, reference='external
     costmap.update(width=extent, height=extent)
     if speed > 1.45:
         costmap['resolution'] = .10
-        planner.update(linear_granularity=.05, publish_evaluation=False)
+        planner.update(linear_granularity=.05, publish_evaluation=diagnostic_candidates)
     observations = costmap['obstacles']
     observations['marking']['obstacle_max_range'] = depth_range
     observations['clearing']['raytrace_max_range'] = depth_range
-    stop = round(front_stop_m(max(1., speed)), 3)
+    stop = NEAR_STOP_M if dynamic_stop else round(front_stop_m(max(1., speed)), 3)
     half = GUIDED_STOP_HALF_WIDTH_M
     parameters['collision_monitor']['ros__parameters']['front_stop']['points'] = [
         stop, half, stop, -half, -.20, -half, -.20, half,
@@ -102,6 +104,9 @@ def _setup(context):
     depth_range = float(value('depth_range')) if value('depth_range') else max(4.5, stop + 1.5)
     if not max(2.5, stop + .30) <= depth_range <= 12.:
         raise ValueError('depth_range must cover the stop region and be at most 12 m')
+    dynamic_stop = value('dynamic_stop') == 'true'
+    if dynamic_stop and value('hil'):
+        raise ValueError('动态净空制动目前只用于本地仿真')
     duration = float(value('duration'))
     if not math.isfinite(duration) or duration < 0.:
         raise ValueError('duration must be a nonnegative number')
@@ -122,7 +127,9 @@ def _setup(context):
     if value('output_dir'):
         output.mkdir(parents=True, exist_ok=False)
     share = get_package_share_path(PACKAGE)
-    params = [_write_nav2_params(share / 'config/nav2_params.yaml', output, speed, depth_range, reference)]
+    params = [_write_nav2_params(share / 'config/nav2_params.yaml', output, speed, depth_range, reference,
+                                 dynamic_stop=dynamic_stop,
+                                 diagnostic_candidates=value('diagnostic_candidates') == 'true')]
     world = value('world') or ('follow_room' if scene in FOLLOW_SCENES else 'track')
     bridge_args = [
         '--world', world, '--scene', scene, '--pace', 'guided', '--nav-speed', str(speed),
@@ -148,6 +155,8 @@ def _setup(context):
     ]
     if scene == 'box':
         avoidance_args.append('--stop-corridor-clearance')
+    if dynamic_stop:
+        avoidance_args.append('--dynamic-stop')
 
     bridge = Node(package=PACKAGE, executable='mujoco_bridge', arguments=bridge_args, output='log')
     processes = [
@@ -191,6 +200,10 @@ def generate_launch_description():
         DeclareLaunchArgument('reference', default_value='external', choices=('fixed', 'external', 'visual')),
         DeclareLaunchArgument('max_speed', default_value='1.30', description='Forward speed limit in m/s'),
         DeclareLaunchArgument('depth_range', default_value='', description='Override depth cutoff in metres'),
+        DeclareLaunchArgument('dynamic_stop', default_value='false', choices=BOOLEAN_CHOICES,
+                              description='本地仿真的动态净空限速与停车'),
+        DeclareLaunchArgument('diagnostic_candidates', default_value='false', choices=BOOLEAN_CHOICES,
+                              description='保留高速 DWB 候选评估'),
         DeclareLaunchArgument('hil', default_value='', description='HIL YAML profile or loopback'),
         DeclareLaunchArgument('gimbal_rgb', default_value='false', choices=BOOLEAN_CHOICES),
         DeclareLaunchArgument('viewer', default_value='false', choices=BOOLEAN_CHOICES),
