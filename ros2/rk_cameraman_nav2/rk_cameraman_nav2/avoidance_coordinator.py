@@ -71,6 +71,16 @@ def changed_in_front(previous, new, current):
     return bool(np.max(np.min(distances, axis=1)) >= .28)
 
 
+def remaining_path_m(geometry, position):
+    points = np.asarray(geometry)[:, :2]
+    segments = np.diff(points, axis=0)
+    lengths = np.linalg.norm(segments, axis=1)
+    delta = position-points[:-1]
+    along = np.clip(np.sum(delta*segments, axis=1)/np.maximum(lengths**2, 1e-12), 0., 1.)
+    nearest = np.argmin(np.linalg.norm(delta-along[:, None]*segments, axis=1))
+    return (1.-along[nearest])*lengths[nearest] + lengths[nearest+1:].sum()
+
+
 def pose_yaw(pose):
     return 2*math.atan2(pose[5], pose[6])
 
@@ -93,6 +103,7 @@ class AvoidanceCoordinator(Node):
         super().__init__("avoidance_coordinator")
         self.timeout = InputTimeouts()
         self.velocity_limits = command_limits(args.pace, getattr(args, "nav_speed", None))
+        self.dwb_horizon_s = args.dwb_horizon
         self.visual_reference = VisualReferenceLease() if args.reference == "visual" else None
         self.guided = args.pace == "guided"
         self.dynamic_stop = args.dynamic_stop
@@ -310,7 +321,7 @@ class AvoidanceCoordinator(Node):
         self.raw_velocity = self.filtered_velocity = (0., 0.)
         self.selected = None
 
-    def reconcile_goal(self, fresh_path):
+    def reconcile_goal(self, fresh_path, *, speed_limit_m_s=0.):
         path = self.guide_path if self.guided else self.path
         geometry = path_geometry(path) if self.guided and path is not None else self.geometry
         if self.guided:
@@ -324,8 +335,18 @@ class AvoidanceCoordinator(Node):
         elif self.pending is None and geometry != self.submitted_geometry and self.nav.server_is_ready():
             now = monotonic()
             if self.guided and self.submitted_geometry and self.guide_mode == self.guide_status:
-                if now-self.submitted_at < .40:
-                    return
+                elapsed = now-self.submitted_at
+                if elapsed < .40:
+                    if (elapsed < .20 or speed_limit_m_s <= 1.45 or self.visual_reference is None
+                            or self.alignment is not None or self.guide_status != "REFERENCE_CLEAR"
+                            or self.pose_xy is None):
+                        return
+                    # 只提前提交已通过引导且能补足前视的路径，保留原路径形状和障碍检查。
+                    # 额外预留 0.15 s 路程，以覆盖动作切换与下一次引导之间的行驶。
+                    remaining = remaining_path_m(self.submitted_geometry, self.pose_xy)
+                    if (remaining >= speed_limit_m_s*(self.dwb_horizon_s+.15)
+                            or remaining_path_m(geometry, self.pose_xy)-remaining < .32):
+                        return
                 if self.alignment is not None:
                     previous_yaw = pose_yaw(self.submitted_geometry[-1])
                     changed = abs(heading_change(previous_yaw, self.alignment)) >= .09
@@ -486,7 +507,12 @@ class AvoidanceCoordinator(Node):
         if paired or not fresh_path:
             if self.guided and fresh_path:
                 self.update_guide(now)
-            self.reconcile_goal(fresh_path)
+            refresh_speed = 0.
+            if (dynamic_reason == State.READY and self.odom.valid and self.odom_valid.valid
+                    and now-self.odom_valid.received <= self.timeout.odom
+                    and self.is_fresh_stamp(self.odom_stamp, self.timeout.odom)):
+                refresh_speed = limits[0]
+            self.reconcile_goal(fresh_path, speed_limit_m_s=refresh_speed)
         signal = self.freshness(now)
         if signal == State.READY:
             if dynamic_reason != State.READY:
@@ -571,10 +597,13 @@ def main():
     parser.add_argument("--reference", choices=("fixed", "external", "visual"), default="fixed")
     parser.add_argument("--pace", choices=PACE_LIMITS, default="smoke")
     parser.add_argument("--nav-speed", type=float)
+    parser.add_argument("--dwb-horizon", type=float, default=1.7)
     parser.add_argument("--dynamic-stop", action="store_true")
     parser.add_argument("--stop-corridor-clearance", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args(remove_ros_args()[1:])
+    if not math.isfinite(args.dwb_horizon) or args.dwb_horizon <= 0.:
+        parser.error("DWB 预测时域必须为正数")
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     stopping = False
 

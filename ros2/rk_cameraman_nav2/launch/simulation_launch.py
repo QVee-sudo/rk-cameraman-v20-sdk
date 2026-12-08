@@ -76,7 +76,7 @@ def _write_nav2_params(template, output, speed, depth_range, reference='external
     ]
     path = output / 'nav2_params.yaml'
     path.write_text(yaml.safe_dump(parameters, sort_keys=False))
-    return str(path)
+    return str(path), planner['sim_time']
 
 
 def _shutdown_on_exit(process, success_reason=None):
@@ -127,9 +127,10 @@ def _setup(context):
     if value('output_dir'):
         output.mkdir(parents=True, exist_ok=False)
     share = get_package_share_path(PACKAGE)
-    params = [_write_nav2_params(share / 'config/nav2_params.yaml', output, speed, depth_range, reference,
-                                 dynamic_stop=dynamic_stop,
-                                 diagnostic_candidates=value('diagnostic_candidates') == 'true')]
+    params_file, dwb_horizon = _write_nav2_params(
+        share / 'config/nav2_params.yaml', output, speed, depth_range, reference,
+        dynamic_stop=dynamic_stop, diagnostic_candidates=value('diagnostic_candidates') == 'true')
+    params = [params_file]
     world = value('world') or ('follow_room' if scene in FOLLOW_SCENES else 'track')
     bridge_args = [
         '--world', world, '--scene', scene, '--pace', 'guided', '--nav-speed', str(speed),
@@ -151,7 +152,7 @@ def _setup(context):
         bridge_args.append('--viewer')
     avoidance_args = [
         '--reference', reference, '--pace', 'guided', '--nav-speed', str(speed),
-        '--log', str(output / 'commands.csv'),
+        '--dwb-horizon', str(dwb_horizon), '--log', str(output / 'commands.csv'),
     ]
     if scene == 'box':
         avoidance_args.append('--stop-corridor-clearance')

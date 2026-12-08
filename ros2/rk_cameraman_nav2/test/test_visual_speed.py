@@ -1,8 +1,13 @@
 import math
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from geometry_msgs.msg import PoseStamped
+from nav_msgs.msg import Path
+from std_msgs.msg import Header
+
+from rk_cameraman_nav2 import avoidance_coordinator as navigation
 from rk_cameraman_nav2.avoidance_coordinator import AvoidanceCoordinator, alignment_yaw
 from rk_cameraman_nav2.velocity_safety import InputTimeouts, State, Timed, VisualReferenceLease, visual_velocity_limits
 
@@ -11,7 +16,41 @@ def point(x=0., yaw=0.):
     return x, 0., 0., 0., 0., math.sin(yaw/2), math.cos(yaw/2)
 
 
+def forward_path(start, end):
+    header = Header(frame_id="odom")
+    poses = []
+    for x in (start, end):
+        pose = PoseStamped(header=header)
+        pose.pose.position.x = x
+        pose.pose.orientation.w = 1.
+        poses.append(pose)
+    return Path(header=header, poses=poses)
+
+
 class VisualSpeedTests(unittest.TestCase):
+    def test_high_speed_refresh_only_when_new_clear_path_restores_preview(self):
+        for start, end, cap, elapsed, mode, pending, expected in (
+            (1., 6.9, 2.99, .25, "REFERENCE_CLEAR", None, True),
+            (.1, 6.8, 2.99, .25, "REFERENCE_CLEAR", None, False),
+            (1., 5.95, 2.99, .25, "REFERENCE_CLEAR", None, False),
+            (1., 6.9, 1.45, .25, "REFERENCE_CLEAR", None, False),
+            (1., 6.9, 2.99, .10, "REFERENCE_CLEAR", None, False),
+            (1., 6.9, 2.99, .25, "DETOUR", None, False),
+            (1., 6.9, 2.99, .25, "REFERENCE_CLEAR", Mock(), False),
+        ):
+            with self.subTest(start=start, end=end, cap=cap, elapsed=elapsed, mode=mode, pending=pending):
+                nav = Mock()
+                coordinator = SimpleNamespace(
+                    guided=True, visual_reference=VisualReferenceLease(), alignment=None, nav=nav,
+                    submitted_geometry=(point(), point(5.9)), guide_path=forward_path(start, end),
+                    submitted_at=1., guide_mode=mode, guide_status=mode, pending=pending,
+                    pose_xy=(start, 0.), dwb_horizon_s=1.7, goal_reached=False, goal_aborted=False,
+                    goal_serial=7, accept_goal=Mock(),
+                )
+                with patch.object(navigation, "monotonic", return_value=1.+elapsed):
+                    AvoidanceCoordinator.reconcile_goal(coordinator, True, speed_limit_m_s=cap)
+                self.assertEqual(nav.send_goal_async.called, expected)
+
     def test_both_inputs_share_one_stamp_and_preserve_first_reception_time(self):
         lease = VisualReferenceLease()
         lease.receive(100, 1.0, speed_m_s=.3)
