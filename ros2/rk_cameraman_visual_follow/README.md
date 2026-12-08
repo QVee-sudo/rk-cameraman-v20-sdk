@@ -90,3 +90,5 @@ ros2 launch rk_cameraman_visual_follow visual_follow.launch.py \
 点击 **V20 F2 人物遥控** 窗口观看实时云台检测。WASD 或方向键按住移动，W 指向世界 +X，A 指向世界 +Y。松键、空格或窗口失焦时人物停止，滑条或 `[`、`]` 调节人物速度至 0.20–2.00 m/s。按 M 在录包中写入编号标记。人物速度和底盘上限可独立选择。可从 0.50 m/s 开始，逐档试人物加速、急停和转弯。
 
 面板发布 `/simulation/person/cmd_vel` 驱动仿真人物。人物真值 `/simulation/person/pose` 使用 `world` 坐标系，配合 CSV 中的全局轮轴真值评测。视觉跟随继续读取 RGB、云台反馈和自身估计里程计。录包位于输出目录的 `rosbag/`，包括图像、里程计、人物指令与位置、参考路径、代价地图、各级速度和 `/acceptance/event`。关闭后可用 `ros2 bag info /tmp/v20-manual-new/rosbag` 检查。
+
+单人遥控模式优先使用原跟踪 ID。丢失后，唯一的新候选须连续三帧达到 0.60 置信度才可重锁。确认期间撤回参考，重锁后按画面尺度和方向恢复正常跟随。目标出了云台画面时，可把人物移回视野。

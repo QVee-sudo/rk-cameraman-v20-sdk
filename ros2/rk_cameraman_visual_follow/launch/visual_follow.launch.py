@@ -51,11 +51,14 @@ def setup(context):
         "output_dir": str(output/"navigation"),
         "duration": get("duration"),
     }.items())
-    follow = Node(package=PACKAGE, executable="visual_gimbal_tracker", output="log", arguments=[
+    follow_args = [
         "--model", str(model), "--tracker-root", str(tracker), "--annotated", "--log", str(output/"vision.csv"),
         "--follow-log", str(output/"follow.csv"), "--follow-speed", str(vision_speed),
         "--navigation-speed", str(nav_speed),
-    ])
+    ]
+    if manual:
+        follow_args.append("--single-person-reacquire")
+    follow = Node(package=PACKAGE, executable="visual_gimbal_tracker", output="log", arguments=follow_args)
 
     def on_exit(event, context):
         if not context.is_shutdown:

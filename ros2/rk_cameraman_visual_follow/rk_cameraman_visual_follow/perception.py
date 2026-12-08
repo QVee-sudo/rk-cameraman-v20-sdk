@@ -27,14 +27,31 @@ class TrackedPerson:
 
 
 class TargetLock:
-    """仅在唯一可确认目标出现时锁定，失去目标后维持原 ID。"""
-    def __init__(self):
+    """优先保持原 ID，允许已声明的单人场景在丢失后重新锁定。"""
+
+    def __init__(self, single_person_reacquire=False):
+        self.single_person_reacquire = single_person_reacquire
         self.track_id = None
+        self.candidate_id = None
+        self.candidate_frames = 0
 
     def select(self, tracks):
         if self.track_id is None and len(tracks) == 1:
             self.track_id = tracks[0].track_id
-        return next((track for track in tracks if track.track_id == self.track_id), None)
+        locked = next((track for track in tracks if track.track_id == self.track_id), None)
+        if locked is not None or not self.single_person_reacquire or len(tracks) != 1 or tracks[0].confidence < .60:
+            self.candidate_id, self.candidate_frames = None, 0
+            return locked
+        candidate = tracks[0]
+        # 单人仿真中仍要求连续证据，避免一帧弱检测或歧义恢复运动。
+        if candidate.track_id != self.candidate_id:
+            self.candidate_id, self.candidate_frames = candidate.track_id, 0
+        self.candidate_frames += 1
+        if self.candidate_frames < 3:
+            return None
+        self.track_id = candidate.track_id
+        self.candidate_id, self.candidate_frames = None, 0
+        return candidate
 
 
 def detect_people(cv2, net, rgb):
@@ -75,7 +92,7 @@ def detect_people(cv2, net, rgb):
 
 class PersonTracker:
     """接收 RGB8 图像，输出一个已锁定目标在当帧的检测框。"""
-    def __init__(self, model: Path, tracker_root: Path, frame_hz: int = 5):
+    def __init__(self, model: Path, tracker_root: Path, frame_hz: int = 5, *, single_person_reacquire=False):
         import cv2
 
         runtime = tracker_root/"sparsetrack-runtime"
@@ -96,11 +113,12 @@ class PersonTracker:
         self._settings = SimpleNamespace(track_thresh=.5, track_buffer=30, match_thresh=.75, mot20=False, val_ann="",
                                          down_scale=4, depth_levels=1, depth_levels_low=3, confirm_thresh=.8)
         self.frame_hz = frame_hz
+        self.single_person_reacquire = single_person_reacquire
         self.reset()
 
     def reset(self):
         self.tracker = self._tracker_type(self._settings, frame_rate=self.frame_hz)
-        self.target = TargetLock()
+        self.target = TargetLock(self.single_person_reacquire)
 
     def update(self, rgb):
         boxes, scores = detect_people(self.cv2, self.net, rgb)
