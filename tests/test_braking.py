@@ -41,6 +41,25 @@ class BrakingTests(unittest.TestCase):
             self.assertEqual(brake.state, "BRAKING")
             self.assertIsNone(brake.target(1/sim.control_hz))
 
+    def test_standstill_state_ignores_small_velocity_rebound(self):
+        with Simulation("track") as sim:
+            controller = sim._controller
+            brake = controller.brake
+            applied = BrakeTarget(0., 0., 0., 0., 0.)
+
+            def update(speed):
+                brake.prepare(controller.ref, 0., (0., speed, 0., 0.), True,
+                              stopping=True, supported=True, yaw_rate=0., applied=applied,
+                              wheel_budget=2.42, traction_residual=0.)
+
+            for _ in range(sim.control_hz):
+                update(.024)
+            self.assertEqual(brake.state, "STOPPED")
+            update(.026)
+            self.assertEqual(brake.state, "STOPPED")
+            update(.045)
+            self.assertEqual(brake.state, "BRAKING")
+
     def test_stop_recovers_after_acceleration_or_turning(self):
         for yaw_rate in (0., .35):
             with self.subTest(yaw_rate=yaw_rate), Simulation("track") as sim:

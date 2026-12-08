@@ -163,7 +163,8 @@ class AutomaticBrake:
         self.traction_limited = stopping and (
             self.traction_limited or (abs(speed) > .35 and abs(traction_residual) > .5)
         )
-        resting = (stopping and abs(speed) <= .025 and abs(yaw_rate) <= .04
+        speed_limit, yaw_limit = (.04, .06) if self.state == "STOPPED" else (.025, .04)
+        resting = (stopping and abs(speed) <= speed_limit and abs(yaw_rate) <= yaw_limit
                    and abs(pitch) <= math.radians(4.) and abs(rate) <= .25
                    and not self.traction_limited)
         self._rest_time = self._rest_time+reference.dt if resting else 0.
