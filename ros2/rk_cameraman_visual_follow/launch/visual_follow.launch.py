@@ -38,7 +38,7 @@ def setup(context):
         output.mkdir(parents=True, exist_ok=False)
     nav = get_package_share_path("rk_cameraman_nav2")/"launch/simulation_launch.py"
     simulation = IncludeLaunchDescription(PythonLaunchDescriptionSource(str(nav)), launch_arguments={
-        "scene": "follow-open",
+        "scene": get("scene"),
         "reference": "visual",
         "max_speed": str(nav_speed),
         "person_route": route,
@@ -91,6 +91,7 @@ def generate_launch_description():
         DeclareLaunchArgument("model", description="现有 YOLOv6n ONNX 文件"),
         DeclareLaunchArgument("tracker_root", description="SparseTrack 运行时目录"),
         DeclareLaunchArgument("person_route", default_value="", description="覆盖人物路线的 JSON"),
+        DeclareLaunchArgument("scene", default_value="follow-open", choices=("follow-open", "follow-sight")),
         DeclareLaunchArgument("manual_person", default_value="false", choices=("false", "true")),
         DeclareLaunchArgument("record_bag", default_value="false", choices=("false", "true")),
         DeclareLaunchArgument("max_speed", default_value=".65"),

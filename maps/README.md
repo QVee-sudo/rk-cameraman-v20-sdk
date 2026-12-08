@@ -26,6 +26,8 @@ ROS 2 工作区已构建和加载时，可用同一张地图启动。`scene:=fla
 ros2 launch rk_cameraman_nav2 simulation_launch.py scene:=flat world:=maps/mujoco/l2-path.xml
 ```
 
+F2 人物验收使用 `visual_follow.launch.py scene:=follow-sight`。该入口复用 L2 的遮挡板和立柱，与跟拍用的 V20、双相机和 Rocketbox 人物组装。场景组整体绕竖直轴转 90°，再平移至机器人前方侧边，起步中线保持可通行。遮挡板和立柱继续参与深度渲染和碰撞检查。 [人物遥控验收](../ros2/rk_cameraman_visual_follow/README.md#人物遥控验收)
+
 ## 对齐范围
 
 - OpenUSD 使用米制、Z 轴向上。MuJoCo 适配保留障碍中心和尺寸，沿用 V20 现有赛道地面与接触参数。USD 地面为 200 × 200 m，MJCF 地面为 120 × 120 m。

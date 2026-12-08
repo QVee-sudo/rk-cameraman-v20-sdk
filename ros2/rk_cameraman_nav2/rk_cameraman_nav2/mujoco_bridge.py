@@ -28,7 +28,7 @@ from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 from trajectory_msgs.msg import JointTrajectory
 
 from rk_cameraman_sim import MotionCommand, Simulation
-from rk_cameraman_sim.worlds import geom_options, world_path
+from rk_cameraman_sim.worlds import ASSETS, geom_options, world_path
 from .depth_projection import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, DEPTH_HZ, FOV_Y_DEG, HEIGHT,
                          WIDTH, DepthProjection, point_cloud, stamp, transform)
 from .manual_person import ManualPerson
@@ -37,6 +37,7 @@ from .velocity_safety import InputTimeouts, PACE_LIMITS, command_limits, support
 GIMBAL_FRAME = "gimbal_rgb_optical"
 GIMBAL_JOINTS = ("gimbal_yaw_joint", "gimbal_pitch_joint")
 GIMBAL_COMMAND_MAX_AGE_NS = 350_000_000
+MANUAL_SCENES = ("follow-open", "follow-sight")
 
 
 def read_person_route(path):
@@ -86,17 +87,21 @@ def make_world(world, scene, directory):
     elif scene == "wall":
         ET.SubElement(worldbody, "geom", name="navigation_wall", type="box", group="5",
                       pos="6 0 .35", size=".05 1 .35", rgba=".75 .42 .20 1")
-    elif scene == "follow-open":
+    elif scene in MANUAL_SCENES:
         for geom in worldbody.findall("geom"):
             if geom.get("name", "").startswith("room_"):
                 worldbody.remove(geom)
         ground = worldbody.find("geom[@name='ground']")
         if ground is None or ground.get("type") != "box":
-            raise ValueError("follow-open 需要 worldbody 中名为 ground 的长方体地面")
+            raise ValueError(f"{scene} 需要 worldbody 中名为 ground 的长方体地面")
         ground.attrib.update(size="50 20 .05", pos="19 0 -.05")
         floor = root.find("./asset/material[@name='floor']")
         if floor is not None:
             floor.set("texrepeat", "80 32")
+        if scene == "follow-sight":
+            # 将整组 L2 几何绕 Z 轴旋转 90° 并平移，给起步中心线留出空间。
+            frame = ET.SubElement(worldbody, "frame", pos="2.85 .75 0", quat="1 0 0 1")
+            frame.extend(_read_world_xml(ASSETS/"worlds"/"l2_sight_geoms.xml"))
     generated = Path(directory) / "navigation.xml"
     ET.ElementTree(root).write(generated, encoding="utf-8")
     return generated
@@ -305,7 +310,7 @@ def main():
     parser.add_argument("--pace", choices=PACE_LIMITS, default="smoke")
     parser.add_argument("--nav-speed", type=float)
     parser.add_argument("--depth-range", type=float, default=2.50)
-    parser.add_argument("--scene", choices=("flat", "wall", "box", "follow-room", "follow-open"), default="box")
+    parser.add_argument("--scene", choices=("flat", "wall", "box", "follow-room", *MANUAL_SCENES), default="box")
     person_mode = parser.add_mutually_exclusive_group()
     person_mode.add_argument("--person-route", type=Path)
     person_mode.add_argument("--manual-person", action="store_true")
@@ -314,8 +319,8 @@ def main():
     parser.add_argument("--viewer", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args(remove_ros_args()[1:])
-    if args.manual_person and args.scene != "follow-open":
-        parser.error("--manual-person 需要 follow-open 开阔地")
+    if args.manual_person and args.scene not in MANUAL_SCENES:
+        parser.error("--manual-person 仅支持 follow-open 或 follow-sight")
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     stopping = False
 

@@ -4,6 +4,8 @@ from tempfile import TemporaryDirectory
 import unittest
 import xml.etree.ElementTree as ET
 
+import mujoco
+
 from rk_cameraman_nav2.mujoco_bridge import make_world, read_person_route
 
 
@@ -16,6 +18,31 @@ class FollowOpenTests(unittest.TestCase):
             self.assertIsNotNone(world.find("./body[@name='follow_person']"))
             self.assertEqual(world.find("./geom[@name='ground']").get("size"), "50 20 .05")
             self.assertFalse(any(geom.get("name", "").startswith("room_") for geom in world.findall("geom")))
+
+    def test_sight_fixture_adds_shared_l2_obstacles_without_replacing_person_or_cameras(self):
+        with TemporaryDirectory() as directory:
+            sight = make_world("follow_room", "follow-sight", directory)
+            model = mujoco.MjModel.from_xml_path(str(sight))
+            data = mujoco.MjData(model)
+            mujoco.mj_forward(model, data)
+
+        self.assertEqual(model.body("base_link").name, "base_link")
+        self.assertEqual(model.body("follow_person").name, "follow_person")
+        self.assertEqual(model.camera("follow_rgbd").name, "follow_rgbd")
+        self.assertEqual(model.camera("navigation_depth").name, "navigation_depth")
+        self.assertEqual(tuple(model.geom("ground").size), (50., 20., .05))
+        for name, center, size in (
+            ("map_SightScreen", (4.65, 1.55, 1.), (.75, .125, 1.)),
+            ("map_Column", (.85, -2.25, 1.), (.3, .3, 1.)),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(model.geom(name).group.item(), 5)
+                self.assertEqual(model.geom(name).bodyid.item(), 0)
+                self.assertEqual(tuple(model.geom(name).size), size)
+                for actual, expected in zip(data.geom(name).xpos, center):
+                    self.assertAlmostEqual(actual, expected)
+        self.assertAlmostEqual(abs(data.geom("map_SightScreen").xmat[3]), 1.)
+        self.assertEqual(mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "room_wall_left"), -1)
 
     def test_route_is_float_triplets_with_a_monotonic_clock_from_zero(self):
         with TemporaryDirectory() as directory:

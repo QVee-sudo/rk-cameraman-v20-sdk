@@ -78,16 +78,16 @@ ros2 launch rk_cameraman_visual_follow visual_follow.launch.py \
 
 ### 人物遥控验收
 
-在已加载的工作站环境启动开阔地。关闭人物遥控窗口或在启动终端按 Ctrl+C 结束本次仿真并保存录包。启用 RViz 时可追加 `rviz:=true rviz_software:=true`。
+在已加载的工作站环境启动 L2 视线遮挡场。关闭人物遥控窗口或在启动终端按 Ctrl+C 结束本次仿真并保存录包。启用 RViz 时可追加 `rviz:=true rviz_software:=true`。
 
 ```bash
 ros2 launch rk_cameraman_visual_follow visual_follow.launch.py \
   model:=/path/to/yolov6n.onnx tracker_root:=/path/to/v20-tracker \
-  manual_person:=true record_bag:=true viewer:=true max_speed:=1.30 follow_speed:=1.30 \
+  scene:=follow-sight manual_person:=true record_bag:=true viewer:=true max_speed:=.70 follow_speed:=.65 \
   output_dir:=/tmp/v20-manual-new
 ```
 
-点击 **V20 F2 人物遥控** 窗口观看实时云台检测。WASD 或方向键按住移动，W 指向世界 +X，A 指向世界 +Y。松键、空格或窗口失焦时人物停止，滑条或 `[`、`]` 调节人物速度至 0.20–2.00 m/s。按 M 在录包中写入编号标记。人物速度和底盘上限可独立选择。可从 0.50 m/s 开始，逐档试人物加速、急停和转弯。
+点击 **V20 F2 人物遥控** 窗口观看实时云台检测。WASD 或方向键按住移动，W 指向世界 +X，A 指向世界 +Y。松键、空格或窗口失焦时人物减速停下，滑条或 `[`、`]` 调节人物速度至 0.20–2.00 m/s。按 M 在录包中写入编号标记。人物遥控按仿真时钟限制加速、减速和转身，步态随实走距离推进。可在 `scene:=follow-open` 的平地复跑同样的操作。
 
 面板发布 `/simulation/person/cmd_vel` 驱动仿真人物。人物真值 `/simulation/person/pose` 使用 `world` 坐标系，配合 CSV 中的全局轮轴真值评测。视觉跟随继续读取 RGB、云台反馈和自身估计里程计。录包位于输出目录的 `rosbag/`，包括图像、里程计、人物指令与位置、参考路径、代价地图、各级速度和 `/acceptance/event`。关闭后可用 `ros2 bag info /tmp/v20-manual-new/rosbag` 检查。
 

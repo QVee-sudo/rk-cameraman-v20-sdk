@@ -67,7 +67,7 @@ class PersonTeleop(Node):
         side = ttk.Frame(content, padding=(12, 0, 0, 0))
         side.grid(row=1, column=1, sticky="nw")
         ttk.Label(side, text="WASD 或方向键移动，支持同时按键", style="Teleop.TLabel").grid(sticky="w")
-        ttk.Label(side, text="松键或按空格停住人物", style="Teleop.TLabel").grid(sticky="w")
+        ttk.Label(side, text="松键或按空格让人物减速停下", style="Teleop.TLabel").grid(sticky="w")
         ttk.Label(side, text="[ / ] 调速，M 标记当前片段", style="Teleop.TLabel").grid(sticky="w")
         self.speed = tk.DoubleVar(root, speed)
         self.command_label = tk.StringVar(root)

@@ -23,8 +23,9 @@ from rk_cameraman_nav2.velocity_safety import (CONTROLLER_SPEED_TOPIC, GUIDED_ST
                                                command_limits, front_stop_m)
 
 PACKAGE = 'rk_cameraman_nav2'
-SCENES = ('flat', 'box', 'wall', 'follow-room', 'follow-open')
-FOLLOW_SCENES = ('follow-room', 'follow-open')
+MANUAL_SCENES = ('follow-open', 'follow-sight')
+FOLLOW_SCENES = ('follow-room', *MANUAL_SCENES)
+SCENES = ('flat', 'box', 'wall', *FOLLOW_SCENES)
 BOOLEAN_CHOICES = ('false', 'true')
 
 
@@ -114,8 +115,8 @@ def _setup(context):
         bridge_args.extend(['--hil', value('hil')])
     manual_person = value('manual_person') == 'true'
     if manual_person:
-        if scene != 'follow-open' or value('person_route'):
-            raise ValueError('人物遥控仅支持未指定脚本路线的 follow-open 场景')
+        if scene not in MANUAL_SCENES or value('person_route'):
+            raise ValueError('人物遥控仅支持未指定脚本路线的 follow-open 或 follow-sight')
         bridge_args.append('--manual-person')
     if value('person_route'):
         bridge_args.extend(['--person-route', value('person_route')])
