@@ -61,7 +61,7 @@ F2 继续使用云台 RGB 与同拍编码器。底盘方向由 RGB 中心射线�
 | `reference_path.py` | 从自身估计位姿生成几何参考，限制曲率，并按画面尺度选择短程预览 |
 | `follow_ros.py` | 配对 RGB 时戳的内参、估计里程计与云台光学 TF，发送路径和限速 |
 
-路径和绝对正速度上限各用一条 ROS 2 消息，使用相同源图像时戳。Nav2 在 DWB 采样前应用匹配的速度上限；Humble 的原生接口会同比收窄角速度，曲率也按此约束。空路径表示停车或等待对正。F2 的转弯使用前向弧线，纯原地对正交给后续版本验收。固定深度仍由独立导航链路采样，最终速度由安全监督器发布。 [视速租约、时效和停车说明](../rk_cameraman_nav2/README.md#轨迹契约)
+路径和绝对正速度上限分别使用 ROS 2 消息，并携带相同源图像时戳。DWB 在采样前应用匹配的限速。小偏差仍通过前向弧线修正。目标在侧面且云台接近偏航限位时，视觉发出同一位置、两个不同朝向的参考，DWB 只采样原地偏航。转向扫过的足迹仍检查局部代价地图。丢失目标时发送空路径，最终速度由安全监督器发布。 [视速租约、时效和停车说明](../rk_cameraman_nav2/README.md#轨迹契约)
 
 在加载共用环境后启动同一时钟下的联合 Demo。
 
@@ -78,17 +78,19 @@ ros2 launch rk_cameraman_visual_follow visual_follow.launch.py \
 
 ### 人物遥控验收
 
-在已加载的工作站环境启动 L2 视线遮挡场。关闭人物遥控窗口或在启动终端按 Ctrl+C 结束本次仿真并保存录包。启用 RViz 时可追加 `rviz:=true rviz_software:=true`。
+在已加载的工作站环境启动开阔地，复验直行追赶与底盘原地对正。关闭人物遥控窗口或在启动终端按 Ctrl+C 结束本次仿真并保存录包。启用 RViz 时可追加 `rviz:=true rviz_software:=true`。
 
 ```bash
 ros2 launch rk_cameraman_visual_follow visual_follow.launch.py \
   model:=/path/to/yolov6n.onnx tracker_root:=/path/to/v20-tracker \
-  scene:=follow-sight manual_person:=true record_bag:=true viewer:=true max_speed:=.70 follow_speed:=.65 \
+  scene:=follow-open manual_person:=true record_bag:=true viewer:=true \
   output_dir:=/tmp/v20-manual-new
 ```
 
-点击 **V20 F2 人物遥控** 窗口观看实时云台检测。WASD 或方向键按住移动，W 指向世界 +X，A 指向世界 +Y。松键、空格或窗口失焦时人物减速停下，滑条或 `[`、`]` 调节人物速度至 0.20–2.00 m/s。按 M 在录包中写入编号标记。人物遥控按仿真时钟限制加速、减速和转身，步态随实走距离推进。可在 `scene:=follow-open` 的平地复跑同样的操作。
+点击 **V20 F2 人物遥控** 窗口观看实时云台检测。WASD 或方向键按住移动，W 指向世界 +X，A 指向世界 +Y。松键、空格或窗口失焦时人物减速停下，滑条或 `[`、`]` 调节人物速度至 0.20–2.00 m/s。按 M 在录包中写入编号标记。人物遥控按仿真时钟限制加速、减速和转身，步态随实走距离推进。改用 `scene:=follow-sight` 可测试 L2 屏风遮挡。
 
 面板发布 `/simulation/person/cmd_vel` 驱动仿真人物。人物真值 `/simulation/person/pose` 使用 `world` 坐标系，配合 CSV 中的全局轮轴真值评测。视觉跟随继续读取 RGB、云台反馈和自身估计里程计。录包位于输出目录的 `rosbag/`，包括图像、里程计、人物指令与位置、参考路径、代价地图、各级速度和 `/acceptance/event`。关闭后可用 `ros2 bag info /tmp/v20-manual-new/rosbag` 检查。
 
-单人遥控模式优先使用原跟踪 ID。丢失后，唯一的新候选须连续三帧达到 0.60 置信度才可重锁。确认期间撤回参考，重锁后按画面尺度和方向恢复正常跟随。目标出了云台画面时，可把人物移回视野。
+遥控模式的人物框目标高度为画高的 50%，导航和视觉速度上限默认均为 1.45 m/s。框持续变小时会提前增加前进意图，小框可启用更长预览。靠近时保留短路径与减速保护。L2 屏风侧复验曾在视觉重锁后被安全层持续拦停，可用遮挡场复查该工况。
+
+单人遥控模式优先使用原跟踪 ID。短暂关联失败时可用当前帧唯一高置信且连续的检测续接。丢失后，唯一的新候选须连续三帧达到 0.60 置信度才可重锁。目标出了云台画面时，可把人物移回视野。首次启动后侧方仍未知时，先沿有观测的区域移动，待局部地图覆盖车身周围再验原地对正。

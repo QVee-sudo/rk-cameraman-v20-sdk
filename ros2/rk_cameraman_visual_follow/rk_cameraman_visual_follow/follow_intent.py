@@ -26,6 +26,7 @@ class FollowIntentSettings:
     target_height_fraction: float = .46
     size_gain_m_s: float = 4.
     size_integral_gain_m_s2: float = 2.8
+    scale_rate_gain_m: float = 0.
     closing_gain_s: float = .8
     approach_stop_s: float = .65
     max_speed_m_s: float = .30
@@ -38,19 +39,23 @@ class FollowIntentSettings:
     bearing_deadband_rad: float = .03
     turn_only_rad: float = .60
     bearing_hysteresis_rad: float = .08
+    alignment_margin_rad: float = .24
+    align_release_rad: float = .14
 
     def __post_init__(self):
         positive = (self.size_gain_m_s, self.max_speed_m_s, self.filter_tau_s,
                     self.yaw_gain_s_inv, self.max_yaw_rate_rad_s)
         if (any(not math.isfinite(value) or value <= 0. for value in positive)
                 or not 0. <= self.size_integral_gain_m_s2 < math.inf
+                or not 0. <= self.scale_rate_gain_m < math.inf
                 or not 0. <= self.closing_gain_s < math.inf
                 or not 0. <= self.approach_stop_s < math.inf
                 or not 0. < self.target_height_fraction < 1.
                 or not 0. <= self.size_stop_log < self.size_start_log < math.inf
                 or not 1. <= self.raw_size_stop_ratio < math.inf
                 or not 0. <= self.bearing_deadband_rad < self.turn_only_rad < math.pi/2
-                or not 0. <= self.bearing_hysteresis_rad < self.turn_only_rad-self.bearing_deadband_rad):
+                or not 0. <= self.bearing_hysteresis_rad < self.turn_only_rad-self.bearing_deadband_rad
+                or not self.bearing_deadband_rad < self.align_release_rad < self.alignment_margin_rad < math.pi/2):
             raise ValueError("视觉尺度、滤波或速度参数无效")
 
 
@@ -73,7 +78,7 @@ class FollowIntentController:
         self._last = FollowIntent(FollowMode.STOP, reason=reason)
         return self._last
 
-    def update(self, time_s, box_xyxy, image_size=None, intrinsics=None, base_from_optical=None):
+    def update(self, time_s, box_xyxy, image_size=None, intrinsics=None, base_from_optical=None, *, gimbal_yaw_rad=0.):
         """相机内参按 fx、fy、cx、cy 排列，旋转取同拍编码器对应的光学到车身三阶矩阵。"""
         if not math.isfinite(time_s) or time_s < 0.:
             raise ValueError("视觉帧时间无效")
@@ -104,7 +109,7 @@ class FollowIntentController:
         settings = self.settings
         previous = self._last
         height_fraction = (bottom-top)/height
-        bearing = math.atan2(lateral, forward)
+        raw_bearing = bearing = math.atan2(lateral, forward)
         dt = 0. if self._time_s is None else time_s-self._time_s
         if previous.filtered_height_fraction is None:
             filtered_height = height_fraction
@@ -120,13 +125,21 @@ class FollowIntentController:
         if self._valid_frames >= 2:
             turn_threshold = settings.turn_only_rad
             if previous.mode == FollowMode.TURN_ONLY:
-                turn_threshold -= settings.bearing_hysteresis_rad
+                turn_threshold = min(settings.align_release_rad, turn_threshold-settings.bearing_hysteresis_rad)
+            # 云台接近偏航边界且视线仍指向该侧时，提前让底盘对正。
+            # 用当前光学射线触发边界保护，转向参考保留滤波以减少抖动。
+            near_gimbal_limit = (abs(gimbal_yaw_rad) >= settings.alignment_margin_rad
+                                 and abs(raw_bearing) >= settings.alignment_margin_rad
+                                 and gimbal_yaw_rad*raw_bearing > 0. and raw_bearing*bearing > 0.)
+            at_follow_scale = (filtered_height >= settings.target_height_fraction
+                               and abs(bearing) >= settings.alignment_margin_rad)
             yaw_error = math.copysign(max(0., abs(bearing)-settings.bearing_deadband_rad), bearing)
             steer = math.copysign(min(settings.max_yaw_rate_rad_s, settings.yaw_gain_s_inv*abs(yaw_error)), yaw_error)
             growth = math.log(filtered_height/previous.filtered_height_fraction)/dt
             approach = previous.speed_m_s > .45 or previous.reason == "SCALE_APPROACH_STOP"
-            if abs(bearing) >= turn_threshold:
-                mode, reason, yaw_rate = FollowMode.TURN_ONLY, "ALIGNMENT_REQUIRED", steer
+            if abs(bearing) >= turn_threshold or near_gimbal_limit or at_follow_scale:
+                mode, yaw_rate = FollowMode.TURN_ONLY, steer
+                reason = "GIMBAL_YAW_MARGIN" if near_gimbal_limit else "ALIGNMENT_REQUIRED"
             elif (approach and growth > .14
                     and math.log(settings.target_height_fraction/height_fraction) <= settings.approach_stop_s*growth):
                 reason = "SCALE_APPROACH_STOP"
@@ -135,20 +148,24 @@ class FollowIntentController:
                 size_error = math.log(settings.target_height_fraction/filtered_height)
                 moving = previous.mode == FollowMode.FOLLOW
                 reason = "SCALE_HOLD"
+                # 框正在变小就提前跟进，框迅速变大就收回速度。保留小速率死区排除步态抖动。
+                scale_rate = math.copysign(max(0., abs(growth)-.12), growth)
+                scale_correction = max(-.65, min(.65, -settings.scale_rate_gain_m*scale_rate))
+                departing = scale_correction > 0. and size_error > settings.size_stop_log
                 # 瞬间框高小幅波动先经过滤波，显著过大则当帧撤销。
                 scale_allows_motion = (filtered_height < settings.target_height_fraction
                                        and height_fraction < settings.raw_size_stop_ratio*settings.target_height_fraction)
-                if scale_allows_motion and (moving or size_error > settings.size_start_log):
+                if scale_allows_motion and (moving or departing or size_error > settings.size_start_log):
                     error = size_error-settings.size_stop_log
                     proportional = settings.size_gain_m_s*error
                     # 仅积分图像尺度误差，补偿跟随移动目标时的稳态构图偏差。
                     # 正向限幅时停止继续积累，失观测或到位后清除历史量。
-                    if error < 0. or proportional+self._size_integral < settings.max_speed_m_s:
+                    if error < 0. or proportional+self._size_integral+scale_correction < settings.max_speed_m_s:
                         correction = self._size_integral + settings.size_integral_gain_m_s2*error*dt
                         self._size_integral = max(0., min(settings.max_speed_m_s, correction))
                     # 人物框变大时提前收回前进量。使用滤波后的对数尺度变化率，
                     # 保持接近时的减速判据独立于人物的真实距离。
-                    goal = (proportional+self._size_integral)/(1.+settings.closing_gain_s*max(0., growth))
+                    goal = (proportional+self._size_integral+scale_correction)/(1.+settings.closing_gain_s*max(0., growth))
                     speed = max(0., min(settings.max_speed_m_s, goal))*math.cos(bearing)
                     if speed > 0.:
                         mode, reason, yaw_rate = FollowMode.FOLLOW, "FOLLOWING", steer

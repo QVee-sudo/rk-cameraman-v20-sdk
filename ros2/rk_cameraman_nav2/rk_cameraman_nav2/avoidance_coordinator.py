@@ -70,6 +70,23 @@ def changed_in_front(previous, new, current):
     return bool(np.max(np.min(distances, axis=1)) >= .28)
 
 
+def pose_yaw(pose):
+    return 2*math.atan2(pose[5], pose[6])
+
+
+def heading_change(start, goal):
+    return math.remainder(goal-start, math.tau)
+
+
+def alignment_yaw(geometry):
+    """视觉的纯对正路径是同一点上的起始角和期望角。"""
+    if len(geometry) == 2 and geometry[0][:2] == geometry[1][:2]:
+        start, goal = map(pose_yaw, geometry)
+        if .025 <= abs(heading_change(start, goal)) <= .70:
+            return goal
+    return None
+
+
 class AvoidanceCoordinator(Node):
     def __init__(self, args, log):
         super().__init__("avoidance_coordinator")
@@ -106,6 +123,8 @@ class AvoidanceCoordinator(Node):
         self.path = None
         self.geometry = self.submitted_geometry = ()
         self.guide_path = self.map = self.pose_xy = None
+        self.alignment = None
+        self.pose_yaw = self.odom_speed = 0.
         self.guide_status = "REFERENCE_CLEAR"
         self.guide_at = self.map_at = self.submitted_at = -math.inf
         self.guide_mode = None
@@ -161,10 +180,12 @@ class AvoidanceCoordinator(Node):
             self.odom = Timed(monotonic(), msg.header.frame_id == "odom"
                               and msg.child_frame_id == "base_footprint"
                               and all(map(math.isfinite, (p.x, p.y, q.z, q.w, msg.twist.twist.linear.x,
-                                                         msg.twist.twist.angular.z))))
+                                                         msg.twist.twist.linear.y, msg.twist.twist.angular.z))))
             self.odom_stamp = tick
             if self.odom.valid:
                 self.pose_xy = (p.x, p.y)
+                self.pose_yaw = 2*math.atan2(q.z, q.w)
+                self.odom_speed = math.hypot(msg.twist.twist.linear.x, msg.twist.twist.linear.y)
 
     def receive_map(self, msg):
         if msg.header.frame_id == "odom" and msg.info.resolution > 0.:
@@ -225,9 +246,9 @@ class AvoidanceCoordinator(Node):
         geometry = path_geometry(path)
         value = ns(path.header.stamp)
         if self.visual_reference is not None:
-            # 零平移的路径无法进入当前 Nav2 局部引导，停止时发布空路径。
             moving = geometry and any(item[:2] != geometry[0][:2] for item in geometry[1:])
-            self.receive_visual_reference(value, path=(path, geometry) if moving else None)
+            self.receive_visual_reference(value, path=(path, geometry)
+                                          if moving or alignment_yaw(geometry) is not None else None)
             return
         if not geometry:
             self.reference = Timed(monotonic(), False)
@@ -254,6 +275,7 @@ class AvoidanceCoordinator(Node):
             self.reference_stamp = stamp
             self.reference = Timed(now, False)
             self.path, self.geometry, self.guide_path = None, (), None
+            self.alignment = None
             self.guide_at = -math.inf
             self.detour_side = 0.
             self.goal_serial += 1
@@ -261,9 +283,20 @@ class AvoidanceCoordinator(Node):
             self.clear_commands()
             self.velocity_pub.publish(Twist())
         elif lease.matched and lease.stamp > self.reference_stamp:
+            path, geometry = lease.path
+            alignment = alignment_yaw(geometry)
+            if (alignment is None) != (self.alignment is None):
+                # 控制器类型切换时不沿用旧轨迹及其未处理的回调。
+                self.goal_serial += 1
+                self.reconcile_goal(False)
+                self.clear_commands()
+                self.guide_path = None
+                self.guide_at = -math.inf
+                self.detour_side = 0.
+                self.velocity_pub.publish(Twist())
             self.reference_stamp = lease.stamp
             self.reference = Timed(lease.received)
-            self.path, self.geometry = lease.path
+            self.path, self.geometry, self.alignment = path, geometry, alignment
 
     def clear_commands(self):
         self.raw = Timed()
@@ -287,9 +320,16 @@ class AvoidanceCoordinator(Node):
             if self.guided and self.submitted_geometry and self.guide_mode == self.guide_status:
                 if now-self.submitted_at < .40:
                     return
-                if not self.goal_aborted and not changed_in_front(self.submitted_geometry, geometry, self.pose_xy):
+                if self.alignment is not None:
+                    previous_yaw = pose_yaw(self.submitted_geometry[-1])
+                    changed = abs(heading_change(previous_yaw, self.alignment)) >= .09
+                else:
+                    changed = changed_in_front(self.submitted_geometry, geometry, self.pose_xy)
+                if not self.goal_aborted and not changed:
                     return
-            goal = FollowPath.Goal(path=path, controller_id="FollowPath", goal_checker_id="goal_checker")
+            controller, checker = (("FollowPath", "goal_checker") if self.alignment is None
+                                   else ("Align", "alignment_checker"))
+            goal = FollowPath.Goal(path=path, controller_id=controller, goal_checker_id=checker)
             self.submitted_geometry = geometry
             self.submitted_at = now
             self.guide_mode = self.guide_status
@@ -335,6 +375,13 @@ class AvoidanceCoordinator(Node):
             self.guide_path = None
             self.guide_status = "MAP_UNAVAILABLE"
             return
+        if self.alignment is not None:
+            centered = math.dist(self.pose_xy, self.geometry[0][:2]) <= .09
+            ready = centered and self.odom_speed <= .08
+            self.guide_path = self.path if ready else None
+            self.guide_status = "VISUAL_ALIGNMENT" if ready else "ALIGNMENT_WAIT_STOP"
+            self.publish_guide()
+            return
         if now-self.guide_at < .20:
             return
         self.guide_at = now
@@ -360,6 +407,9 @@ class AvoidanceCoordinator(Node):
                 pose.pose.orientation = Quaternion(z=math.sin(yaw*.5), w=math.cos(yaw*.5))
                 poses.append(pose)
             self.guide_path = RosPath(header=header, poses=poses)
+        self.publish_guide()
+
+    def publish_guide(self):
         self.guidance_pub.publish(self.guide_path or RosPath(header=Header(stamp=self.clock.clock, frame_id="odom")))
 
     def freshness(self, now):
@@ -407,6 +457,9 @@ class AvoidanceCoordinator(Node):
             # Humble 的绝对限速达到底层上限时不会重置先前的较低值，百分比模式可明确写回 100%。
             percent = 100.*(limits[0]/self.velocity_limits[0])
             self.speed_limit_pub.publish(SpeedLimit(header=lease.path[0].header, percentage=True, speed_limit=percent))
+        speed_limit = limits[0] if lease is not None and paired and fresh_path else ""
+        if self.alignment is not None:
+            limits = (0., limits[1])
         if paired or not fresh_path:
             if self.guided and fresh_path:
                 self.update_guide(now)
@@ -417,8 +470,7 @@ class AvoidanceCoordinator(Node):
                 signal = State.REFERENCE_LIMIT_PENDING
             elif not supported_velocity(self.raw_velocity, limits):
                 signal = State.REFERENCE_LIMIT_EXCEEDED
-        final = (filter_velocity(signal, self.filtered_velocity, self.raw_velocity, limits)
-                 if self.goal_active else (0., 0.))
+        final = self.safe_velocity(signal, limits)
         velocity = Twist()
         velocity.linear.x, velocity.angular.z = final
         self.velocity_pub.publish(velocity)
@@ -438,6 +490,8 @@ class AvoidanceCoordinator(Node):
                 reason = "COMMAND_MISMATCH"
             elif any(self.raw_velocity):
                 reason = "COLLISION_MONITOR_STOP"
+            elif self.alignment is not None and abs(heading_change(self.pose_yaw, self.alignment)) > .06:
+                reason = "ALIGNMENT_BLOCKED"
             else:
                 reason = "PLANNER_ZERO"
         elif signal == State.COMMAND_STALE:
@@ -455,7 +509,6 @@ class AvoidanceCoordinator(Node):
             candidates = len(self.evaluation.twists)
         fields = dict(state=state, reason=reason, reference_stamp_ns=self.reference_stamp,
                       trajectory_valid=str(valid).lower(), candidates=candidates, guidance=self.guide_status)
-        speed_limit = limits[0] if lease is not None and paired and fresh_path else ""
         if lease is not None:
             fields["visual_speed_limit_m_s"] = speed_limit
         self.diagnostic_pub.publish(DiagnosticArray(header=header, status=[DiagnosticStatus(
@@ -472,6 +525,17 @@ class AvoidanceCoordinator(Node):
                            now-self.depth.received, now-self.obstacles.received, self.obstacles_stamp/1e9,
                            speed_limit))
         self.log_file.flush()
+
+    def safe_velocity(self, signal, limits):
+        if not self.goal_active:
+            return 0., 0.
+        velocity = filter_velocity(signal, self.filtered_velocity, self.raw_velocity, limits)
+        if self.alignment is None:
+            return velocity
+        error = heading_change(self.pose_yaw, self.alignment)
+        if velocity[1]*error > 0. and abs(error) > .025:
+            return 0., velocity[1]
+        return 0., 0.
 
 
 def main():

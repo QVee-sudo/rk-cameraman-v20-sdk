@@ -164,12 +164,16 @@ def main():
     parser.add_argument("--annotated", action="store_true", help="发布叠加检测框与构图中心的 RGB")
     parser.add_argument("--follow-log", type=Path, help="启用 F2 并在此处新建视觉参考 CSV")
     parser.add_argument("--follow-speed", type=float, default=.50, help="视觉跟随速度上限，m/s")
+    parser.add_argument("--target-height-fraction", type=float, default=.46, help="期望的人物框高度占比")
+    parser.add_argument("--scale-rate-gain", type=float, default=0., help="框高变化率到前进速度的反馈增益")
     parser.add_argument("--navigation-speed", type=float, default=1.30, help="导航配置的速度上限，m/s")
     parser.add_argument("--single-person-reacquire", action="store_true", help="允许单人仿真确认唯一新 ID 后重锁")
     args = parser.parse_args(remove_ros_args()[1:])
     if args.follow_log and (args.observe_only or not .2 <= args.navigation_speed <= 3.
-                            or not 0. < args.follow_speed <= args.navigation_speed):
-        parser.error("F2 需要启用云台，且 0 < follow-speed <= navigation-speed，导航上限为 0.2–3 m/s")
+                            or not 0. < args.follow_speed <= args.navigation_speed
+                            or not 0. < args.target_height_fraction < 1.
+                            or not 0. <= args.scale_rate_gain < math.inf):
+        parser.error("F2 需要启用云台、有效的画高占比、0 < follow-speed <= navigation-speed，导航上限为 0.2–3 m/s")
     detector = PersonTracker(args.model.expanduser(), args.tracker_root.expanduser(),
                              single_person_reacquire=args.single_person_reacquire)
     stopping = False
@@ -190,11 +194,14 @@ def main():
             from .reference_path import ReferencePathSettings
 
             follow_log = stack.enter_context(args.follow_log.open("x", newline="", encoding="utf-8"))
-            settings = FollowIntentSettings(max_speed_m_s=args.follow_speed)
+            settings = FollowIntentSettings(max_speed_m_s=args.follow_speed,
+                                            target_height_fraction=args.target_height_fraction,
+                                            scale_rate_gain_m=args.scale_rate_gain)
             path_settings = ReferencePathSettings(max_curvature_rad_m=.35/args.navigation_speed)
 
             def reference_factory(node):
-                return VisualReference(node, settings, path_settings, follow_log)
+                return VisualReference(node, settings, path_settings, follow_log,
+                                       navigation_speed_m_s=args.navigation_speed)
 
         rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
         try:

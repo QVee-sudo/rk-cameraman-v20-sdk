@@ -20,6 +20,12 @@ def observe(controller, time_s, height=.30, u=160., rotation=OPTICAL_TO_BODY):
     return controller.update(time_s, box(height, u), IMAGE, K, rotation)
 
 
+def observe_side(controller, time_s, camera_angle, gimbal_yaw, height=.50):
+    rotation = ((math.sin(camera_angle), 0., math.cos(camera_angle)),
+                (-math.cos(camera_angle), 0., math.sin(camera_angle)), (0., -1., 0.))
+    return controller.update(time_s, box(height), IMAGE, K, rotation, gimbal_yaw_rad=gimbal_yaw)
+
+
 class FollowIntentTests(unittest.TestCase):
     def test_gimbal_feedback_and_optical_pixel_sign(self):
         tracker = FollowIntentController()
@@ -77,6 +83,34 @@ class FollowIntentTests(unittest.TestCase):
         self.assertEqual(result.speed_m_s, 0.)
         self.assertAlmostEqual(result.yaw_rate_rad_s, -.35)
 
+    def test_nearby_target_starts_body_alignment_before_gimbal_yaw_limit(self):
+        tracker = FollowIntentController(FollowIntentSettings(filter_tau_s=.001))
+        observe_side(tracker, .2, .26, .25)
+        align = observe_side(tracker, .4, .26, .25)
+        self.assertEqual(align.reason, "GIMBAL_YAW_MARGIN")
+        self.assertIs(align.mode, FollowMode.TURN_ONLY)
+        self.assertEqual(align.speed_m_s, 0.)
+        self.assertGreater(align.yaw_rate_rad_s, 0.)
+        self.assertIs(observe_side(tracker, .6, .18, .12).mode, FollowMode.TURN_ONLY)
+        self.assertIs(observe_side(tracker, .8, .12, .08).mode, FollowMode.STOP)
+
+    def test_normal_turn_and_lost_target_do_not_trigger_alignment(self):
+        tracker = FollowIntentController(FollowIntentSettings(filter_tau_s=.001))
+        observe_side(tracker, .2, -.26, -.12, height=.30)
+        self.assertIs(observe_side(tracker, .4, -.26, -.12, height=.30).mode, FollowMode.FOLLOW)
+        self.assertIs(observe_side(tracker, .6, -.27, -.25).mode, FollowMode.TURN_ONLY)
+        lost = tracker.update(.8, None)
+        self.assertIs(lost.mode, FollowMode.STOP)
+        self.assertEqual((lost.speed_m_s, lost.yaw_rate_rad_s), (0., 0.))
+
+    def test_close_off_axis_target_is_aligned_while_camera_still_has_margin(self):
+        tracker = FollowIntentController()
+        observe_side(tracker, .2, .30, .10, height=.55)
+        target = observe_side(tracker, .4, .30, .10, height=.55)
+        self.assertIs(target.mode, FollowMode.TURN_ONLY)
+        self.assertEqual(target.speed_m_s, 0.)
+        self.assertGreater(target.yaw_rate_rad_s, 0.)
+
     def test_timeout_and_clock_rewind_restart_acquisition(self):
         tracker = FollowIntentController()
         observe(tracker, .2)
@@ -124,6 +158,28 @@ class FollowIntentTests(unittest.TestCase):
                                    observe(proportional, time, .35).speed_m_s)
         self.assertLess(observe(slow_on_close, .6, .40).speed_m_s,
                         observe(proportional, .6, .40).speed_m_s)
+
+    def test_retreating_box_starts_chasing_before_static_size_threshold(self):
+        moving_target = FollowIntentController(FollowIntentSettings(
+            target_height_fraction=.50, max_speed_m_s=1.45, scale_rate_gain_m=1.5))
+        fixed_threshold = FollowIntentController(FollowIntentSettings(
+            target_height_fraction=.50, max_speed_m_s=1.45))
+        for controller in (moving_target, fixed_threshold):
+            observe(controller, .0, .50)
+            self.assertIs(observe(controller, .2, .497).mode, FollowMode.STOP)
+        self.assertIs(observe(fixed_threshold, .4, .45).mode, FollowMode.STOP)
+        self.assertGreater(observe(moving_target, .4, .45).speed_m_s, .2)
+        self.assertEqual(moving_target.update(.6, None).speed_m_s, 0.)
+
+    def test_scale_rate_brakes_when_the_box_grows(self):
+        damped = FollowIntentController(FollowIntentSettings(
+            target_height_fraction=.50, max_speed_m_s=1.45, scale_rate_gain_m=1.5, approach_stop_s=0.))
+        baseline = FollowIntentController(FollowIntentSettings(
+            target_height_fraction=.50, max_speed_m_s=1.45, approach_stop_s=0.))
+        for controller in (damped, baseline):
+            observe(controller, .0, .37)
+            observe(controller, .2, .37)
+        self.assertLess(observe(damped, .4, .41).speed_m_s, observe(baseline, .4, .41).speed_m_s)
 
     def test_fast_visual_approach_retracts_path_before_the_box_reaches_target(self):
         tracker = FollowIntentController(FollowIntentSettings(max_speed_m_s=1.3, filter_tau_s=.1))

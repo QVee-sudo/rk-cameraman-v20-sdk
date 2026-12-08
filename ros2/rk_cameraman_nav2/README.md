@@ -62,7 +62,9 @@ ros2 run rk_cameraman_nav2 reference_path_publisher --goal-x 12
 | `/avoidance/status` | `diagnostic_msgs/DiagnosticArray` | 执行状态、停车原因、参考时间戳和引导状态 |
 | `/cmd_vel` | `geometry_msgs/Twist` | 发给底盘的最终速度。线速度为 m/s，角速度为 rad/s。上游可订阅做反馈 |
 
-用 `reference:=visual` 启用路径与视觉限速配对模式。上游同时向 `/avoidance/reference_speed_limit` 发布 `nav2_msgs/SpeedLimit`。两条消息共用同一个递增的 `odom` 头部时戳，限速为正值 m/s，`percentage=false`。上游发布空路径表示停止，包括跟随丢失及当前需原地转向的情形。视觉模式的底盘转向通过行进弧线完成。路径缺少同拍限速、限速失效或超时也进入停止状态。
+用 `reference:=visual` 启用路径与视觉限速配对模式。上游同时向 `/avoidance/reference_speed_limit` 发布 `nav2_msgs/SpeedLimit`。两条消息共用同一个递增的 `odom` 头部时戳，限速为正值 m/s，`percentage=false`。空路径表示停止，包括跟随丢失。缺少同拍限速、限速失效或超时也进入停止状态。
+
+原地对正在当前轮轴中心发送两个同位置的平面位姿，第一个是现有朝向，第二个是期望朝向，配套正限速取系统前进上限以保留偏航速度范围。车速降到 0.08 m/s 以内后，DWB 的 `Align` 候选只采样偏航，碰撞过滤和最终指令时效仍生效。安全监督器在对正期间将线速度保持为零。DWB 对足迹扫掠的未知区仍按不可通行处理。
 
 协调器取视觉和系统限速的最小值，并以该值占系统上限的正百分比向 Controller Server 下发。Humble DWB 在候选生成阶段按比例限制前进和偏航速度。Humble 的 `SpeedLimit=0` 表示解除限速，协调器在接收到该值作为视觉约束时使路径作废。最终安全监督器对规划过渡期越限和碰撞监控器的停止请求输出零速度。 [Humble DWB 运动约束源码](https://api.nav2.org/nav2-humble/html/kinematic__parameters_8cpp_source.html)
 

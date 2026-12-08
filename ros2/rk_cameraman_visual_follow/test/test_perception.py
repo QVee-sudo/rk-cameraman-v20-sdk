@@ -40,3 +40,46 @@ class TargetLockTests(unittest.TestCase):
         self.assertIsNone(target.select([reacquired]))
         self.assertEqual(target.select([reacquired, original]), original)
         self.assertIsNone(target.select([reacquired]))
+
+    def test_single_person_bridges_up_to_three_current_detector_frames(self):
+        original = TrackedPerson(4, .91, (80., 20., 160., 180.))
+        target = TargetLock(single_person_reacquire=True)
+        target.select([original])
+        for offset in (5., 10., 15.):
+            box = (80.+offset, 20., 160.+offset, 180.)
+            self.assertEqual(target.select([], [box], [.92]), TrackedPerson(4, .92, box))
+        self.assertIsNone(target.select([], [(100., 20., 180., 180.)], [.92]))
+        self.assertEqual(target.select([original]), original)
+        self.assertEqual(target.select([], [original.xyxy], [.92]).track_id, 4)
+
+    def test_detector_bridge_rejects_ambiguous_missing_or_discontinuous_observations(self):
+        original = TrackedPerson(4, .91, (80., 20., 160., 180.))
+        cases = (
+            ([], []),
+            ([original.xyxy]*2, [.92]*2),
+            ([original.xyxy], [.69]),
+            ([(210., 20., 300., 180.)], [.92]),
+            ([(100., 70., 140., 130.)], [.92]),
+        )
+        for boxes, scores in cases:
+            with self.subTest(boxes=boxes, scores=scores):
+                target = TargetLock(single_person_reacquire=True)
+                target.select([original])
+                self.assertIsNone(target.select([], boxes, scores))
+                self.assertIsNone(target.select([], [original.xyxy], [.92]))
+
+    def test_confirmed_tracker_identity_replaces_the_detector_bridge(self):
+        original = TrackedPerson(4, .91, (80., 20., 160., 180.))
+        candidate = TrackedPerson(7, .87, (90., 20., 170., 180.))
+        target = TargetLock(single_person_reacquire=True)
+        self.assertIsNone(target.select([], [candidate.xyxy], [.92]))
+        self.assertEqual(target.select([original]), original)
+        for _ in range(2):
+            self.assertEqual(target.select([candidate], [candidate.xyxy], [.92]).track_id, 4)
+        self.assertEqual(target.select([candidate], [candidate.xyxy], [.92]), candidate)
+
+    def test_detector_bridge_disabled_for_default_target_lock(self):
+        original = TrackedPerson(4, .91, (80., 20., 160., 180.))
+        target = TargetLock()
+        target.select([original])
+        self.assertIsNone(target.select([], [original.xyxy], [.92]))

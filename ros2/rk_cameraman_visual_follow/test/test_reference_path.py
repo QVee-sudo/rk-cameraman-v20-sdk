@@ -6,10 +6,20 @@ from rk_cameraman_visual_follow.reference_path import ReferencePathSettings, bui
 
 
 class ReferencePathTests(unittest.TestCase):
-    def test_no_position_reference_for_stop_or_turn_only(self):
+    def test_no_reference_for_stop_or_turn_without_current_bearing(self):
         self.assertEqual(build_reference_path((2., 1., .4), FollowIntent(FollowMode.STOP)), ())
         self.assertEqual(
             build_reference_path((2., 1., .4), FollowIntent(FollowMode.TURN_ONLY, .0, .35)), ())
+
+    def test_alignment_preserves_position_and_wraps_bounded_orientation(self):
+        initial = (2., 1., 3.)
+        for bearing, expected in ((.92, .65), (-.32, -.32)):
+            intent = FollowIntent(FollowMode.TURN_ONLY, .0, math.copysign(.35, bearing), bearing)
+            path = build_reference_path(initial, intent)
+            self.assertEqual(len(path), 2)
+            self.assertEqual(path[0], initial)
+            self.assertEqual(path[-1][:2], initial[:2])
+            self.assertAlmostEqual(math.remainder(path[-1][2]-initial[2], math.tau), expected)
 
     def test_straight_path_has_a_plan_horizon_even_at_low_speed(self):
         path = build_reference_path((1., 2., math.pi/2), FollowIntent(FollowMode.FOLLOW, .10))
@@ -51,3 +61,11 @@ class ReferencePathTests(unittest.TestCase):
         near_path = build_reference_path((0., 0., 0.), near)
         self.assertGreaterEqual(far_path[-1][0]-near_path[-1][0], .45)
         self.assertLessEqual(near_path[-1][0], 2.05)
+
+    def test_fast_far_target_has_room_for_dwb_prediction_without_extending_near_path(self):
+        far = FollowIntent(FollowMode.FOLLOW, 1.45, height_fraction=.27)
+        middle = FollowIntent(FollowMode.FOLLOW, 1.45, height_fraction=.37)
+        near = FollowIntent(FollowMode.FOLLOW, 1.45, height_fraction=.50)
+        self.assertGreaterEqual(build_reference_path((0., 0., 0.), far)[-1][0], 3.45)
+        self.assertAlmostEqual(build_reference_path((0., 0., 0.), middle)[-1][0], 2.53)
+        self.assertLessEqual(build_reference_path((0., 0., 0.), near)[-1][0], 2.05)

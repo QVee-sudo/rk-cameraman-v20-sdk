@@ -14,7 +14,7 @@ from sensor_msgs.msg import CameraInfo
 from std_msgs.msg import Header
 from tf2_ros import Buffer, TransformException, TransformListener
 
-from .follow_intent import FollowIntentController
+from .follow_intent import FollowIntentController, FollowMode
 from .reference_path import build_reference_path
 
 
@@ -39,9 +39,10 @@ def publish_reference(path_pub, limit_pub, stamp, poses, cap):
 
 
 class VisualReference:
-    def __init__(self, node, settings, path_settings, stream):
+    def __init__(self, node, settings, path_settings, stream, *, navigation_speed_m_s):
         self.controller = FollowIntentController(settings)
         self.path_settings = path_settings
+        self.navigation_speed_m_s = navigation_speed_m_s
         self.buffer = Buffer(cache_time=Duration(seconds=1.))
         self.listener = TransformListener(self.buffer, node)
         self.intrinsics = {}
@@ -102,9 +103,15 @@ class VisualReference:
         time_s = stamp.sec+stamp.nanosec/1e9
         if frame_fresh and frame is not None:
             intent = self.controller.update(time_s, target.xyxy if target else None, (image.width, image.height),
-                                            frame.intrinsics, frame.base_from_optical)
+                                            frame.intrinsics, frame.base_from_optical, gimbal_yaw_rad=angles[0])
             path = build_reference_path(frame.pose, intent, self.path_settings)
-            speed_cap = intent.speed_m_s if path else 0.
+            # 向下量化到 cm/s，防止满速时微小视线变化反复让上一拍 DWB 指令越限。
+            speed_cap = math.floor(intent.speed_m_s*100.+1e-9)/100. if path else 0.
+            # 原地对正没有线速度。导航凭静止路径限制采样，正限速保留偏航权限。
+            if path and intent.mode == FollowMode.TURN_ONLY:
+                speed_cap = self.navigation_speed_m_s
+            if speed_cap == 0.:
+                path = ()
             metrics = (intent.mode.value, intent.reason, target.track_id if target else "",
                        intent.height_fraction, intent.filtered_height_fraction, intent.bearing_rad, *angles,
                        intent.speed_m_s, intent.yaw_rate_rad_s)

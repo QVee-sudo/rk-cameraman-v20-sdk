@@ -1,4 +1,4 @@
-"""由自身里程计和跟随意图生成前向二维参考几何。"""
+"""由自身里程计和跟随意图生成平面参考几何。"""
 from dataclasses import dataclass
 import math
 
@@ -15,20 +15,30 @@ class ReferencePathSettings:
     large_box_fraction: float = .43
     spacing_m: float = .10
     max_curvature_rad_m: float = .35/1.30
+    max_alignment_yaw_rad: float = .65
 
     def __post_init__(self):
         values = (self.horizon_s, self.min_length_m, self.max_length_m,
                   self.spacing_m, self.max_curvature_rad_m)
         if (any(not math.isfinite(value) or value <= 0. for value in values)
                 or self.min_length_m > self.max_length_m or not 0. <= self.additional_preview_m < math.inf
-                or not 0. < self.small_box_fraction < self.large_box_fraction < 1.):
-            raise ValueError("参考路径时域、长度、采样间隔或曲率无效")
+                or not 0. < self.small_box_fraction < self.large_box_fraction < 1.
+                or not 0. < self.max_alignment_yaw_rad <= math.pi/2):
+            raise ValueError("参考路径时域、长度、采样间隔、曲率或对正角度无效")
 
 
 def build_reference_path(pose: tuple[float, float, float], intent: FollowIntent, settings=ReferencePathSettings()):
-    """从 odom 车身姿态展开直线或限曲率弧线，结果为米和弧度。"""
+    """从 odom 位姿生成原地对正、直线或受限弧线参考，使用米与弧度。"""
+    if intent.mode == FollowMode.TURN_ONLY:
+        if not intent.bearing_rad or not math.isfinite(intent.bearing_rad) or intent.speed_m_s != 0.:
+            return ()
+        if not all(map(math.isfinite, pose)):
+            raise ValueError("里程计无效")
+        x, y, heading = pose
+        limit = settings.max_alignment_yaw_rad
+        delta = min(limit, max(-limit, intent.bearing_rad))
+        return (pose, (x, y, math.remainder(heading+delta, math.tau)))
     if intent.mode != FollowMode.FOLLOW or intent.speed_m_s <= 0.:
-        # 零速与待对正均撤回参考。避免通过重叠路径点要求 DWB 原地转向。
         return ()
     start_x, start_y, heading = pose
     if not all(map(math.isfinite, (*pose, intent.speed_m_s, intent.yaw_rate_rad_s))):
@@ -38,7 +48,10 @@ def build_reference_path(pose: tuple[float, float, float], intent: FollowIntent,
     # 此处调整的是规划视距，几何路径的起点始终取机器人自己的里程计。
     height = intent.height_fraction if intent.height_fraction is not None else settings.large_box_fraction
     preview = (settings.large_box_fraction-height)/(settings.large_box_fraction-settings.small_box_fraction)
-    length_limit = settings.max_length_m+settings.additional_preview_m*max(0., min(1., preview))
+    # 高速预览只给远小框。中等框仍保持原长度，避免局部引导把前方人物当作绕行目标。
+    far_weight = max(0., min(1., (settings.small_box_fraction-height)/.06))
+    fast_preview = far_weight*min(.80, 1.7*max(0., intent.speed_m_s-1.))
+    length_limit = settings.max_length_m+settings.additional_preview_m*max(0., min(1., preview))+fast_preview
     length = min(length_limit, max(settings.min_length_m, intent.speed_m_s*settings.horizon_s))
     requested_curvature = intent.yaw_rate_rad_s/intent.speed_m_s
     # Humble 的绝对速度上限同时按比例缩放偏航速度，曲率须落在同一采样包络内。

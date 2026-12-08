@@ -25,12 +25,16 @@ def setup(context):
         raise ValueError("请指定 YOLOv6n ONNX 文件和 SparseTrack 运行时目录")
     share = get_package_share_path(PACKAGE)
     manual = get("manual_person") == "true"
+    target_height = float(get("target_height_fraction") or (".50" if manual else ".46"))
+    if not 0. < target_height < 1.:
+        raise ValueError("人物框高度占比须在 0 到 1 之间")
     route = get("person_route")
     if manual and route:
         raise ValueError("人物遥控和脚本路线只能选择一种")
     if not manual and not route:
         route = str(share/"config/open_follow_route.json")
-    vision_speed, nav_speed = float(get("follow_speed")), float(get("max_speed"))
+    nav_speed = float(get("max_speed") or ("1.45" if manual else ".65"))
+    vision_speed = float(get("follow_speed") or (str(nav_speed) if manual else ".60"))
     if not .2 <= nav_speed <= 3. or not 0. < vision_speed <= nav_speed:
         raise ValueError("要求 0 < follow_speed <= max_speed，且 max_speed 在 0.2–3 m/s")
     output = Path(get("output_dir")).expanduser().resolve() if get("output_dir") else Path(mkdtemp(prefix="v20-follow-"))
@@ -54,10 +58,10 @@ def setup(context):
     follow_args = [
         "--model", str(model), "--tracker-root", str(tracker), "--annotated", "--log", str(output/"vision.csv"),
         "--follow-log", str(output/"follow.csv"), "--follow-speed", str(vision_speed),
-        "--navigation-speed", str(nav_speed),
+        "--navigation-speed", str(nav_speed), "--target-height-fraction", str(target_height),
     ]
     if manual:
-        follow_args.append("--single-person-reacquire")
+        follow_args.extend(["--single-person-reacquire", "--scale-rate-gain", "1.5"])
     follow = Node(package=PACKAGE, executable="visual_gimbal_tracker", output="log", arguments=follow_args)
 
     def on_exit(event, context):
@@ -94,8 +98,9 @@ def generate_launch_description():
         DeclareLaunchArgument("scene", default_value="follow-open", choices=("follow-open", "follow-sight")),
         DeclareLaunchArgument("manual_person", default_value="false", choices=("false", "true")),
         DeclareLaunchArgument("record_bag", default_value="false", choices=("false", "true")),
-        DeclareLaunchArgument("max_speed", default_value=".65"),
-        DeclareLaunchArgument("follow_speed", default_value=".60"),
+        DeclareLaunchArgument("max_speed", default_value="", description="导航速度上限，遥控默认 1.45 m/s"),
+        DeclareLaunchArgument("follow_speed", default_value="", description="视觉速度上限，遥控默认等于导航上限"),
+        DeclareLaunchArgument("target_height_fraction", default_value="", description="人物框高度占比，遥控默认 0.50"),
         DeclareLaunchArgument("viewer", default_value="false", choices=("false", "true")),
         DeclareLaunchArgument("rviz", default_value="false", choices=("false", "true")),
         DeclareLaunchArgument("rviz_software", default_value="false", choices=("false", "true")),

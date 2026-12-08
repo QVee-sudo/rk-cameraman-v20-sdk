@@ -3,8 +3,12 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
-from rk_cameraman_nav2.avoidance_coordinator import AvoidanceCoordinator
-from rk_cameraman_nav2.velocity_safety import InputTimeouts, Timed, VisualReferenceLease, visual_velocity_limits
+from rk_cameraman_nav2.avoidance_coordinator import AvoidanceCoordinator, alignment_yaw
+from rk_cameraman_nav2.velocity_safety import InputTimeouts, State, Timed, VisualReferenceLease, visual_velocity_limits
+
+
+def point(x=0., yaw=0.):
+    return x, 0., 0., 0., 0., math.sin(yaw/2), math.cos(yaw/2)
 
 
 class VisualSpeedTests(unittest.TestCase):
@@ -59,7 +63,7 @@ class VisualSpeedTests(unittest.TestCase):
             guided=True, geometry=(0, 1), submitted_geometry=(0, 1), goal=goal, pending=pending,
             goal_active=True, goal_reached=False, goal_aborted=False, goal_serial=7, clock_rewound=False,
             raw=Timed(1.), filtered=Timed(1.), raw_velocity=(.3, 0.), filtered_velocity=(.3, 0.),
-            velocity_pub=velocity_pub,
+            velocity_pub=velocity_pub, alignment=None,
         )
         coordinator.reconcile_goal = lambda fresh: AvoidanceCoordinator.reconcile_goal(coordinator, fresh)
         coordinator.clear_commands = lambda: AvoidanceCoordinator.clear_commands(coordinator)
@@ -71,7 +75,7 @@ class VisualSpeedTests(unittest.TestCase):
         self.assertEqual(velocity_pub.publish.call_args.args[0].linear.x, 0.)
         self.assertEqual(coordinator.raw.received, -math.inf)
 
-        AvoidanceCoordinator.receive_visual_reference(coordinator, 102, path=("new", (1, 2)))
+        AvoidanceCoordinator.receive_visual_reference(coordinator, 102, path=("new", (point(), point(1.))))
         self.assertTrue(coordinator.reference.valid)
         coordinator.guide_path, coordinator.submitted_geometry = "new", (1, 2)
         delayed_goal = pending.result()
@@ -79,6 +83,42 @@ class VisualSpeedTests(unittest.TestCase):
         AvoidanceCoordinator.accept_goal(coordinator, pending, 7)
         delayed_goal.cancel_goal_async.assert_called_once()
         self.assertFalse(coordinator.goal_active)
+
+    def test_alignment_is_two_same_xy_poses_with_bounded_nonzero_yaw_change(self):
+        self.assertAlmostEqual(alignment_yaw((point(yaw=3.0), point(yaw=-2.9))), -2.9)
+        for geometry in ((), (point(), point()), (point(), point(1., .3)),
+                         (point(), point(yaw=.9)), (point(), point(yaw=.3), point(yaw=.4))):
+            self.assertIsNone(alignment_yaw(geometry))
+
+    def test_alignment_final_velocity_is_zero_translation_and_never_uses_stale_wrong_turn(self):
+        state = SimpleNamespace(goal_active=True, pose_yaw=.2, alignment=.55,
+                                filtered_velocity=(0., .30), raw_velocity=(0., .30))
+        safety = AvoidanceCoordinator.safe_velocity
+        self.assertEqual(safety(state, State.READY, (0., .35)), (0., .30))
+        for raw_velocity in ((.2, .30), (0., -.30), (0., .40)):
+            state.raw_velocity = raw_velocity
+            self.assertEqual(safety(state, State.READY, (0., .35)), (0., 0.))
+        state.raw_velocity = (0., .30)
+        self.assertEqual(safety(state, State.DEPTH_STALE, (0., .35)), (0., 0.))
+        state.pose_yaw = .54
+        self.assertEqual(safety(state, State.READY, (0., .35)), (0., 0.))
+
+    def test_alignment_switch_waits_for_matching_limit_then_clears_motion(self):
+        coordinator = SimpleNamespace(
+            visual_reference=VisualReferenceLease(), reference_stamp=100, reference=Timed(),
+            is_fresh_stamp=lambda *_: True, timeout=InputTimeouts(), alignment=None, guide_path="moving",
+            goal_serial=4, reconcile_goal=Mock(), clear_commands=Mock(), velocity_pub=Mock(),
+        )
+        turn = (point(), point(yaw=.5))
+        AvoidanceCoordinator.receive_visual_reference(coordinator, 101, path=("stationary", turn))
+        self.assertIsNone(coordinator.alignment)
+        coordinator.reconcile_goal.assert_not_called()
+        AvoidanceCoordinator.receive_visual_reference(coordinator, 101, speed_m_s=1.30)
+        self.assertAlmostEqual(coordinator.alignment, .5)
+        self.assertEqual(coordinator.goal_serial, 5)
+        coordinator.reconcile_goal.assert_called_once_with(False)
+        coordinator.clear_commands.assert_called_once()
+        self.assertEqual(coordinator.velocity_pub.publish.call_args.args[0].linear.x, 0.)
 
 
 if __name__ == "__main__":

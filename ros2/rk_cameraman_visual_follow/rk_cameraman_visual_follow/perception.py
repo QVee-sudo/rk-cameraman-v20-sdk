@@ -1,5 +1,6 @@
 """保留现有 YOLOv6n 导出格式和 SparseTrack 关联方式的图像适配。"""
 from dataclasses import dataclass
+import math
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -34,8 +35,37 @@ class TargetLock:
         self.track_id = None
         self.candidate_id = None
         self.candidate_frames = 0
+        self._last_observed = None
+        self._bridge_frames = 0
 
-    def select(self, tracks):
+    def select(self, tracks, boxes=(), scores=()):
+        tracked = self._select_track(tracks)
+        if tracked is not None:
+            self._last_observed = tracked
+            self._bridge_frames = 0
+            return tracked
+        previous, self._last_observed = self._last_observed, None
+        if (not self.single_person_reacquire or previous is None or len(tracks) > 1
+                or len(boxes) != 1 or len(scores) != 1 or self._bridge_frames >= 3):
+            return None
+        box = tuple(map(float, boxes[0]))
+        confidence = float(scores[0])
+        height = box[3]-box[1]
+        old_height = previous.xyxy[3]-previous.xyxy[1]
+        if not all(map(math.isfinite, (*box, confidence))) or confidence < .70 or box[0] >= box[2]:
+            return None
+        if not .70*old_height <= height <= old_height/.70:
+            return None
+        observed = TrackedPerson(previous.track_id, confidence, box)
+        # 单人仿真中用当前唯一高置信框覆盖短时关联中断。
+        # 按相邻框高度约束位移，人物转向导致框宽变化时也可保持连续。
+        if math.dist(observed.center, previous.center) > .45*min(height, old_height):
+            return None
+        self._bridge_frames += 1
+        self._last_observed = observed
+        return observed
+
+    def _select_track(self, tracks):
         if self.track_id is None and len(tracks) == 1:
             self.track_id = tracks[0].track_id
         locked = next((track for track in tracks if track.track_id == self.track_id), None)
@@ -130,4 +160,4 @@ class PersonTracker:
                 box = np.clip(track.tlbr, 0., (width, height, width, height))
                 if box[0] < box[2] and box[1] < box[3]:
                     tracks.append(TrackedPerson(int(track.track_id), float(track.score), tuple(map(float, box))))
-        return self.target.select(tracks)
+        return self.target.select(tracks, boxes, scores)
