@@ -46,6 +46,10 @@ class ManualPerson(Person):
         self.target_velocity = (x*scale, y*scale) if scale else (0., 0.)
         self.last_command = monotonic()
 
+    @property
+    def command_velocity(self):
+        return self.target_velocity if monotonic()-self.last_command < self.command_timeout_s else (0., 0.)
+
     def _blocked(self, start, end):
         # 将位移段变换到盒的局部平面。用胶囊半径扩大边界，保留墙角净空。
         dx, dy = end[0]-start[0], end[1]-start[1]
@@ -74,7 +78,7 @@ class ManualPerson(Person):
         if not dt:
             self._apply_pose(self.x, self.y, self.yaw, self.gait_s)
             return
-        target = self.target_velocity if monotonic()-self.last_command < self.command_timeout_s else (0., 0.)
+        target = self.command_velocity
         vx, vy = self.velocity
         dx, dy = target[0]-vx, target[1]-vy
         change = math.hypot(dx, dy)

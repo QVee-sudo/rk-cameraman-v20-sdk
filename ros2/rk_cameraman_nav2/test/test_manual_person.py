@@ -7,9 +7,10 @@ import xml.etree.ElementTree as ET
 
 from geometry_msgs.msg import Twist
 import mujoco
+import numpy as np
 
 from rk_cameraman_nav2.manual_person import ManualPerson
-from rk_cameraman_nav2.mujoco_bridge import make_world
+from rk_cameraman_nav2.mujoco_bridge import draw_person_command, make_world
 
 
 class ManualPersonTests(unittest.TestCase):
@@ -42,6 +43,27 @@ class ManualPersonTests(unittest.TestCase):
     def position(self):
         mujoco.mj_forward(self.model, self.data)
         return self.person.pose
+
+    @patch("rk_cameraman_nav2.manual_person.monotonic", return_value=10.)
+    def test_viewer_arrow_uses_combined_world_command_and_expires(self, clock):
+        scene = mujoco.MjvScene(self.model, maxgeom=1)
+        self.command(.5, -.5)
+        draw_person_command(scene, self.person)
+        self.assertEqual(scene.ngeom, 1)
+        arrow = scene.geoms[0]
+        self.assertEqual(arrow.type, mujoco.mjtGeom.mjGEOM_ARROW)
+        np.testing.assert_allclose(arrow.mat[:, 2], (2**-.5, -2**-.5, 0.), atol=1e-6)
+
+        self.command(0.)
+        draw_person_command(scene, self.person)
+        self.assertEqual(scene.ngeom, 0)
+
+        self.command(0., .5)
+        draw_person_command(scene, self.person)
+        np.testing.assert_allclose(scene.geoms[0].mat[:, 2], (0., 1., 0.), atol=1e-6)
+        clock.return_value += .31
+        draw_person_command(scene, self.person)
+        self.assertEqual(scene.ngeom, 0)
 
     @patch("rk_cameraman_nav2.manual_person.monotonic", return_value=10.)
     def test_diagonal_speed_ramps_to_limit_and_keeps_gait_phase_after_stopping(self, clock):

@@ -69,6 +69,15 @@ class PersonTeleop(Node):
         ttk.Label(side, text="WASD 或方向键移动，支持同时按键", style="Teleop.TLabel").grid(sticky="w")
         ttk.Label(side, text="松键或按空格让人物减速停下", style="Teleop.TLabel").grid(sticky="w")
         ttk.Label(side, text="[ / ] 调速，M 标记当前片段", style="Teleop.TLabel").grid(sticky="w")
+        ttk.Label(side, text="人物指令方向（世界坐标）", style="Teleop.TLabel").grid(sticky="w", pady=(6, 2))
+        self.direction = tk.Canvas(side, width=230, height=105, highlightthickness=0, bg="#172130")
+        self.direction.grid(sticky="w")
+        self.direction.create_oval(84, 21, 146, 83, outline="#8195ac")
+        self.direction.create_oval(112, 49, 118, 55, fill="#c4d4e4", outline="")
+        for x, y, text in ((115, 11, "W  +X"), (48, 52, "A  +Y"), (115, 95, "S  −X"), (182, 52, "D  −Y")):
+            self.direction.create_text(x, y, text=text, fill="#f0f5fe", font=("WenQuanYi Micro Hei", 11))
+        self.direction_arrow = self.direction.create_line(115, 52, 115, 52, fill="#45d7ff", width=4,
+                                                         arrow=tk.LAST, state=tk.HIDDEN)
         self.speed = tk.DoubleVar(root, speed)
         self.command_label = tk.StringVar(root)
         self.marker_label = tk.StringVar(root, "尚未添加验收标记")
@@ -149,6 +158,11 @@ class PersonTeleop(Node):
             self.last_sent = monotonic()
             x, y = velocity
             self.command_label.set(f"人物指令 X {x:+.2f} · Y {y:+.2f} m/s")
+            speed = math.hypot(x, y)
+            if speed:
+                # 俯视图以 +X 朝上，+Y 朝左。
+                self.direction.coords(self.direction_arrow, 115, 52, 115-29*y/speed, 52-29*x/speed)
+            self.direction.itemconfigure(self.direction_arrow, state=tk.NORMAL if speed else tk.HIDDEN)
 
     def request_stop(self, *_args):
         self.stopping = True

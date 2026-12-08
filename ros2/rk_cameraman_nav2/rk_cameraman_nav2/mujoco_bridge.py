@@ -287,6 +287,21 @@ class MuJoCoBridge(Node):
             self.person_pub.publish(msg)
 
 
+def draw_person_command(scene, person):
+    # 只写观察窗口叠加场景，箭头随人物移动且由世界坐标指令定向。
+    x, y = person.command_velocity
+    speed = math.hypot(x, y)
+    scene.ngeom = int(speed > 0.)
+    if scene.ngeom:
+        geom = scene.geoms[0]
+        arrow = mujoco.mjtGeom.mjGEOM_ARROW
+        start = np.array((person.x, person.y, 1.95))
+        end = start + np.array((x, y, 0.))*(.90/speed)
+        color = np.array((.08, .85, 1., 1.), dtype=np.float32)
+        mujoco.mjv_initGeom(geom, arrow, np.zeros(3), start, np.eye(3).ravel(), color)
+        mujoco.mjv_connector(geom, arrow, .045, start, end)
+
+
 def open_viewer(sim):
     from mujoco.viewer import launch_passive
 
@@ -297,10 +312,13 @@ def open_viewer(sim):
         viewer.opt.geomgroup[4] = 1
         if isinstance(sim._person, ManualPerson):
             viewer.cam.type = mujoco.mjtCamera.mjCAMERA_FREE
+            # 默认画面与遥控面板同向，W 朝上、A 朝左，仍可用鼠标旋转。
+            viewer.cam.azimuth, viewer.cam.elevation = 0., -55.
         else:
             viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
             viewer.cam.trackbodyid = backend.model.body("base_link").id
-        viewer.cam.distance, viewer.cam.azimuth, viewer.cam.elevation = 6., 135., -24.
+            viewer.cam.azimuth, viewer.cam.elevation = 135., -24.
+        viewer.cam.distance = 6.
     return viewer
 
 
@@ -402,8 +420,9 @@ def main():
                                 rx, ry = truth.axle_world_m[:2]
                                 px, py = truth.person.x_m, truth.person.y_m
                                 with viewer.lock():
-                                    viewer.cam.lookat[:] = ((rx+px)/2, (ry+py)/2, .35)
-                                    viewer.cam.distance = max(6., 1.4*math.hypot(px-rx, py-ry))
+                                    viewer.cam.lookat[:] = ((rx+px)/2, (ry+py)/2, .85)
+                                    viewer.cam.distance = max(7.5, 2.+1.55*math.hypot(px-rx, py-ry))
+                                    draw_person_command(viewer.user_scn, sim._person)
                             viewer.sync()
                         odom = observation.odometry
                         person_xy = (truth.person.x_m, truth.person.y_m) if truth.person else ("", "")
