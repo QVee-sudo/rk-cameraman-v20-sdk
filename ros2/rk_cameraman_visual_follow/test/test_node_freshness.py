@@ -58,7 +58,7 @@ class TrackingTimeTests(unittest.TestCase):
         self.node.status = Mock()
         self.node.detector.target.track_id = 3
 
-        def observe(_rgb):
+        def observe(_rgb, *, frame):
             self.node.detector.target.track_id = 4
             return SimpleNamespace(track_id=4)
 
@@ -68,4 +68,23 @@ class TrackingTimeTests(unittest.TestCase):
         self.assertEqual(self.node.detector.target.track_id, 3)
         self.node.detector.target.interrupt.assert_called_once()
         self.node.servo.update.assert_not_called()
+        self.assertIsNone(self.node.reference.update.call_args.args[1])
+
+    def test_f2_associates_with_same_frame_calibration_and_stops_without_it(self):
+        self.node.reference = Mock()
+        self.node.status = Mock()
+        self.node.detector.target.status = "LOST"
+        camera = SimpleNamespace(base_is_still=False)
+        self.node.reference.frame_at.return_value = camera
+        with patch.object(node, "monotonic", side_effect=(.10, .11)):
+            node.VisualGimbalTracker.tick(self.node)
+        self.assertIs(self.node.detector.update.call_args.kwargs["frame"], camera)
+
+        self.node.detector.update.reset_mock()
+        self.node.last_frame_ns = 0
+        self.node.reference.frame_at.return_value = None
+        with patch.object(node, "monotonic", side_effect=(.10, .11)):
+            node.VisualGimbalTracker.tick(self.node)
+        self.node.detector.update.assert_not_called()
+        self.node.detector.target.interrupt.assert_called_once()
         self.assertIsNone(self.node.reference.update.call_args.args[1])

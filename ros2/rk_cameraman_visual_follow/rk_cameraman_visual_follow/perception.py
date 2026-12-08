@@ -1,5 +1,5 @@
 """保留现有 YOLOv6n 导出格式和 SparseTrack 关联方式的图像适配。"""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 from pathlib import Path
 import sys
@@ -200,9 +200,32 @@ class PersonTracker:
     def reset(self):
         self.tracker = self._tracker_type(self._settings, frame_rate=self.frame_hz)
         self.target = TargetLock(self.single_person_reacquire, confirm_recovered=self.confirm_recovered)
+        self._camera_heading = None
 
-    def update(self, rgb):
+    def _compensate_rotation(self, boxes, frame):
+        fx, fy, cx, cy = frame.intrinsics
+        centers = (boxes[:, :2]+boxes[:, 2:])*.5
+        image_rays = (centers-(cx, cy))/(fx, fy)
+        base_rays = np.column_stack((image_rays, np.ones(len(boxes)))) @ frame.base_from_optical.T
+        camera_axis = frame.base_from_optical[:, 2]
+        camera_yaw = math.atan2(camera_axis[1], camera_axis[0])
+        heading = frame.pose[2]+camera_yaw
+        if self._camera_heading is not None:
+            heading = self._camera_heading+math.remainder(heading-self._camera_heading, math.tau)
+        self._camera_heading = heading
+
+        # 将像素中心转成 odom 对齐的方位角和仰角。只补偿旋转，不估计目标深度。
+        # 关联沿用当帧检测框宽高，避免转动相机导致框中心在关联坐标中大幅跳变。
+        directions = np.arctan2(base_rays[:, 1], base_rays[:, 0])-camera_yaw
+        bearing = heading+(directions+math.pi) % math.tau-math.pi
+        elevation = np.arctan2(base_rays[:, 2], np.hypot(base_rays[:, 0], base_rays[:, 1]))
+        compensated_centers = np.column_stack((cx-fx*bearing, cy-fy*elevation))
+        return boxes+np.tile(compensated_centers-centers, (1, 2))
+
+    def update(self, rgb, *, frame=None):
         boxes, scores = detect_people(self.cv2, self.net, rgb)
+        if frame is not None:
+            return self._update_compensated(boxes, scores, frame)
         active = self.tracker.update(boxes, scores)
         height, width = rgb.shape[:2]
         tracks = []
@@ -212,3 +235,27 @@ class PersonTracker:
                 if box[0] < box[2] and box[1] < box[3]:
                     tracks.append(TrackedPerson(int(track.track_id), float(track.score), tuple(map(float, box))))
         return self.target.select(tracks, boxes, scores)
+
+    def _update_compensated(self, boxes, scores, frame):
+        association = self._compensate_rotation(boxes, frame)
+        active = self.tracker.update(association, scores)
+        matches = {}
+        for track in active:
+            if track.frame_id != self.tracker.frame_id or track.score < .4:
+                continue
+            # SparseTrack 保留本帧匹配检测的分数。分数相同才需要按关联空间距离区分。
+            candidates = np.flatnonzero(scores == track.score)
+            if not len(candidates):
+                continue
+            errors = np.sum((association[candidates]-track.tlbr)**2, axis=1)
+            nearest = candidates[np.flatnonzero(np.isclose(errors, min(errors)))]
+            if len(nearest) == 1:
+                matches.setdefault(nearest[0], []).append(track)
+        tracks = [TrackedPerson(int(matched[0].track_id), float(scores[index]), tuple(association[index]))
+                  for index, matched in matches.items() if len(matched) == 1]
+        target = self.target.select(tracks, association, scores)
+        if target is None:
+            return None
+        # 对外使用真正的本帧检测框，视觉尺度和云台误差均在原始图像坐标系计算。
+        observed = np.flatnonzero(np.all(association == target.xyxy, axis=1))
+        return replace(target, xyxy=tuple(boxes[observed[0]])) if len(observed) == 1 else None

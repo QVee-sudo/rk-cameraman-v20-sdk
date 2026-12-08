@@ -1,6 +1,12 @@
+import math
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
-from rk_cameraman_visual_follow.perception import TargetLock, TrackedPerson
+import numpy as np
+
+from rk_cameraman_visual_follow import perception
+from rk_cameraman_visual_follow.perception import PersonTracker, TargetLock, TrackedPerson
 
 
 class TargetLockTests(unittest.TestCase):
@@ -109,3 +115,50 @@ class TargetLockTests(unittest.TestCase):
         self.assertIsNone(target.select([candidate]))
         self.assertIsNone(target.select([candidate]))
         self.assertEqual(target.select([candidate]), candidate)
+
+
+class CameraMotionTests(unittest.TestCase):
+    @staticmethod
+    def observe(yaw, pitch, height=30.):
+        # 一个固定方向的人物被俯仰和偏航扰动的相机观测。
+        forward = np.array((math.cos(pitch), 0., math.sin(pitch)))
+        right = np.array((0., -1., 0.))
+        optical_to_base = np.column_stack((right, np.cross(forward, right), forward))
+        frame = SimpleNamespace(pose=(0., 0., yaw), intrinsics=(170., 170., 160., 120.),
+                                base_from_optical=optical_to_base)
+        ray = optical_to_base.T @ (math.cos(yaw), -math.sin(yaw), 0.)
+        u, v = np.array((160., 120.))+170.*ray[:2]/ray[2]
+        return frame, np.array([[u-5., v-height/2, u+5., v+height/2]])
+
+    def test_sparse_association_compensates_rotation_and_returns_current_raw_box(self):
+        class ShortGate:
+            frame_id = 0
+            last = None
+
+            def update(self, boxes, scores):
+                self.frame_id += 1
+                if not len(boxes):
+                    return []
+                current = boxes[0]
+                continuous = self.last is None or np.linalg.norm(current[:2]-self.last[:2]) <= 4.
+                self.last = current
+                return [SimpleNamespace(frame_id=self.frame_id, track_id=6 if continuous else 7,
+                                        score=scores[0], tlbr=current)]
+
+        tracker = PersonTracker.__new__(PersonTracker)
+        tracker.cv2 = tracker.net = None
+        tracker.single_person_reacquire = True
+        tracker.confirm_recovered = True
+        tracker._settings = None
+        tracker.frame_hz = 5
+        tracker._tracker_type = lambda *_args, **_kwargs: ShortGate()
+        tracker.reset()
+        rgb = np.zeros((240, 320, 3), dtype=np.uint8)
+        for yaw, pitch in ((0., -.12), (.12, .02), (.14, .16), (.10, -.06), (.0, -.12)):
+            frame, box = self.observe(yaw, pitch)
+            with patch.object(perception, "detect_people", return_value=(box, np.array([.91]))):
+                target = tracker.update(rgb, frame=frame)
+            self.assertEqual(target, TrackedPerson(6, .91, tuple(box[0])))
+        with patch.object(perception, "detect_people", return_value=(np.empty((0, 4)), np.empty(0))):
+            self.assertIsNone(tracker.update(rgb, frame=frame))
+        self.assertEqual(tracker.target.status, "LOST")

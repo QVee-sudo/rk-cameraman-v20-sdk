@@ -124,7 +124,14 @@ class VisualGimbalTracker(Node):
         self.last_frame_ns = key
         angles = self.joint_frames[key]
         confirmed_id = self.detector.target.track_id if self.reference is not None else None
-        target = self.detector.update(rgb)
+        if frame is not None:
+            target = self.detector.update(rgb, frame=frame)
+        elif self.reference is None:
+            target = self.detector.update(rgb)
+        else:
+            # 缺少同帧相机姿态时，避免让未补偿的框混入关联坐标系。
+            self.detector.target.interrupt()
+            target = None
         finished = monotonic()
         result = None
         bearing = None
