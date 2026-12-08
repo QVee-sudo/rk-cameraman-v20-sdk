@@ -29,7 +29,9 @@ rk-cameraman-v20-sdk/
 │       ├── worlds/             平地、赛道和跟拍房间
 │       ├── people/             人物模型与动画
 │       └── profiles/           控制参数
-├── ros2/rk_cameraman_nav2/      ROS 2 联调接口与配置
+├── ros2/
+│   ├── rk_cameraman_nav2/      ROS 2 仿真桥与导航联调
+│   └── rk_cameraman_visual_follow/  可替换的二维视觉跟随参考
 ├── hil/                        板端打包、连接配置与接入说明
 ├── scripts/setup.sh            工作站统一安装入口
 ├── maps/                       公用测试场景与来源许可
@@ -42,4 +44,4 @@ rk-cameraman-v20-sdk/
 
 在仓库根目录执行 `./scripts/setup.sh`，SDK 和 ROS 2 节点共用根目录的 `.venv`。硬件在环用 `hil` 参数按需启用。
 
-[SDK 安装与使用](docs/sdk.md) · [ROS 2 接口](ros2/rk_cameraman_nav2/README.md) · [硬件在环接入](hil/README.md) · [测试场景](maps/README.md)
+[SDK 安装与使用](docs/sdk.md) · [ROS 2 接口](ros2/rk_cameraman_nav2/README.md) · [云台视觉跟踪](ros2/rk_cameraman_visual_follow/README.md) · [硬件在环接入](hil/README.md) · [测试场景](maps/README.md)

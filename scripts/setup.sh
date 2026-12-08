@@ -38,4 +38,4 @@ PY
 # Humble 工作站的 colcon 与 Ubuntu 自带的 packaging 配套使用。
 .venv/bin/python -m pip install 'setuptools==59.6.0'
 .venv/bin/python -m pip install -e .
-.venv/bin/python "$(command -v colcon)" build --base-paths ros2 --packages-select rk_cameraman_nav2
+.venv/bin/python "$(command -v colcon)" build --base-paths ros2 --packages-select rk_cameraman_nav2 rk_cameraman_visual_follow
