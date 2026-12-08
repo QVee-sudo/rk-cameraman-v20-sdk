@@ -51,6 +51,27 @@ ros2 run rk_cameraman_visual_follow visual_gimbal_tracker \
 
 需要固定云台对照时增加 `--observe-only`。日志包含图像时刻、跟踪状态、ID、框坐标、滤波后的构图误差、实际关节角度、目标角度和软限位。可订阅 `/visual_follow/annotated` 观察同拍输出。
 
-## 后续扩展
+## F2 开阔地底盘跟随
 
-F2 在本包加入根据视线和图像尺度生成底盘意图的模块，由估计位姿构造 `/avoidance/reference_path`。F3 使用同一接口验收与绕障的协同。算法部可按相同消息契约替换本参考包。 [导航接口](../rk_cameraman_nav2/README.md#轨迹契约)
+F2 继续使用云台 RGB 与同拍编码器。底盘方向由 RGB 中心射线和实测云台姿态求得，前进意图由人物框高度占比与目标占比的对数差生成。滤波后的尺度误差采用有界 PI。人物框迅速变大时，按对数尺度增长率提前减速。丢失、截框、构图到位或预计很快到位时撤回轨迹并清除积分。目标重新出现后需连续两帧有效观测。F2 的云台构图中心为画面高度的 42%，对应已分析的 Pitch 软限位包络。
+
+| 文件 | 职责 |
+| --- | --- |
+| `follow_intent.py` | 纯 Python 视觉伺服，输出前进、停车或待对正意图 |
+| `reference_path.py` | 从自身估计位姿生成几何参考，限制曲率，并按画面尺度选择短程预览 |
+| `follow_ros.py` | 配对 RGB 时戳的内参、估计里程计与云台光学 TF，发送路径和限速 |
+
+路径和绝对正速度上限各用一条 ROS 2 消息，使用相同源图像时戳。Nav2 在 DWB 采样前应用匹配的速度上限；Humble 的原生接口会同比收窄角速度，曲率也按此约束。空路径表示停车或等待对正。F2 的转弯使用前向弧线，纯原地对正交给后续版本验收。固定深度仍由独立导航链路采样，最终速度由安全监督器发布。 [视速租约、时效和停车说明](../rk_cameraman_nav2/README.md#轨迹契约)
+
+在加载共用环境后启动同一时钟下的联合 Demo。
+
+```bash
+export ROS_DOMAIN_ID=79 ROS_LOCALHOST_ONLY=1
+ros2 launch rk_cameraman_visual_follow visual_follow.launch.py \
+  model:=/path/to/yolov6n.onnx tracker_root:=/path/to/v20-tracker \
+  viewer:=true rviz:=true rviz_software:=true output_dir:=/tmp/v20-follow-new
+```
+
+默认开放场景使用脚本人物。自定义人物路线可传入 `person_route:=/path/to/route.json`，格式为按仿真时间严格递增的 `[秒, X 米, Y 米]` 列表，首点时刻为 0。开阔场景只替换房间布置，使用同一机器人和双相机。关闭 `viewer` 和 `rviz` 可无窗口运行，沿用相同感知和控制。使用独立显示资源运行图形界面，以 `rviz_software:=true` 切换 RViz 的软件 OpenGL；MuJoCo 保持 EGL。
+
+`vision.csv` 记录检测框与构图，`follow.csv` 记录尺度、角度、速度意图和已发布速度上限。导航输出子目录有 DWB 原始、过滤与最终速度及仿真评测时序。用原导航示例或 Mock 可独立回归路径输入与避障核心。正式上游可复用同一话题契约，F3 绕障也沿用此接入口。

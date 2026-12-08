@@ -14,6 +14,7 @@ from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from dwb_msgs.msg import LocalPlanEvaluation
 from geometry_msgs.msg import PoseStamped, Quaternion, Twist
 from nav2_msgs.action import FollowPath
+from nav2_msgs.msg import SpeedLimit
 from nav_msgs.msg import OccupancyGrid, Odometry, Path as RosPath
 import rclpy
 from rclpy.action import ActionClient
@@ -29,8 +30,9 @@ from std_msgs.msg import Bool, Header
 from tf2_ros import Buffer, TransformListener
 
 from .local_path_guide import Grid, local_guide
-from .velocity_safety import (GUIDED_STOP_HALF_WIDTH_M, InputTimeouts, PACE_LIMITS, State, Timed,
-                    command_limits, filter_velocity, supported_velocity)
+from .velocity_safety import (CONTROLLER_SPEED_TOPIC, GUIDED_STOP_HALF_WIDTH_M, InputTimeouts, PACE_LIMITS, State, Timed,
+                             VisualReferenceLease, command_limits, filter_velocity,
+                             supported_velocity, visual_velocity_limits)
 
 
 def ns(stamp):
@@ -73,6 +75,7 @@ class AvoidanceCoordinator(Node):
         super().__init__("avoidance_coordinator")
         self.timeout = InputTimeouts()
         self.velocity_limits = command_limits(args.pace, getattr(args, "nav_speed", None))
+        self.visual_reference = VisualReferenceLease() if args.reference == "visual" else None
         self.guided = args.pace == "guided"
         # 交互路径可能在箱体侧面更新，绕行时要为完整的前向停车走廊
         # 留出空间，覆盖 DWB 车体轮廓以外的制动区域。
@@ -85,7 +88,8 @@ class AvoidanceCoordinator(Node):
         self.log.writerow(("sim_s", "wall_s", "state", "reason", "v_raw", "w_raw",
                            "v_filtered", "w_filtered", "v_final", "w_final",
                            "depth_stamp_s", "reference_stamp_s", "candidates", "gate_ms", "guidance",
-                           "depth_wall_age_s", "obstacle_wall_age_s", "obstacle_stamp_s"))
+                           "depth_wall_age_s", "obstacle_wall_age_s", "obstacle_stamp_s",
+                           "visual_speed_limit_m_s"))
         self.log_file = log
         self.depth = Timed()
         self.obstacles = Timed()
@@ -125,6 +129,9 @@ class AvoidanceCoordinator(Node):
         self.create_subscription(PointCloud2, "/avoidance/depth/obstacles", self.receive_obstacles,
                                  qos_profile_sensor_data)
         self.create_subscription(RosPath, "/avoidance/reference_path", self.receive_path, 1)
+        if self.visual_reference is not None:
+            self.speed_limit_pub = self.create_publisher(SpeedLimit, CONTROLLER_SPEED_TOPIC, 1)
+            self.create_subscription(SpeedLimit, "/avoidance/reference_speed_limit", self.receive_speed_limit, 1)
         self.create_subscription(Twist, "/avoidance/cmd_vel_raw", self.receive_raw, 1)
         self.create_subscription(Twist, "/avoidance/cmd_vel_filtered", self.receive_filtered, 1)
         self.create_subscription(RosPath, "/local_plan", self.receive_selected, 1)
@@ -217,6 +224,11 @@ class AvoidanceCoordinator(Node):
     def receive_path(self, path):
         geometry = path_geometry(path)
         value = ns(path.header.stamp)
+        if self.visual_reference is not None:
+            # 零平移的路径无法进入当前 Nav2 局部引导，停止时发布空路径。
+            moving = geometry and any(item[:2] != geometry[0][:2] for item in geometry[1:])
+            self.receive_visual_reference(value, path=(path, geometry) if moving else None)
+            return
         if not geometry:
             self.reference = Timed(monotonic(), False)
             self.path, self.geometry = None, ()
@@ -224,6 +236,40 @@ class AvoidanceCoordinator(Node):
             self.reference = Timed(monotonic())
             self.reference_stamp = value
             self.path, self.geometry = path, geometry
+
+    def receive_speed_limit(self, msg):
+        limits = (visual_velocity_limits(msg.speed_limit, self.velocity_limits)
+                  if msg.header.frame_id == "odom" and not msg.percentage else None)
+        self.receive_visual_reference(ns(msg.header.stamp), speed_m_s=limits[0] if limits else None)
+
+    def receive_visual_reference(self, stamp, *, path=None, speed_m_s=None):
+        if not self.is_fresh_stamp(stamp, self.timeout.reference):
+            return
+        lease = self.visual_reference
+        now = monotonic()
+        lease.receive(stamp, now, path=path, speed_m_s=speed_m_s)
+        revocation = path is None and speed_m_s is None
+        if revocation and (stamp > self.reference_stamp or (stamp == self.reference_stamp and self.reference.valid)):
+            # 下一帧限速可能先于本帧空路径到达。撤销仍立即终止上一条已提交的路径。
+            self.reference_stamp = stamp
+            self.reference = Timed(now, False)
+            self.path, self.geometry, self.guide_path = None, (), None
+            self.guide_at = -math.inf
+            self.detour_side = 0.
+            self.goal_serial += 1
+            self.reconcile_goal(False)
+            self.clear_commands()
+            self.velocity_pub.publish(Twist())
+        elif lease.matched and lease.stamp > self.reference_stamp:
+            self.reference_stamp = lease.stamp
+            self.reference = Timed(lease.received)
+            self.path, self.geometry = lease.path
+
+    def clear_commands(self):
+        self.raw = Timed()
+        self.filtered = Timed()
+        self.raw_velocity = self.filtered_velocity = (0., 0.)
+        self.selected = None
 
     def reconcile_goal(self, fresh_path):
         path = self.guide_path if self.guided else self.path
@@ -258,6 +304,10 @@ class AvoidanceCoordinator(Node):
     def accept_goal(self, task, serial):
         handle = task.result()
         self.pending = None
+        if serial != self.goal_serial:
+            if handle.accepted:
+                handle.cancel_goal_async()
+            return
         if not handle.accepted:
             self.submitted_geometry = ()
             return
@@ -266,6 +316,8 @@ class AvoidanceCoordinator(Node):
                 or (self.guided and self.guide_path is None)):
             handle.cancel_goal_async()
             return
+        if self.visual_reference is not None and not self.goal_active:
+            self.clear_commands()
         self.goal = handle
         self.goal_active = True
         self.get_logger().info("Controller Server accepted reference")
@@ -345,12 +397,27 @@ class AvoidanceCoordinator(Node):
     def tick(self):
         now = monotonic()
         fresh_path = self.reference.valid and self.is_fresh_stamp(self.reference_stamp, self.timeout.reference)
-        if self.guided and fresh_path:
-            self.update_guide(now)
-        self.reconcile_goal(fresh_path and now-self.reference.received <= self.timeout.reference
-                            and not self.clock_rewound)
+        fresh_path = (fresh_path and now-self.reference.received <= self.timeout.reference
+                      and not self.clock_rewound)
+        lease = self.visual_reference
+        paired = lease is None or lease.matched
+        limits = self.velocity_limits
+        if paired and lease is not None and fresh_path:
+            limits = visual_velocity_limits(lease.speed_m_s, limits)
+            # Humble 的绝对限速达到底层上限时不会重置先前的较低值，百分比模式可明确写回 100%。
+            percent = 100.*(limits[0]/self.velocity_limits[0])
+            self.speed_limit_pub.publish(SpeedLimit(header=lease.path[0].header, percentage=True, speed_limit=percent))
+        if paired or not fresh_path:
+            if self.guided and fresh_path:
+                self.update_guide(now)
+            self.reconcile_goal(fresh_path)
         signal = self.freshness(now)
-        final = (filter_velocity(signal, self.filtered_velocity, self.raw_velocity, self.velocity_limits)
+        if signal == State.READY and lease is not None:
+            if not paired:
+                signal = State.REFERENCE_LIMIT_PENDING
+            elif not supported_velocity(self.raw_velocity, limits):
+                signal = State.REFERENCE_LIMIT_EXCEEDED
+        final = (filter_velocity(signal, self.filtered_velocity, self.raw_velocity, limits)
                  if self.goal_active else (0., 0.))
         velocity = Twist()
         velocity.linear.x, velocity.angular.z = final
@@ -388,6 +455,9 @@ class AvoidanceCoordinator(Node):
             candidates = len(self.evaluation.twists)
         fields = dict(state=state, reason=reason, reference_stamp_ns=self.reference_stamp,
                       trajectory_valid=str(valid).lower(), candidates=candidates, guidance=self.guide_status)
+        speed_limit = limits[0] if lease is not None and paired and fresh_path else ""
+        if lease is not None:
+            fields["visual_speed_limit_m_s"] = speed_limit
         self.diagnostic_pub.publish(DiagnosticArray(header=header, status=[DiagnosticStatus(
             level=DiagnosticStatus.OK if state == "EXECUTING" else DiagnosticStatus.WARN,
             name="v20/avoidance", message=reason, hardware_id="mujoco",
@@ -399,13 +469,14 @@ class AvoidanceCoordinator(Node):
         self.log.writerow((ns(self.clock.clock)/1e9, now-self.wall_start, state, reason,
                            *self.raw_velocity, *self.filtered_velocity, *final, self.depth_stamp/1e9,
                            self.reference_stamp/1e9, candidates, (monotonic()-now)*1e3, self.guide_status,
-                           now-self.depth.received, now-self.obstacles.received, self.obstacles_stamp/1e9))
+                           now-self.depth.received, now-self.obstacles.received, self.obstacles_stamp/1e9,
+                           speed_limit))
         self.log_file.flush()
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--reference", choices=("fixed", "external"), default="fixed")
+    parser.add_argument("--reference", choices=("fixed", "external", "visual"), default="fixed")
     parser.add_argument("--pace", choices=PACE_LIMITS, default="smoke")
     parser.add_argument("--nav-speed", type=float)
     parser.add_argument("--stop-corridor-clearance", action="store_true")

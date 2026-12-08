@@ -3,6 +3,7 @@
 import argparse
 import csv
 from dataclasses import replace
+import json
 import math
 from pathlib import Path
 import signal
@@ -35,6 +36,17 @@ from .velocity_safety import InputTimeouts, PACE_LIMITS, command_limits, support
 GIMBAL_FRAME = "gimbal_rgb_optical"
 GIMBAL_JOINTS = ("gimbal_yaw_joint", "gimbal_pitch_joint")
 GIMBAL_COMMAND_MAX_AGE_NS = 350_000_000
+
+
+def read_person_route(path):
+    route = json.loads(path.read_text(encoding="utf-8"))
+    if (not isinstance(route, list) or len(route) < 2
+            or any(not isinstance(point, list) or len(point) != 3
+                   or any(type(value) not in (int, float) or not math.isfinite(value) for value in point)
+                   for point in route)
+            or route[0][0] != 0. or any(end[0] <= start[0] for start, end in zip(route, route[1:]))):
+        raise ValueError("人物路线需要至少两个 [时间秒, x米, y米] 路点，时间从零开始并严格递增")
+    return tuple(tuple(point) for point in route)
 
 
 def _read_world_xml(path):
@@ -73,6 +85,17 @@ def make_world(world, scene, directory):
     elif scene == "wall":
         ET.SubElement(worldbody, "geom", name="navigation_wall", type="box", group="5",
                       pos="6 0 .35", size=".05 1 .35", rgba=".75 .42 .20 1")
+    elif scene == "follow-open":
+        for geom in worldbody.findall("geom"):
+            if geom.get("name", "").startswith("room_"):
+                worldbody.remove(geom)
+        ground = worldbody.find("geom[@name='ground']")
+        if ground is None or ground.get("type") != "box":
+            raise ValueError("follow-open 需要 worldbody 中名为 ground 的长方体地面")
+        ground.attrib.update(size="50 20 .05", pos="19 0 -.05")
+        floor = root.find("./asset/material[@name='floor']")
+        if floor is not None:
+            floor.set("texrepeat", "80 32")
     generated = Path(directory) / "navigation.xml"
     ET.ElementTree(root).write(generated, encoding="utf-8")
     return generated
@@ -246,15 +269,31 @@ class MuJoCoBridge(Node):
                                         encoding="rgb8", step=3*width, data=rgb.tobytes()))
 
 
+def open_viewer(sim):
+    from mujoco.viewer import launch_passive
+
+    backend = sim._backend
+    viewer = launch_passive(backend.model, backend.data, show_left_ui=False, show_right_ui=False)
+    with viewer.lock():
+        viewer.opt.geomgroup[:] = geom_options().geomgroup
+        viewer.opt.geomgroup[4] = 1
+        viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
+        viewer.cam.trackbodyid = backend.model.body("base_link").id
+        viewer.cam.distance, viewer.cam.azimuth, viewer.cam.elevation = 6., 135., -24.
+    return viewer
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--world", default="flat")
     parser.add_argument("--pace", choices=PACE_LIMITS, default="smoke")
     parser.add_argument("--nav-speed", type=float)
     parser.add_argument("--depth-range", type=float, default=2.50)
-    parser.add_argument("--scene", choices=("flat", "wall", "box", "follow-room"), default="box")
+    parser.add_argument("--scene", choices=("flat", "wall", "box", "follow-room", "follow-open"), default="box")
+    parser.add_argument("--person-route", type=Path)
     parser.add_argument("--hil", help="硬件在环配置文件或 loopback")
     parser.add_argument("--gimbal-rgb", action="store_true")
+    parser.add_argument("--viewer", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args(remove_ros_args()[1:])
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
@@ -270,6 +309,11 @@ def main():
           args.log.with_name("stop-edges.csv").open("w", newline="") as stop_log):
         world = make_world(args.world, args.scene, directory)
         with NavigationSimulation(world, args.pace, hil=args.hil) as sim:
+            if args.person_route:
+                if sim._person is None:
+                    raise ValueError("人物路线需要场景包含 SDK 人物")
+                sim._person.route = read_person_route(args.person_route)
+                sim.reset()
             sim.nav_speed, sim.depth_range = args.nav_speed, args.depth_range
             bridge = MuJoCoBridge(sim, args.gimbal_rgb)
             log_rows = csv.writer(log)
@@ -285,8 +329,11 @@ def main():
             period = 1 / sim.control_hz
             next_depth = 1 / DEPTH_HZ
             previous = MotionCommand()
+            viewer = None
             try:
-                while rclpy.ok() and not stopping:
+                if args.viewer:
+                    viewer = open_viewer(sim)
+                while rclpy.ok() and not stopping and (viewer is None or viewer.is_running()):
                     rclpy.spin_once(bridge, timeout_sec=0.)
                     depth_frame = gimbal_frame = truth_at_capture = None
                     capture_ms = 0.
@@ -316,6 +363,8 @@ def main():
                         capture_ms += (monotonic()-capture_started)*1e3
                         if args.gimbal_rgb:
                             bridge.publish_gimbal(gimbal_frame)
+                        if viewer is not None:
+                            viewer.sync()
                         # 机器人真值状态和接触数据仅用于评测。
                         truth = sim.truth() if truth_at_capture is None else truth_at_capture
                         odom = observation.odometry
@@ -340,6 +389,8 @@ def main():
             except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
                 pass
             finally:
+                if viewer is not None:
+                    viewer.close()
                 bridge.depth.renderer.close()
                 bridge.destroy_node()
     if rclpy.ok():

@@ -8,6 +8,7 @@ import math
 # 前进速度单位为 m/s，偏航角速度单位为 rad/s。DWB 和两道指令检查使用同一组上限。
 PACE_LIMITS = {"smoke": (.20, .80), "walking": (1.45, .35), "guided": (1.30, .35)}
 GUIDED_STOP_HALF_WIDTH_M = .60
+CONTROLLER_SPEED_TOPIC = "/avoidance/controller_speed_limit"
 
 
 def command_limits(pace, speed=None):
@@ -32,6 +33,8 @@ class State(str, Enum):
     TF_UNAVAILABLE = "TF_UNAVAILABLE"
     REFERENCE_STALE = "REFERENCE_STALE"
     REFERENCE_INVALID = "REFERENCE_INVALID"
+    REFERENCE_LIMIT_PENDING = "REFERENCE_LIMIT_PENDING"
+    REFERENCE_LIMIT_EXCEEDED = "REFERENCE_LIMIT_EXCEEDED"
     COMMAND_STALE = "COMMAND_STALE"
     COMMAND_INVALID = "COMMAND_INVALID"
 
@@ -62,6 +65,46 @@ class InputTimeouts:
             if not signal.valid:
                 return invalid
         return State.READY
+
+
+class VisualReferenceLease:
+    """以同一时戳拼合一次路径和限速，作废后等待下一次发布。"""
+
+    def __init__(self):
+        self.stamp = 0
+        self.received = -math.inf
+        self.path = None
+        self.speed_m_s = None
+        self.revoked = False
+
+    @property
+    def matched(self):
+        return self.path is not None and self.speed_m_s is not None
+
+    def receive(self, stamp, now, *, path=None, speed_m_s=None):
+        if not stamp or stamp < self.stamp:
+            return
+        if stamp > self.stamp:
+            self.stamp, self.received = stamp, now
+            self.path, self.speed_m_s = None, None
+            self.revoked = False
+        if self.revoked:
+            return
+        if path is None and speed_m_s is None:
+            self.path, self.speed_m_s = None, None
+            self.revoked = True
+        elif path is not None and self.path is None:
+            self.path = path
+        elif speed_m_s is not None and self.speed_m_s is None:
+            self.speed_m_s = speed_m_s
+
+
+def visual_velocity_limits(speed_m_s, limits):
+    if not math.isfinite(speed_m_s) or speed_m_s <= 0.:
+        return None
+    speed = min(speed_m_s, limits[0])
+    # Humble DWB 原生绝对限速按相同比例缩放线速度和角速度。
+    return speed, limits[1]*(speed/limits[0])
 
 
 def supported_velocity(command, limits=PACE_LIMITS["smoke"]):

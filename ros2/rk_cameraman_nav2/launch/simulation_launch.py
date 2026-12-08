@@ -19,17 +19,22 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 import yaml
 
-from rk_cameraman_nav2.velocity_safety import GUIDED_STOP_HALF_WIDTH_M, command_limits, front_stop_m
+from rk_cameraman_nav2.velocity_safety import (CONTROLLER_SPEED_TOPIC, GUIDED_STOP_HALF_WIDTH_M,
+                                               command_limits, front_stop_m)
 
 PACKAGE = 'rk_cameraman_nav2'
-SCENES = ('flat', 'box', 'wall', 'follow-room')
+SCENES = ('flat', 'box', 'wall', 'follow-room', 'follow-open')
+FOLLOW_SCENES = ('follow-room', 'follow-open')
 BOOLEAN_CHOICES = ('false', 'true')
 
 
-def _write_nav2_params(template, output, speed, depth_range):
+def _write_nav2_params(template, output, speed, depth_range, reference='external'):
     parameters = yaml.safe_load(template.read_text())
     speed, yaw_rate = command_limits('guided', speed)
-    planner = parameters['controller_server']['ros__parameters']['FollowPath']
+    controller = parameters['controller_server']['ros__parameters']
+    if reference == 'visual':
+        controller['speed_limit_topic'] = CONTROLLER_SPEED_TOPIC
+    planner = controller['FollowPath']
     planner.update(
         max_vel_x=speed, max_speed_xy=speed, max_vel_theta=yaw_rate,
         acc_lim_x=.74, decel_lim_x=-.74, vx_samples=11,
@@ -44,7 +49,7 @@ def _write_nav2_params(template, output, speed, depth_range):
     observations = costmap['obstacles']
     observations['marking']['obstacle_max_range'] = depth_range
     observations['clearing']['raytrace_max_range'] = depth_range
-    stop = round(front_stop_m(speed), 3)
+    stop = round(front_stop_m(max(1., speed)), 3)
     half = GUIDED_STOP_HALF_WIDTH_M
     parameters['collision_monitor']['ros__parameters']['front_stop']['points'] = [
         stop, half, stop, -half, -.20, -half, -.20, half,
@@ -54,12 +59,12 @@ def _write_nav2_params(template, output, speed, depth_range):
     return str(path)
 
 
-def _shutdown_on_exit(process, allow_success=False):
+def _shutdown_on_exit(process, success_reason=None):
     def on_exit(event, context):
         if context.is_shutdown:
             return []
-        if allow_success and event.returncode == 0:
-            return [EmitEvent(event=Shutdown(reason='RViz closed'))]
+        if success_reason and event.returncode == 0:
+            return [EmitEvent(event=Shutdown(reason=success_reason))]
         raise RuntimeError(f'{event.process_name} exited unexpectedly with code {event.returncode}')
 
     return RegisterEventHandler(OnProcessExit(target_action=process, on_exit=on_exit))
@@ -70,10 +75,12 @@ def _setup(context):
         return LaunchConfiguration(name).perform(context)
 
     scene = value('scene')
+    reference = value('reference')
     speed = float(value('max_speed'))
-    if not 1. <= speed <= 3.:
-        raise ValueError('max_speed must be within 1 to 3 m/s')
-    stop = front_stop_m(speed)
+    min_speed = .2 if reference == 'visual' else 1.
+    if not min_speed <= speed <= 3.:
+        raise ValueError(f'max_speed must be within {min_speed:g} to 3 m/s')
+    stop = front_stop_m(max(1., speed))
     depth_range = float(value('depth_range')) if value('depth_range') else max(4.5, stop + 1.5)
     if not max(2.5, stop + .30) <= depth_range <= 12.:
         raise ValueError('depth_range must cover the stop region and be at most 12 m')
@@ -97,25 +104,30 @@ def _setup(context):
     if value('output_dir'):
         output.mkdir(parents=True, exist_ok=False)
     share = get_package_share_path(PACKAGE)
-    params = [_write_nav2_params(share / 'config/nav2_params.yaml', output, speed, depth_range)]
-    world = value('world') or ('follow_room' if scene == 'follow-room' else 'track')
+    params = [_write_nav2_params(share / 'config/nav2_params.yaml', output, speed, depth_range, reference)]
+    world = value('world') or ('follow_room' if scene in FOLLOW_SCENES else 'track')
     bridge_args = [
         '--world', world, '--scene', scene, '--pace', 'guided', '--nav-speed', str(speed),
         '--depth-range', str(depth_range), '--log', str(output / 'simulation.csv'),
     ]
     if value('hil'):
         bridge_args.extend(['--hil', value('hil')])
-    if value('gimbal_rgb') == 'true' or scene == 'follow-room':
+    if value('person_route'):
+        bridge_args.extend(['--person-route', value('person_route')])
+    if value('gimbal_rgb') == 'true' or scene in FOLLOW_SCENES:
         bridge_args.append('--gimbal-rgb')
+    show_viewer = value('viewer') == 'true'
+    if show_viewer:
+        bridge_args.append('--viewer')
     avoidance_args = [
-        '--reference', 'external', '--pace', 'guided', '--nav-speed', str(speed),
+        '--reference', reference, '--pace', 'guided', '--nav-speed', str(speed),
         '--log', str(output / 'commands.csv'),
     ]
     if scene == 'box':
         avoidance_args.append('--stop-corridor-clearance')
 
+    bridge = Node(package=PACKAGE, executable='mujoco_bridge', arguments=bridge_args, output='log')
     processes = [
-        Node(package=PACKAGE, executable='mujoco_bridge', arguments=bridge_args, output='log'),
         Node(package=PACKAGE, executable='avoidance_coordinator', arguments=avoidance_args, output='log'),
         Node(package='nav2_controller', executable='controller_server', parameters=params, output='log',
              remappings=[('cmd_vel', '/avoidance/cmd_vel_raw')]),
@@ -130,12 +142,16 @@ def _setup(context):
         SetEnvironmentVariable('LP_NUM_THREADS', context.environment.get('LP_NUM_THREADS', '2')),
         LogInfo(msg=f'V20 Nav2 · ROS_DOMAIN_ID={domain} · {output}'),
     ]
+    actions.append(_shutdown_on_exit(bridge, success_reason='MuJoCo 窗口已关闭' if show_viewer else None))
     actions.extend(_shutdown_on_exit(process) for process in processes)
-    actions.extend(processes)
+    actions.extend([bridge, *processes])
     if value('rviz') == 'true':
-        rviz = Node(package='rviz2', executable='rviz2', arguments=['-d', str(share / 'rviz/avoidance.rviz')],
-                    parameters=[{'use_sim_time': True}], output='log')
-        actions.extend([_shutdown_on_exit(rviz, allow_success=True), rviz])
+        rviz_config = value('rviz_config') or str(share / 'rviz/avoidance.rviz')
+        rviz_env = ({'LIBGL_ALWAYS_SOFTWARE': '1', 'QT_IM_MODULE': 'xim'}
+                    if value('rviz_software') == 'true' else {})
+        rviz = Node(package='rviz2', executable='rviz2', arguments=['-d', rviz_config],
+                    parameters=[{'use_sim_time': True}], output='log', additional_env=rviz_env)
+        actions.extend([_shutdown_on_exit(rviz, success_reason='RViz 窗口已关闭'), rviz])
     if duration:
         actions.append(TimerAction(period=duration, actions=[EmitEvent(event=Shutdown(reason='Duration reached'))]))
     return actions
@@ -145,11 +161,16 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('scene', default_value='box', choices=SCENES),
         DeclareLaunchArgument('world', default_value='', description='SDK world name or custom MJCF path'),
+        DeclareLaunchArgument('person_route', default_value='', description='可选 JSON 人物时序路点'),
+        DeclareLaunchArgument('reference', default_value='external', choices=('fixed', 'external', 'visual')),
         DeclareLaunchArgument('max_speed', default_value='1.30', description='Forward speed limit in m/s'),
         DeclareLaunchArgument('depth_range', default_value='', description='Override depth cutoff in metres'),
         DeclareLaunchArgument('hil', default_value='', description='HIL YAML profile or loopback'),
         DeclareLaunchArgument('gimbal_rgb', default_value='false', choices=BOOLEAN_CHOICES),
+        DeclareLaunchArgument('viewer', default_value='false', choices=BOOLEAN_CHOICES),
         DeclareLaunchArgument('rviz', default_value='false', choices=BOOLEAN_CHOICES),
+        DeclareLaunchArgument('rviz_config', default_value=''),
+        DeclareLaunchArgument('rviz_software', default_value='false', choices=BOOLEAN_CHOICES),
         DeclareLaunchArgument('duration', default_value='0', description='Wall time in seconds, 0 runs until stopped'),
         DeclareLaunchArgument('output_dir', default_value='', description='New directory for simulation CSV logs'),
         OpaqueFunction(function=_setup),

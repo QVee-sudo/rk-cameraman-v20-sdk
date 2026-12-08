@@ -43,6 +43,8 @@ ros2 run rk_cameraman_nav2 reference_path_publisher --goal-x 12
 
 用 `rviz:=true` 显示点云、代价地图、参考线和获准轨迹。用 `scene:=follow-room` 启动带人物与云台 RGB 的场景。其他场景为 `flat` 和 `wall`。可用 `world:=/path/to/world.xml` 指定含 V20 模型的自定义 MJCF，并用 `output_dir:=/path/to/new_directory` 指定日志输出目录。按 Ctrl+C 结束相应 ROS 2 进程。
 
+视觉跟随联调可用 `scene:=follow-open` 启动带人物的 100×40 m 开阔地，`person_route:=/path/to/route.json` 指定人物路点。每项为 `[时间秒, x米, y米]`，路点时间从零开始且严格递增。用 `viewer:=true` 打开同一仿真的 MuJoCo 视图。遇到 RViz 原生 OpenGL 启动异常时，可加 `rviz_software:=true` 仅为 RViz 切换到软件绘制。
+
 ## 轨迹契约
 
 | 接口 | 类型 | 语义 |
@@ -59,6 +61,10 @@ ros2 run rk_cameraman_nav2 reference_path_publisher --goal-x 12
 | `/avoidance/selected_trajectory` | `nav_msgs/Path` | 与当前准许速度匹配的 DWB 预测。停车或无可用预测时为空 |
 | `/avoidance/status` | `diagnostic_msgs/DiagnosticArray` | 执行状态、停车原因、参考时间戳和引导状态 |
 | `/cmd_vel` | `geometry_msgs/Twist` | 发给底盘的最终速度。线速度为 m/s，角速度为 rad/s。上游可订阅做反馈 |
+
+用 `reference:=visual` 启用路径与视觉限速配对模式。上游同时向 `/avoidance/reference_speed_limit` 发布 `nav2_msgs/SpeedLimit`。两条消息共用同一个递增的 `odom` 头部时戳，限速为正值 m/s，`percentage=false`。上游发布空路径表示停止，包括跟随丢失及当前需原地转向的情形。视觉模式的底盘转向通过行进弧线完成。路径缺少同拍限速、限速失效或超时也进入停止状态。
+
+协调器取视觉和系统限速的最小值，并以该值占系统上限的正百分比向 Controller Server 下发。Humble DWB 在候选生成阶段按比例限制前进和偏航速度。Humble 的 `SpeedLimit=0` 表示解除限速，协调器在接收到该值作为视觉约束时使路径作废。最终安全监督器对规划过渡期越限和碰撞监控器的停止请求输出零速度。 [Humble DWB 运动约束源码](https://api.nav2.org/nav2-humble/html/kinematic__parameters_8cpp_source.html)
 
 首版参考是**有序几何路径**。DWB 根据路径与周围净空选择速度。逐点速度、到达时间或需要倒车的轨迹应在双方确认接口后接入。路径有效期为 0.60 s。发送空路径或停止发布会请求停车。全零速度为停止指令，底层根据速度和姿态自动选择制动参考。 [停车策略](../../docs/sdk.md#停车策略)
 

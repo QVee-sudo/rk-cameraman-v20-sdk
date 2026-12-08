@@ -18,7 +18,7 @@ class TrackingTimeTests(unittest.TestCase):
             joint_frames={200_000_000: (.1, .0)},
             clock_ns=200_000_000, last_frame_ns=0, period_ns=200_000_000,
             detector=Mock(), servo=Mock(), observe_only=False,
-            command=Mock(), log=Mock(), stream=Mock(), annotation=None,
+            command=Mock(), log=Mock(), stream=Mock(), annotation=None, reference=None,
         )
         self.node.detector.update.return_value = None
         self.node.servo.update.return_value = ServoResult("LOST", None, (.1, .0), False)

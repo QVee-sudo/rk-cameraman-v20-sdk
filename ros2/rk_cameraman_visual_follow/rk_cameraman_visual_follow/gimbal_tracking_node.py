@@ -1,5 +1,6 @@
 """用云台 RGB 和同帧编码器驱动两轴视觉伺服。"""
 import argparse
+from contextlib import ExitStack
 import csv
 import math
 from pathlib import Path
@@ -49,7 +50,7 @@ def rgb_array(image):
 
 
 class VisualGimbalTracker(Node):
-    def __init__(self, detector, servo, stream, observe_only=False, annotated=False):
+    def __init__(self, detector, servo, stream, observe_only=False, annotated=False, reference_factory=None):
         super().__init__("visual_gimbal_tracker")
         self.detector = detector
         self.servo = servo
@@ -68,6 +69,7 @@ class VisualGimbalTracker(Node):
         self.create_subscription(Clock, "/clock", self.receive_clock, qos_profile_sensor_data)
         self.create_subscription(Image, "/gimbal_rgb/image", self.receive_image, qos_profile_sensor_data)
         self.create_subscription(JointState, "/gimbal/joint_states", self.receive_joints, qos_profile_sensor_data)
+        self.reference = reference_factory(self) if reference_factory else None
         self.create_timer(.02, self.tick)
 
     def receive_clock(self, message):
@@ -78,6 +80,8 @@ class VisualGimbalTracker(Node):
             self.last_frame_ns = 0
             self.detector.reset()
             self.servo.reset()
+            if self.reference is not None:
+                self.reference.reset()
         self.clock_ns = now
 
     def receive_image(self, message):
@@ -102,6 +106,9 @@ class VisualGimbalTracker(Node):
         image, received = self.image_frames[key]
         now = monotonic()
         if now-received >= MAX_FRAME_AGE_S or self.clock_ns-key > MAX_FRAME_AGE_NS:
+            return
+        frame = self.reference.frame_at(image) if self.reference is not None else None
+        if self.reference is not None and frame is None and now-received < .08:
             return
         rgb = rgb_array(image)
         if rgb is None:
@@ -129,13 +136,15 @@ class VisualGimbalTracker(Node):
                            int(result.limited) if result else "", *(target.xyxy if target else ("",)*4),
                            image.width, image.height))
         self.stream.flush()
+        if self.reference is not None:
+            self.reference.update(image, target, angles, frame, result is not None)
         if self.annotation is not None:
             self.publish_image(image, rgb, target)
 
     def publish_image(self, image, rgb, target):
         marked = rgb.copy()
         cv2 = self.detector.cv2
-        center = (image.width//2, image.height//2)
+        center = tuple(round(size*fraction) for size, fraction in zip((image.width, image.height), self.servo.center))
         cv2.drawMarker(marked, center, (255, 221, 93), cv2.MARKER_CROSS, 15, 1)
         if target:
             left, top, right, bottom = map(round, target.xyxy)
@@ -153,7 +162,13 @@ def main():
     parser.add_argument("--log", type=Path, required=True, help="新建逐帧 CSV 路径")
     parser.add_argument("--observe-only", action="store_true", help="记录视觉结果，暂停发送云台指令")
     parser.add_argument("--annotated", action="store_true", help="发布叠加检测框与构图中心的 RGB")
+    parser.add_argument("--follow-log", type=Path, help="启用 F2 并在此处新建视觉参考 CSV")
+    parser.add_argument("--follow-speed", type=float, default=.50, help="视觉跟随速度上限，m/s")
+    parser.add_argument("--navigation-speed", type=float, default=1.30, help="导航配置的速度上限，m/s")
     args = parser.parse_args(remove_ros_args()[1:])
+    if args.follow_log and (args.observe_only or not .2 <= args.navigation_speed <= 3.
+                            or not 0. < args.follow_speed <= args.navigation_speed):
+        parser.error("F2 需要启用云台，且 0 < follow-speed <= navigation-speed，导航上限为 0.2–3 m/s")
     detector = PersonTracker(args.model.expanduser(), args.tracker_root.expanduser())
     stopping = False
 
@@ -163,10 +178,25 @@ def main():
 
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
-    with args.log.open("x", newline="", encoding="utf-8") as stream:
+    with ExitStack() as stack:
+        stream = stack.enter_context(args.log.open("x", newline="", encoding="utf-8"))
+        reference_factory = None
+        servo = GimbalServo(center=(.5, .42)) if args.follow_log else GimbalServo()
+        if args.follow_log:
+            from .follow_intent import FollowIntentSettings
+            from .follow_ros import VisualReference
+            from .reference_path import ReferencePathSettings
+
+            follow_log = stack.enter_context(args.follow_log.open("x", newline="", encoding="utf-8"))
+            settings = FollowIntentSettings(max_speed_m_s=args.follow_speed)
+            path_settings = ReferencePathSettings(max_curvature_rad_m=.35/args.navigation_speed)
+
+            def reference_factory(node):
+                return VisualReference(node, settings, path_settings, follow_log)
+
         rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
         try:
-            node = VisualGimbalTracker(detector, GimbalServo(), stream, args.observe_only, args.annotated)
+            node = VisualGimbalTracker(detector, servo, stream, args.observe_only, args.annotated, reference_factory)
             try:
                 while rclpy.ok() and not stopping:
                     rclpy.spin_once(node, timeout_sec=.10)
