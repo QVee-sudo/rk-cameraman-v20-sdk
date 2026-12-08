@@ -6,6 +6,7 @@ import math
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from .braking import BrakeTarget
 from .control_api import BaseState, State
 
 
@@ -220,6 +221,20 @@ class MotionController:
         self.gimbal_setpoints = [0., 0.]
         self.roll_hip_offset_deg = 0.
 
+    def _advance_reference(self, forward, yaw_rate, observation, straight):
+        anchor = self.brake.prepare(self.ref, forward, observation, straight)
+        if anchor is not None:
+            self.ref = replace(self.ref, position=anchor.position, speed=anchor.speed)
+            self.acceleration = 0.
+        acceleration = self.ref.update(forward, yaw_rate)
+        previous_acceleration = self.acceleration
+        self.acceleration += (1-math.exp(-self.ref.dt/.12))*(acceleration-self.acceleration)
+        lean, drive_torque = self.trim*self.acceleration
+        target = self.brake.target(self.ref.dt)
+        if target is None:
+            target = BrakeTarget(self.ref.position, self.ref.speed, lean, 0., drive_torque)
+        return target, previous_acceleration
+
     def command(self, state, forward, yaw_rate, hip_deg, *, level_roll=False, gimbal=(0., 0.)):
         local, yaw, rate = heading_frame(state)
         heading, target_pitch = self.postures.T
@@ -263,18 +278,8 @@ class MotionController:
             yaw_rate = clip(yaw_rate, cap)
         straight = (hip_deg == 45. and not level_roll and not yaw_rate and abs(rate) < .12
                     and all(abs(angle-45.) <= 1. for angle in measured))
-        anchor = self.brake.prepare(self.ref, forward, observation, straight)
-        if anchor is not None:
-            self.ref = replace(self.ref, position=anchor.position, speed=anchor.speed)
-            self.acceleration = 0.
-        acceleration = self.ref.update(forward, yaw_rate)
-        previous_acceleration = self.acceleration
-        self.acceleration += (1-math.exp(-self.ref.dt/.12))*(acceleration-self.acceleration)
-        lean, drive_torque = self.trim*self.acceleration
-        position_ref, speed_ref, pitch_rate_ref = self.ref.position, self.ref.speed, 0.
-        brake_target = self.brake.target(self.ref.dt)
-        if brake_target is not None:
-            position_ref, speed_ref, lean, pitch_rate_ref, drive_torque = brake_target
+        target, previous_acceleration = self._advance_reference(forward, yaw_rate, observation, straight)
+        position_ref, speed_ref, lean, pitch_rate_ref, drive_torque = target
         error = observation.copy()
         error[:2] = self.position-position_ref, speed-speed_ref
         error[2] -= lean
