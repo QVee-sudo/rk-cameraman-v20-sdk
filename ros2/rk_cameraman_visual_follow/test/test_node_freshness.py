@@ -38,3 +38,34 @@ class TrackingTimeTests(unittest.TestCase):
             node.VisualGimbalTracker.tick(self.node)
         self.assertEqual(self.node.last_frame_ns, 200_000_000)
         self.node.servo.update.assert_called_once_with(.2, None, (2, 2), (.1, .0))
+
+    def test_f2_scan_requires_same_frame_stationary_odometry(self):
+        self.node.reference = Mock()
+        self.node.status = Mock()
+        self.node.detector.target.status = "CONFIRMING"
+        for still in (False, True):
+            self.node.last_frame_ns = 0
+            self.node.reference.frame_at.return_value = SimpleNamespace(base_is_still=still)
+            with patch.object(node, "monotonic", side_effect=(.10, .11)):
+                node.VisualGimbalTracker.tick(self.node)
+            self.assertEqual(self.node.servo.update.call_args.kwargs["search_allowed"], still)
+            self.assertIsNone(self.node.reference.update.call_args.args[1])
+            self.assertEqual(self.node.reference.update.call_args.kwargs["target_status"], "CONFIRMING")
+
+    def test_f2_stale_inference_cannot_replace_confirmed_identity(self):
+        self.node.reference = Mock()
+        self.node.reference.frame_at.return_value = SimpleNamespace(base_is_still=True)
+        self.node.status = Mock()
+        self.node.detector.target.track_id = 3
+
+        def observe(_rgb):
+            self.node.detector.target.track_id = 4
+            return SimpleNamespace(track_id=4)
+
+        self.node.detector.update.side_effect = observe
+        with patch.object(node, "monotonic", side_effect=(.10, .31)):
+            node.VisualGimbalTracker.tick(self.node)
+        self.assertEqual(self.node.detector.target.track_id, 3)
+        self.node.detector.target.interrupt.assert_called_once()
+        self.node.servo.update.assert_not_called()
+        self.assertIsNone(self.node.reference.update.call_args.args[1])

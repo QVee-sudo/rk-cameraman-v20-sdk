@@ -69,3 +69,7 @@ class ReferencePathTests(unittest.TestCase):
         self.assertGreaterEqual(build_reference_path((0., 0., 0.), far)[-1][0], 3.45)
         self.assertAlmostEqual(build_reference_path((0., 0., 0.), middle)[-1][0], 2.53)
         self.assertLessEqual(build_reference_path((0., 0., 0.), near)[-1][0], 2.05)
+
+    def test_selected_scale_sets_preview_while_logged_height_remains_literal(self):
+        intent = FollowIntent(FollowMode.FOLLOW, 1.45, height_fraction=.45, control_height_fraction=.27)
+        self.assertGreaterEqual(build_reference_path((0., 0., 0.), intent)[-1][0], 3.45)

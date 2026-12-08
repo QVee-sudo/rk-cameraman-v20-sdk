@@ -2,7 +2,7 @@ import math
 import unittest
 
 from rk_cameraman_visual_follow.follow_intent import (
-    FollowIntentController, FollowIntentSettings, FollowMode,
+    FollowIntentController, FollowIntentSettings, FollowMode, bearing_from_box,
 )
 
 
@@ -11,22 +11,57 @@ K = (190., 190., 160., 120.)
 OPTICAL_TO_BODY = ((0., 0., 1.), (-1., 0., 0.), (0., -1., 0.))
 
 
-def box(height_fraction, u=160.):
+def box(height_fraction, u=160., *, aspect=.2434):
     half = height_fraction*IMAGE[1]/2
-    return (u-12., 120.-half, u+12., 120.+half)
+    half_width = height_fraction*aspect*IMAGE[0]/2
+    return (u-half_width, 120.-half, u+half_width, 120.+half)
 
 
 def observe(controller, time_s, height=.30, u=160., rotation=OPTICAL_TO_BODY):
-    return controller.update(time_s, box(height, u), IMAGE, K, rotation)
+    detection = box(height, u)
+    return controller.update(time_s, detection, IMAGE, bearing_from_box(detection, K, rotation))
 
 
 def observe_side(controller, time_s, camera_angle, gimbal_yaw, height=.50):
     rotation = ((math.sin(camera_angle), 0., math.cos(camera_angle)),
                 (-math.cos(camera_angle), 0., math.sin(camera_angle)), (0., -1., 0.))
-    return controller.update(time_s, box(height), IMAGE, K, rotation, gimbal_yaw_rad=gimbal_yaw)
+    detection = box(height)
+    return controller.update(time_s, detection, IMAGE, bearing_from_box(detection, K, rotation),
+                             gimbal_yaw_rad=gimbal_yaw)
 
 
 class FollowIntentTests(unittest.TestCase):
+    def test_area_is_primary_and_height_remains_available_for_comparison(self):
+        area = FollowIntentController(FollowIntentSettings(max_speed_m_s=1.3))
+        height = FollowIntentController(FollowIntentSettings(max_speed_m_s=1.3, scale_metric="height"))
+        for controller in (area, height):
+            controller.update(.2, box(.40), IMAGE, 0.)
+        narrower = box(.40, aspect=.10)
+        area_result = area.update(.4, narrower, IMAGE, 0.)
+        height_result = height.update(.4, narrower, IMAGE, 0.)
+        self.assertGreater(area_result.speed_m_s, height_result.speed_m_s)
+        self.assertAlmostEqual(area_result.height_fraction, .40)
+        self.assertAlmostEqual(area_result.filtered_height_fraction, .40)
+        self.assertAlmostEqual(area_result.area_scale, .40*math.sqrt(.10))
+        self.assertGreater(area_result.filtered_area_scale, area_result.area_scale)
+        self.assertLess(area_result.control_height_fraction, area_result.height_fraction)
+        self.assertAlmostEqual(height_result.control_height_fraction, height_result.height_fraction)
+
+    def test_area_rejects_horizontal_crop_before_using_a_smaller_box_as_motion(self):
+        controller = FollowIntentController()
+        observe(controller, .2)
+        self.assertIs(observe(controller, .4).mode, FollowMode.FOLLOW)
+        clipped = controller.update(.6, (0., 50., 30., 180.), IMAGE, .22)
+        self.assertIs(clipped.mode, FollowMode.STOP)
+        self.assertEqual(clipped.reason, "BOX_CLIPPED")
+
+    def test_explicit_compensated_bearing_is_required_and_preserves_the_forward_sector(self):
+        for invalid in (None, math.nan, math.pi/2):
+            controller = FollowIntentController()
+            intent = controller.update(.2, box(.30), IMAGE, invalid)
+            self.assertEqual(intent.reason, "INVALID_BEARING")
+            self.assertEqual(intent.speed_m_s, 0.)
+
     def test_gimbal_feedback_and_optical_pixel_sign(self):
         tracker = FollowIntentController()
         observe(tracker, 0., u=140.)
@@ -71,7 +106,7 @@ class FollowIntentTests(unittest.TestCase):
         self.assertIs(observe(tracker, .8).mode, FollowMode.STOP)
         self.assertIs(observe(tracker, .8).mode, FollowMode.STOP)
         self.assertIs(observe(tracker, 1.).mode, FollowMode.FOLLOW)
-        clipped = tracker.update(1.2, (142., 0., 178., 150.), IMAGE, K, OPTICAL_TO_BODY)
+        clipped = tracker.update(1.2, (142., 0., 178., 150.), IMAGE, 0.)
         self.assertIs(clipped.mode, FollowMode.STOP)
         self.assertEqual(clipped.reason, "BOX_CLIPPED")
 

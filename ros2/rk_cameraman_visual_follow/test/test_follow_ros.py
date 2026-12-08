@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 from builtin_interfaces.msg import Time
 
-from rk_cameraman_visual_follow.follow_intent import FollowIntent, FollowMode
+from rk_cameraman_visual_follow.follow_intent import FollowIntent, FollowIntentController, FollowMode
 from rk_cameraman_visual_follow.follow_ros import ReferenceFrame, VisualReference, publish_reference
 from rk_cameraman_visual_follow.reference_path import ReferencePathSettings
 
@@ -55,15 +55,39 @@ class FollowWireTests(unittest.TestCase):
         image = SimpleNamespace(header=SimpleNamespace(stamp=time), width=320, height=240)
         target = SimpleNamespace(track_id=1, xyxy=(125., 40., 180., 140.))
         frame = ReferenceFrame((2., 3., .4), (190., 190., 160., 120.), None)
-        reference.update(image, target, (.24, 0.), frame, True)
+        reference.update(image, target, (.24, 0.), frame, True, bearing_rad=.31)
         path = reference.path_pub.publish.call_args.args[0]
         limit = reference.limit_pub.publish.call_args.args[0]
         self.assertEqual(len(path.poses), 2)
         self.assertEqual(path.poses[0].pose.position, path.poses[1].pose.position)
         self.assertEqual(path.header, limit.header)
         self.assertAlmostEqual(limit.speed_limit, .70)
+        self.assertEqual(reference.controller.update.call_args.args[3], .31)
         self.assertEqual(reference.controller.update.call_args.kwargs["gimbal_yaw_rad"], .24)
         reference.limit_pub.reset_mock()
         reference.update(image, target, (.24, 0.), frame, False)
         self.assertEqual(reference.path_pub.publish.call_args.args[0].poses, [])
         reference.limit_pub.publish.assert_not_called()
+
+    def test_search_and_unconfirmed_target_revoke_reference_and_recovery_reanchors(self):
+        reference = VisualReference.__new__(VisualReference)
+        reference.controller = FollowIntentController()
+        reference.path_settings = ReferencePathSettings()
+        reference.path_pub, reference.limit_pub, reference.log, reference.stream = (Mock() for _ in range(4))
+        frame = ReferenceFrame((0., 0., 0.), (190., 190., 160., 120.), None, True)
+        target = SimpleNamespace(track_id=1, xyxy=(145., 90., 170., 135.))
+
+        def update(tick, observation, status):
+            image = SimpleNamespace(header=SimpleNamespace(stamp=Time(nanosec=tick*100_000_000)),
+                                    width=320, height=240)
+            reference.update(image, observation, (0., 0.), frame, True,
+                             bearing_rad=0. if observation else None, target_status=status)
+            return reference.path_pub.publish.call_args.args[0].poses
+
+        self.assertFalse(update(1, target, "TRACKING"))
+        self.assertTrue(update(2, target, "TRACKING"))
+        self.assertFalse(update(3, None, "LOST"))
+        self.assertFalse(update(4, None, "CONFIRMING"))
+        self.assertFalse(update(5, target, "TRACKING"))
+        self.assertTrue(update(6, target, "TRACKING"))
+        self.assertEqual(reference.limit_pub.publish.call_count, 2)

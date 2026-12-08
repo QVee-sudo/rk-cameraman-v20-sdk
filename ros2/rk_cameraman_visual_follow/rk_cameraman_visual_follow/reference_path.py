@@ -46,7 +46,9 @@ def build_reference_path(pose: tuple[float, float, float], intent: FollowIntent,
 
     # 框较小时允许稍长的前向预览，框接近目标尺度时收回该余量。
     # 此处调整的是规划视距，几何路径的起点始终取机器人自己的里程计。
-    height = intent.height_fraction if intent.height_fraction is not None else settings.large_box_fraction
+    height = intent.control_height_fraction
+    if height is None:
+        height = intent.height_fraction if intent.height_fraction is not None else settings.large_box_fraction
     preview = (settings.large_box_fraction-height)/(settings.large_box_fraction-settings.small_box_fraction)
     # 高速预览只给远小框。中等框仍保持原长度，避免局部引导把前方人物当作绕行目标。
     far_weight = max(0., min(1., (settings.small_box_fraction-height)/.06))

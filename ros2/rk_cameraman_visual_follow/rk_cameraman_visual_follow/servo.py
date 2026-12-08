@@ -4,6 +4,12 @@ from dataclasses import dataclass
 import math
 
 
+SEARCH_HOLD_S = .50
+SEARCH_TIMEOUT_S = 3.
+SEARCH_FRAME_MAX_GAP_S = .30
+SEARCH_LIMIT_MARGIN_RAD = .015
+
+
 @dataclass(frozen=True)
 class ServoResult:
     state: str
@@ -21,7 +27,7 @@ class GimbalServo:
 
     def __init__(self, *, kp=(2.3, 2.), center=(.5, .5), deadband=.015, filter_tau_s=.12,
                  angle_limits_rad=(.34, .115), rate_limits_rad_s=(.35, .14),
-                 lead_rad=(.11, .07)):
+                 lead_rad=(.11, .07), loss_strategy="hold"):
         # 软限位与速率按 SDK 默认云台控制包络取值。
         for values in (kp, angle_limits_rad, rate_limits_rad_s, lead_rad):
             if len(values) != 2 or any(not math.isfinite(v) or v <= 0. for v in values):
@@ -30,20 +36,63 @@ class GimbalServo:
             raise ValueError("构图中心须位于归一化图像内")
         if not 0. <= deadband < .5 or not math.isfinite(filter_tau_s) or filter_tau_s <= 0.:
             raise ValueError("图像死区或滤波时间常数无效")
+        if loss_strategy not in ("hold", "search"):
+            raise ValueError("失锁策略应为 hold 或 search")
         self.kp, self.center = kp, center
         self.deadband, self.filter_tau_s = deadband, filter_tau_s
         self.angle_limits_rad, self.rate_limits_rad_s, self.lead_rad = angle_limits_rad, rate_limits_rad_s, lead_rad
+        self.loss_strategy = loss_strategy
         self.reset()
 
     def reset(self):
         self._time_s = None
         self._last = None
+        self._last_bearing_rad = None
+        self._lost_at_s = None
+        self._sweeping_back = False
+
+    def _lost_goal(self, time_s, dt, measured_rad, search_allowed):
+        previous = self._last
+        if self._lost_at_s is None:
+            self._lost_at_s = time_s
+            return "LOST", measured_rad
+        if (self.loss_strategy == "hold" or not self._last_bearing_rad
+                or previous.state == "SEARCH_EXHAUSTED"):
+            return previous.state, previous.target_rad
+
+        elapsed = time_s-self._lost_at_s
+        yaw, pitch = previous.target_rad
+        if elapsed >= SEARCH_TIMEOUT_S-1e-9:
+            return "SEARCH_EXHAUSTED", (measured_rad[0], pitch)
+        # 短遮挡先保持。由同拍里程计确认底盘停稳后才允许转动云台。
+        if elapsed <= SEARCH_HOLD_S:
+            return "LOST", previous.target_rad
+        if not search_allowed:
+            return "LOST", (measured_rad[0], pitch)
+
+        direction = math.copysign(1., self._last_bearing_rad)
+        if self._sweeping_back:
+            direction = -direction
+        limit = self.angle_limits_rad[0]
+        if direction*yaw >= limit and direction*measured_rad[0] >= limit-SEARCH_LIMIT_MARGIN_RAD:
+            if self._sweeping_back:
+                return "SEARCH_EXHAUSTED", (measured_rad[0], pitch)
+            direction = -direction
+            self._sweeping_back = True
+        # 正在触及机械范围内的软限位时等待反馈，避免只凭指令就提前掉头。
+        step = self.rate_limits_rad_s[0]*min(dt, elapsed-SEARCH_HOLD_S)
+        lead = self.lead_rad[0]
+        yaw = _clip(yaw+direction*step, measured_rad[0]-lead, measured_rad[0]+lead)
+        return "SEARCHING", (yaw, pitch)
 
     def update(self, time_s: float, center_xy: tuple[float, float] | None,
-               image_size: tuple[int, int], measured_rad: tuple[float, float]) -> ServoResult:
+               image_size: tuple[int, int], measured_rad: tuple[float, float], *,
+               target_bearing_rad: float | None = None, search_allowed: bool = True) -> ServoResult:
         """处理一个图像时刻，位置、误差及角度分别以像素、图像比例及弧度表示。"""
         if not math.isfinite(time_s) or time_s < 0. or len(measured_rad) != 2 or not all(map(math.isfinite, measured_rad)):
             raise ValueError("图像时刻或云台编码器无效")
+        if target_bearing_rad is not None and not math.isfinite(target_bearing_rad):
+            raise ValueError("底盘相对目标视线角无效")
         if len(image_size) != 2 or any(not math.isfinite(v) or v <= 0. for v in image_size):
             raise ValueError("图像尺寸无效")
         if center_xy is not None and (
@@ -52,20 +101,22 @@ class GimbalServo:
             raise ValueError("人物框中心须位于图像内")
 
         if self._time_s is not None:
-            if time_s < self._time_s:
+            frame_gap = time_s-self._time_s
+            if frame_gap < 0. or (self.loss_strategy == "search" and frame_gap > SEARCH_FRAME_MAX_GAP_S):
                 self.reset()
-            elif time_s == self._time_s:
+            elif frame_gap == 0.:
                 return self._last
         dt = 1./15. if self._time_s is None else min(.20, time_s-self._time_s)
         self._time_s = time_s
         previous = self._last
         if center_xy is None:
-            # 丢失首帧在实测角度停住。后续无观测帧保持同一个目标。
-            if previous is not None and previous.state == "LOST":
-                return previous
             error = None
-            goal = measured_rad
+            state, goal = self._lost_goal(time_s, dt, measured_rad, search_allowed)
         else:
+            state = "TRACKING"
+            self._last_bearing_rad = target_bearing_rad
+            self._lost_at_s = None
+            self._sweeping_back = False
             raw = tuple(pixel/size-desired for pixel, size, desired in zip(center_xy, image_size, self.center))
             reanchored = previous is None or previous.error is None
             blend = -math.expm1(-dt/self.filter_tau_s)
@@ -83,5 +134,5 @@ class GimbalServo:
             goal = goals
         target = tuple(_clip(a, -limit, limit) for a, limit in zip(goal, self.angle_limits_rad))
         limited = any(abs(a) >= limit for a, limit in zip(target, self.angle_limits_rad))
-        self._last = ServoResult("LOST" if error is None else "TRACKING", error, target, limited)
+        self._last = ServoResult(state, error, target, limited)
         return self._last

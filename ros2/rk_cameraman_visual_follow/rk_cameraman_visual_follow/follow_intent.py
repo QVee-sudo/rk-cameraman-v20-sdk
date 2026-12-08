@@ -1,7 +1,26 @@
-"""从二维人物框和云台姿态计算底盘跟随意图。"""
+"""从二维人物框和底盘系视线计算跟随意图。"""
 from dataclasses import dataclass
 from enum import Enum
 import math
+
+
+# 开阔地初始静立标定，比例为 (框宽/图宽)/(框高/图高)。
+NOMINAL_NORMALIZED_BOX_ASPECT = .2434
+NOMINAL_ASPECT_ROOT = math.sqrt(NOMINAL_NORMALIZED_BOX_ASPECT)
+
+
+def bearing_from_box(box_xyxy, intrinsics, base_from_optical):
+    """用同拍实测云台姿态将图像中心射线旋至车身坐标系。"""
+    left, top, right, bottom = box_xyxy
+    fx, fy, cx, cy = intrinsics
+    if not all(map(math.isfinite, (*box_xyxy, *intrinsics))) or min(fx, fy) <= 0.:
+        return None
+    ray = (((left+right)*.5-cx)/fx, ((top+bottom)*.5-cy)/fy, 1.)
+    forward, lateral = (sum(element*ray_i for element, ray_i in zip(row, ray))
+                        for row in base_from_optical[:2])
+    if not math.isfinite(forward) or not math.isfinite(lateral) or forward <= 0.:
+        return None
+    return math.atan2(lateral, forward)
 
 
 class FollowMode(str, Enum):
@@ -19,6 +38,9 @@ class FollowIntent:
     height_fraction: float | None = None
     filtered_height_fraction: float | None = None
     reason: str = ""
+    area_scale: float | None = None
+    filtered_area_scale: float | None = None
+    control_height_fraction: float | None = None
 
 
 @dataclass(frozen=True)
@@ -41,6 +63,7 @@ class FollowIntentSettings:
     bearing_hysteresis_rad: float = .08
     alignment_margin_rad: float = .24
     align_release_rad: float = .14
+    scale_metric: str = "area"
 
     def __post_init__(self):
         positive = (self.size_gain_m_s, self.max_speed_m_s, self.filter_tau_s,
@@ -55,12 +78,13 @@ class FollowIntentSettings:
                 or not 1. <= self.raw_size_stop_ratio < math.inf
                 or not 0. <= self.bearing_deadband_rad < self.turn_only_rad < math.pi/2
                 or not 0. <= self.bearing_hysteresis_rad < self.turn_only_rad-self.bearing_deadband_rad
-                or not self.bearing_deadband_rad < self.align_release_rad < self.alignment_margin_rad < math.pi/2):
+                or not self.bearing_deadband_rad < self.align_release_rad < self.alignment_margin_rad < math.pi/2
+                or self.scale_metric not in ("area", "height")):
             raise ValueError("视觉尺度、滤波或速度参数无效")
 
 
 class FollowIntentController:
-    """高度占比决定前进意图，图像视线与实测云台姿态决定方向。"""
+    """归一化框尺度决定前进意图，已补偿的底盘系视线决定方向。"""
 
     def __init__(self, settings=FollowIntentSettings()):
         self.settings = settings
@@ -78,8 +102,8 @@ class FollowIntentController:
         self._last = FollowIntent(FollowMode.STOP, reason=reason)
         return self._last
 
-    def update(self, time_s, box_xyxy, image_size=None, intrinsics=None, base_from_optical=None, *, gimbal_yaw_rad=0.):
-        """相机内参按 fx、fy、cx、cy 排列，旋转取同拍编码器对应的光学到车身三阶矩阵。"""
+    def update(self, time_s, box_xyxy, image_size=None, bearing_rad=None, *, gimbal_yaw_rad=0.):
+        """bearing_rad 为已补偿的前半平面底盘视线角，左正右负。"""
         if not math.isfinite(time_s) or time_s < 0.:
             raise ValueError("视觉帧时间无效")
         if box_xyxy is None:
@@ -92,31 +116,42 @@ class FollowIntentController:
 
         width, height = image_size
         left, top, right, bottom = box_xyxy
-        fx, fy, cx, cy = intrinsics
-        values = (width, height, left, top, right, bottom, fx, fy, cx, cy)
-        if (not all(map(math.isfinite, values)) or fx <= 0. or fy <= 0.
+        values = (width, height, left, top, right, bottom)
+        if (not all(map(math.isfinite, values))
                 or not 0. <= left < right <= width or not 0. <= top < bottom <= height):
             return self._stop(time_s, "INVALID_IMAGE_GEOMETRY")
-        if top < 1. or bottom > height-1.:
-            # 上下边缘裁切缩短可见框，避免将截断误判为目标远离。
+        settings = self.settings
+        using_area = settings.scale_metric == "area"
+        if top < 1. or bottom > height-1. or (using_area and (left < 1. or right > width-1.)):
+            # 边缘裁切缩小可见面积，避免将截断误判为目标远离。
             return self._stop(time_s, "BOX_CLIPPED")
-        ray = (((left+right)*.5-cx)/fx, ((top+bottom)*.5-cy)/fy, 1.)
-        forward, lateral = (sum(element*ray_i for element, ray_i in zip(row, ray))
-                            for row in base_from_optical[:2])
-        if not math.isfinite(forward) or not math.isfinite(lateral) or forward <= 0.:
+        if bearing_rad is None or not -math.pi/2 < bearing_rad < math.pi/2:
             return self._stop(time_s, "INVALID_BEARING")
 
-        settings = self.settings
         previous = self._last
         height_fraction = (bottom-top)/height
-        raw_bearing = bearing = math.atan2(lateral, forward)
+        area_scale = math.sqrt((right-left)/width*height_fraction)
+        raw_bearing = bearing = bearing_rad
         dt = 0. if self._time_s is None else time_s-self._time_s
         if previous.filtered_height_fraction is None:
             filtered_height = height_fraction
+            filtered_area = area_scale
         else:
             blend = -math.expm1(-dt/settings.filter_tau_s)
             filtered_height = previous.filtered_height_fraction + blend*(height_fraction-previous.filtered_height_fraction)
+            filtered_area = previous.filtered_area_scale + blend*(area_scale-previous.filtered_area_scale)
             bearing = previous.bearing_rad + blend*(bearing-previous.bearing_rad)
+        # 除以固定参考比例只调整尺度单位。对数比和变化率仍由面积决定。
+        if using_area:
+            control_height = area_scale/NOMINAL_ASPECT_ROOT
+            filtered_control_height = filtered_area/NOMINAL_ASPECT_ROOT
+            previous_control_scale = previous.filtered_area_scale
+            filtered_control_scale = filtered_area
+        else:
+            control_height = height_fraction
+            filtered_control_height = filtered_height
+            previous_control_scale = previous.filtered_height_fraction
+            filtered_control_scale = filtered_height
         self._time_s = time_s
         self._valid_frames = min(self._valid_frames+1, 2)
 
@@ -131,30 +166,30 @@ class FollowIntentController:
             near_gimbal_limit = (abs(gimbal_yaw_rad) >= settings.alignment_margin_rad
                                  and abs(raw_bearing) >= settings.alignment_margin_rad
                                  and gimbal_yaw_rad*raw_bearing > 0. and raw_bearing*bearing > 0.)
-            at_follow_scale = (filtered_height >= settings.target_height_fraction
+            at_follow_scale = (filtered_control_height >= settings.target_height_fraction
                                and abs(bearing) >= settings.alignment_margin_rad)
             yaw_error = math.copysign(max(0., abs(bearing)-settings.bearing_deadband_rad), bearing)
             steer = math.copysign(min(settings.max_yaw_rate_rad_s, settings.yaw_gain_s_inv*abs(yaw_error)), yaw_error)
-            growth = math.log(filtered_height/previous.filtered_height_fraction)/dt
+            growth = math.log(filtered_control_scale/previous_control_scale)/dt
             approach = previous.speed_m_s > .45 or previous.reason == "SCALE_APPROACH_STOP"
             if abs(bearing) >= turn_threshold or near_gimbal_limit or at_follow_scale:
                 mode, yaw_rate = FollowMode.TURN_ONLY, steer
                 reason = "GIMBAL_YAW_MARGIN" if near_gimbal_limit else "ALIGNMENT_REQUIRED"
             elif (approach and growth > .14
-                    and math.log(settings.target_height_fraction/height_fraction) <= settings.approach_stop_s*growth):
+                    and math.log(settings.target_height_fraction/control_height) <= settings.approach_stop_s*growth):
                 reason = "SCALE_APPROACH_STOP"
             else:
                 # 对数比值衡量构图偏差，不将画面尺度换算为人与车的米制距离。
-                size_error = math.log(settings.target_height_fraction/filtered_height)
+                size_error = math.log(settings.target_height_fraction/filtered_control_height)
                 moving = previous.mode == FollowMode.FOLLOW
                 reason = "SCALE_HOLD"
                 # 框正在变小就提前跟进，框迅速变大就收回速度。保留小速率死区排除步态抖动。
                 scale_rate = math.copysign(max(0., abs(growth)-.12), growth)
                 scale_correction = max(-.65, min(.65, -settings.scale_rate_gain_m*scale_rate))
                 departing = scale_correction > 0. and size_error > settings.size_stop_log
-                # 瞬间框高小幅波动先经过滤波，显著过大则当帧撤销。
-                scale_allows_motion = (filtered_height < settings.target_height_fraction
-                                       and height_fraction < settings.raw_size_stop_ratio*settings.target_height_fraction)
+                # 尺度的小幅波动先过滤，显著过大则当帧撤销。
+                scale_allows_motion = (filtered_control_height < settings.target_height_fraction
+                                       and control_height < settings.raw_size_stop_ratio*settings.target_height_fraction)
                 if scale_allows_motion and (moving or departing or size_error > settings.size_start_log):
                     error = size_error-settings.size_stop_log
                     proportional = settings.size_gain_m_s*error
@@ -171,5 +206,7 @@ class FollowIntentController:
                         mode, reason, yaw_rate = FollowMode.FOLLOW, "FOLLOWING", steer
         if mode != FollowMode.FOLLOW:
             self._size_integral = 0.
-        self._last = FollowIntent(mode, speed, yaw_rate, bearing, height_fraction, filtered_height, reason)
+        self._last = FollowIntent(mode, speed, yaw_rate, bearing, height_fraction, filtered_height, reason,
+                                  area_scale=area_scale, filtered_area_scale=filtered_area,
+                                  control_height_fraction=control_height)
         return self._last

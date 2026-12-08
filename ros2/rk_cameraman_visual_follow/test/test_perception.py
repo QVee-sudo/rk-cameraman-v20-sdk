@@ -83,3 +83,29 @@ class TargetLockTests(unittest.TestCase):
         target = TargetLock()
         target.select([original])
         self.assertIsNone(target.select([], [original.xyxy], [.92]))
+
+    def test_f2_rechecks_confidence_identity_and_geometry_even_for_the_same_id(self):
+        person = TrackedPerson(4, .91, (80., 20., 160., 180.))
+        weak = TrackedPerson(4, .59, person.xyxy)
+        jump = TrackedPerson(4, .91, (230., 20., 310., 180.))
+        stranger = TrackedPerson(5, .91, person.xyxy)
+        target = TargetLock(confirm_recovered=True)
+        self.assertEqual(target.select([person]), person)
+        self.assertIsNone(target.select([]))
+        self.assertEqual(target.status, "LOST")
+        for observation in ([person], [weak], [stranger], [person], [jump], [person, stranger], [person], [person]):
+            self.assertIsNone(target.select(observation))
+        self.assertEqual(target.status, "CONFIRMING")
+        self.assertEqual(target.select([person]), person)
+        self.assertEqual(target.status, "TRACKING")
+
+    def test_f2_single_person_confirms_new_id_without_an_extra_confirmation_window(self):
+        original = TrackedPerson(4, .91, (80., 20., 160., 180.))
+        candidate = TrackedPerson(7, .91, (90., 20., 170., 180.))
+        target = TargetLock(single_person_reacquire=True, confirm_recovered=True)
+        self.assertEqual(target.select([original]), original)
+        target.interrupt()
+        self.assertIsNone(target.select([candidate], [original.xyxy, candidate.xyxy], [.91, .91]))
+        self.assertIsNone(target.select([candidate]))
+        self.assertIsNone(target.select([candidate]))
+        self.assertEqual(target.select([candidate]), candidate)

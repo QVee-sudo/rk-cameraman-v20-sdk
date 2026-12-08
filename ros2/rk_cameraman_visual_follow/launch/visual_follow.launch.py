@@ -59,6 +59,7 @@ def setup(context):
         "--model", str(model), "--tracker-root", str(tracker), "--annotated", "--log", str(output/"vision.csv"),
         "--follow-log", str(output/"follow.csv"), "--follow-speed", str(vision_speed),
         "--navigation-speed", str(nav_speed), "--target-height-fraction", str(target_height),
+        "--scale-metric", get("scale_metric"), "--loss-strategy", get("loss_strategy"),
     ]
     if manual:
         follow_args.extend(["--single-person-reacquire", "--scale-rate-gain", "1.5"])
@@ -101,6 +102,8 @@ def generate_launch_description():
         DeclareLaunchArgument("max_speed", default_value="", description="导航速度上限，遥控默认 1.45 m/s"),
         DeclareLaunchArgument("follow_speed", default_value="", description="视觉速度上限，遥控默认等于导航上限"),
         DeclareLaunchArgument("target_height_fraction", default_value="", description="人物框高度占比，遥控默认 0.50"),
+        DeclareLaunchArgument("scale_metric", default_value="area", choices=("area", "height")),
+        DeclareLaunchArgument("loss_strategy", default_value="hold", choices=("hold", "search")),
         DeclareLaunchArgument("viewer", default_value="false", choices=("false", "true")),
         DeclareLaunchArgument("rviz", default_value="false", choices=("false", "true")),
         DeclareLaunchArgument("rviz_software", default_value="false", choices=("false", "true")),

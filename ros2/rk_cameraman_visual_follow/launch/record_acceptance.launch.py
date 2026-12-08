@@ -11,7 +11,7 @@ from launch.substitutions import LaunchConfiguration
 TOPICS = (
     "/clock", "/tf", "/tf_static", "/odom", "/avoidance/odometry_valid",
     "/gimbal/joint_states", "/gimbal/command", "/gimbal_rgb/image", "/gimbal_rgb/camera_info",
-    "/visual_follow/annotated", "/base_depth/image", "/base_depth/camera_info",
+    "/visual_follow/annotated", "/visual_follow/status", "/base_depth/image", "/base_depth/camera_info",
     "/avoidance/reference_path", "/avoidance/reference_speed_limit",
     "/avoidance/controller_speed_limit", "/avoidance/guided_path", "/avoidance/selected_trajectory",
     "/local_costmap/costmap", "/avoidance/stop_polygon", "/avoidance/status",

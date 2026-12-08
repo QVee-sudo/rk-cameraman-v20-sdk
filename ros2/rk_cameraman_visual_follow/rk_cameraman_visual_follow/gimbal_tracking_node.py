@@ -9,6 +9,7 @@ from time import monotonic
 
 import numpy as np
 import rclpy
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
@@ -18,6 +19,7 @@ from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import Image, JointState
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
+from .follow_intent import bearing_from_box
 from .perception import PersonTracker
 from .servo import GimbalServo
 
@@ -28,7 +30,8 @@ MAX_FRAME_AGE_S = .30
 MAX_FRAME_AGE_NS = round(MAX_FRAME_AGE_S*NANOSECONDS)
 LOG_FIELDS = ("sim_s", "state", "track_id", "confidence", "processing_ms", "u_error", "v_error",
               "yaw_rad", "pitch_rad", "yaw_target_rad", "pitch_target_rad", "limited",
-              "box_x1", "box_y1", "box_x2", "box_y2", "image_width", "image_height")
+              "box_x1", "box_y1", "box_x2", "box_y2", "image_width", "image_height",
+              "target_status", "base_bearing_rad")
 
 
 def stamp_ns(stamp):
@@ -70,6 +73,7 @@ class VisualGimbalTracker(Node):
         self.create_subscription(Image, "/gimbal_rgb/image", self.receive_image, qos_profile_sensor_data)
         self.create_subscription(JointState, "/gimbal/joint_states", self.receive_joints, qos_profile_sensor_data)
         self.reference = reference_factory(self) if reference_factory else None
+        self.status = self.create_publisher(DiagnosticArray, "/visual_follow/status", 1) if self.reference else None
         self.create_timer(.02, self.tick)
 
     def receive_clock(self, message):
@@ -115,29 +119,53 @@ class VisualGimbalTracker(Node):
             self.last_frame_ns = key
             self.get_logger().warning("云台图像格式不匹配，预期为 rgb8。")
             return
+        if self.reference is not None and key-self.last_frame_ns > MAX_FRAME_AGE_NS:
+            self.detector.target.interrupt()
         self.last_frame_ns = key
         angles = self.joint_frames[key]
+        confirmed_id = self.detector.target.track_id if self.reference is not None else None
         target = self.detector.update(rgb)
         finished = monotonic()
         result = None
+        bearing = None
         if finished-received < MAX_FRAME_AGE_S:
             center = target.center if target else None
-            result = self.servo.update(key/NANOSECONDS, center, (image.width, image.height), angles)
+            if self.reference is None:
+                result = self.servo.update(key/NANOSECONDS, center, (image.width, image.height), angles)
+            else:
+                if target is not None and frame is not None:
+                    bearing = bearing_from_box(target.xyxy, frame.intrinsics, frame.base_from_optical)
+                result = self.servo.update(key/NANOSECONDS, center, (image.width, image.height), angles,
+                                           target_bearing_rad=bearing, search_allowed=bool(frame and frame.base_is_still))
             if not self.observe_only:
                 msg = JointTrajectory(joint_names=list(JOINTS))
                 msg.header.stamp = image.header.stamp
                 msg.points = [JointTrajectoryPoint(positions=list(result.target_rad))]
                 self.command.publish(msg)
+        else:
+            if self.reference is not None:
+                # 过期推理不能成为换人的依据，即便它恰好凑齐连续确认帧。
+                self.detector.target.track_id = confirmed_id
+                self.detector.target.interrupt()
+            target = None
+        target_status = self.detector.target.status if result else "STALE"
         error = result.error if result and result.error is not None else ("", "")
         axis_targets = result.target_rad if result else ("", "")
         self.log.writerow((key/NANOSECONDS, result.state if result else "STALE",
                            target.track_id if target else "", target.confidence if target else "",
                            (finished-now)*1000, *error, *angles, *axis_targets,
                            int(result.limited) if result else "", *(target.xyxy if target else ("",)*4),
-                           image.width, image.height))
+                           image.width, image.height, target_status, bearing))
         self.stream.flush()
         if self.reference is not None:
-            self.reference.update(image, target, angles, frame, result is not None)
+            self.reference.update(image, target, angles, frame, result is not None,
+                                  bearing_rad=bearing, target_status=target_status)
+            self.status.publish(DiagnosticArray(header=image.header, status=[DiagnosticStatus(
+                level=DiagnosticStatus.OK if target is not None else DiagnosticStatus.WARN,
+                name="v20/visual_follow", message=target_status, hardware_id="gimbal_rgb",
+                values=[KeyValue(key="gimbal_state", value=result.state if result else "STALE"),
+                        KeyValue(key="track_id", value=str(target.track_id) if target else "")],
+            )]))
         if self.annotation is not None:
             self.publish_image(image, rgb, target)
 
@@ -165,9 +193,11 @@ def main():
     parser.add_argument("--follow-log", type=Path, help="启用 F2 并在此处新建视觉参考 CSV")
     parser.add_argument("--follow-speed", type=float, default=.50, help="视觉跟随速度上限，m/s")
     parser.add_argument("--target-height-fraction", type=float, default=.46, help="期望的人物框高度占比")
-    parser.add_argument("--scale-rate-gain", type=float, default=0., help="框高变化率到前进速度的反馈增益")
+    parser.add_argument("--scale-metric", choices=("area", "height"), default="area", help="视觉控制尺度")
+    parser.add_argument("--scale-rate-gain", type=float, default=0., help="视觉尺度变化率到前进速度的反馈增益")
     parser.add_argument("--navigation-speed", type=float, default=1.30, help="导航配置的速度上限，m/s")
     parser.add_argument("--single-person-reacquire", action="store_true", help="允许单人仿真确认唯一新 ID 后重锁")
+    parser.add_argument("--loss-strategy", choices=("hold", "search"), default="hold", help="云台失锁策略")
     args = parser.parse_args(remove_ros_args()[1:])
     if args.follow_log and (args.observe_only or not .2 <= args.navigation_speed <= 3.
                             or not 0. < args.follow_speed <= args.navigation_speed
@@ -175,7 +205,8 @@ def main():
                             or not 0. <= args.scale_rate_gain < math.inf):
         parser.error("F2 需要启用云台、有效的画高占比、0 < follow-speed <= navigation-speed，导航上限为 0.2–3 m/s")
     detector = PersonTracker(args.model.expanduser(), args.tracker_root.expanduser(),
-                             single_person_reacquire=args.single_person_reacquire)
+                             single_person_reacquire=args.single_person_reacquire,
+                             confirm_recovered=bool(args.follow_log))
     stopping = False
 
     def stop(_signum, _frame):
@@ -187,7 +218,7 @@ def main():
     with ExitStack() as stack:
         stream = stack.enter_context(args.log.open("x", newline="", encoding="utf-8"))
         reference_factory = None
-        servo = GimbalServo(center=(.5, .42)) if args.follow_log else GimbalServo()
+        servo = GimbalServo(center=(.5, .42), loss_strategy=args.loss_strategy) if args.follow_log else GimbalServo()
         if args.follow_log:
             from .follow_intent import FollowIntentSettings
             from .follow_ros import VisualReference
@@ -196,7 +227,7 @@ def main():
             follow_log = stack.enter_context(args.follow_log.open("x", newline="", encoding="utf-8"))
             settings = FollowIntentSettings(max_speed_m_s=args.follow_speed,
                                             target_height_fraction=args.target_height_fraction,
-                                            scale_rate_gain_m=args.scale_rate_gain)
+                                            scale_rate_gain_m=args.scale_rate_gain, scale_metric=args.scale_metric)
             path_settings = ReferencePathSettings(max_curvature_rad_m=.35/args.navigation_speed)
 
             def reference_factory(node):

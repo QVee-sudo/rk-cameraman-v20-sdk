@@ -30,20 +30,69 @@ class TrackedPerson:
 class TargetLock:
     """优先保持原 ID，允许已声明的单人场景在丢失后重新锁定。"""
 
-    def __init__(self, single_person_reacquire=False):
+    def __init__(self, single_person_reacquire=False, *, confirm_recovered=False):
         self.single_person_reacquire = single_person_reacquire
+        self.confirm_recovered = confirm_recovered
         self.track_id = None
         self.candidate_id = None
         self.candidate_frames = 0
+        self.status = "UNLOCKED"
+        self._confirmation = None
+        self._recovering = False
         self._last_observed = None
         self._bridge_frames = 0
 
+    def interrupt(self):
+        self._recovering = self.track_id is not None
+        self.status = "LOST" if self._recovering else "UNLOCKED"
+        self._confirmation = self._last_observed = self.candidate_id = None
+        self.candidate_frames = self._bridge_frames = 0
+
     def select(self, tracks, boxes=(), scores=()):
+        if self.confirm_recovered and self._recovering:
+            return self._confirm(tracks, scores)
         tracked = self._select_track(tracks)
         if tracked is not None:
             self._last_observed = tracked
             self._bridge_frames = 0
+            self.status = "TRACKING"
             return tracked
+        bridged = self._bridge(tracks, boxes, scores)
+        if bridged is not None:
+            self.status = "TRACKING"
+        elif self.confirm_recovered and self.track_id is not None:
+            self.interrupt()
+        else:
+            self.status = "LOST" if self.track_id is not None else "UNLOCKED"
+        return bridged
+
+    def _confirm(self, tracks, scores):
+        candidate = tracks[0] if len(tracks) == 1 else None
+        if (candidate is None or not candidate.confidence >= .60
+                or sum(score >= .60 for score in scores) > 1
+                or (candidate.track_id != self.track_id and not self.single_person_reacquire)):
+            self.interrupt()
+            return None
+        previous = self._confirmation
+        continuous = False
+        if previous is not None and previous.track_id == candidate.track_id:
+            height = candidate.xyxy[3]-candidate.xyxy[1]
+            prior_height = previous.xyxy[3]-previous.xyxy[1]
+            continuous = (.70*prior_height <= height <= prior_height/.70
+                          and math.dist(candidate.center, previous.center) <= .45*min(height, prior_height))
+        self._confirmation = candidate
+        self.candidate_frames = self.candidate_frames+1 if continuous else 1
+        self.status = "CONFIRMING"
+        if self.candidate_frames < 3:
+            return None
+        self.track_id, self._last_observed = candidate.track_id, candidate
+        self._confirmation = None
+        self.candidate_frames = 0
+        self._recovering = False
+        self.status = "TRACKING"
+        return candidate
+
+    def _bridge(self, tracks, boxes, scores):
         previous, self._last_observed = self._last_observed, None
         if (not self.single_person_reacquire or previous is None or len(tracks) > 1
                 or len(boxes) != 1 or len(scores) != 1 or self._bridge_frames >= 3):
@@ -122,7 +171,8 @@ def detect_people(cv2, net, rgb):
 
 class PersonTracker:
     """接收 RGB8 图像，输出一个已锁定目标在当帧的检测框。"""
-    def __init__(self, model: Path, tracker_root: Path, frame_hz: int = 5, *, single_person_reacquire=False):
+    def __init__(self, model: Path, tracker_root: Path, frame_hz: int = 5, *, single_person_reacquire=False,
+                 confirm_recovered=False):
         import cv2
 
         runtime = tracker_root/"sparsetrack-runtime"
@@ -144,11 +194,12 @@ class PersonTracker:
                                          down_scale=4, depth_levels=1, depth_levels_low=3, confirm_thresh=.8)
         self.frame_hz = frame_hz
         self.single_person_reacquire = single_person_reacquire
+        self.confirm_recovered = confirm_recovered
         self.reset()
 
     def reset(self):
         self.tracker = self._tracker_type(self._settings, frame_rate=self.frame_hz)
-        self.target = TargetLock(self.single_person_reacquire)
+        self.target = TargetLock(self.single_person_reacquire, confirm_recovered=self.confirm_recovered)
 
     def update(self, rgb):
         boxes, scores = detect_people(self.cv2, self.net, rgb)
