@@ -221,12 +221,25 @@ class MotionController:
         self.gimbal_setpoints = [0., 0.]
         self.roll_hip_offset_deg = 0.
         self._applied_reference = None
+        self._previous_base_velocity = None
+        self.traction_residual = 0.
+
+    def _update_traction_residual(self, state, yaw, attitude):
+        velocity = np.asarray(state.base.world_linear_velocity_m_s)
+        if self._previous_base_velocity is not None:
+            direction = np.array([math.cos(yaw), math.sin(yaw), 0.])
+            wheel_acceleration = (velocity-self._previous_base_velocity) @ direction / self.ref.dt
+            # 前向轴在水平面内，重力在该轴的投影为零。比较同一基座点的加速度。
+            inertial_acceleration = (attitude @ state.imu.specific_force_m_s2)[0]
+            residual = wheel_acceleration-inertial_acceleration
+            self.traction_residual += -math.expm1(-self.ref.dt/.035)*(residual-self.traction_residual)
+        self._previous_base_velocity = velocity
 
     def _advance_reference(self, forward, yaw_rate, observation, straight, supported, rate, wheel_budget):
         anchor = self.brake.prepare(
             self.ref, forward, observation, straight, stopping=not (forward or yaw_rate),
             supported=supported, yaw_rate=rate, applied=self._applied_reference,
-            wheel_budget=wheel_budget,
+            wheel_budget=wheel_budget, traction_residual=self.traction_residual,
         )
         if anchor is not None:
             self.ref = replace(self.ref, position=anchor.position, speed=anchor.speed)
@@ -267,6 +280,7 @@ class MotionController:
             self.policy.nominal_q[name] = math.radians(hips[side]-leg.cad_zero_deg)
         self.policy.theta_eq = float(np.interp(np.mean(measured), heading, target_pitch))
         observation, attitude = self.policy._observe(local)
+        self._update_traction_residual(state, yaw, attitude)
         speed = observation[1]
         if self.previous_speed is None:
             self.ref.yaw = yaw
@@ -327,4 +341,6 @@ class MotionController:
                             pitch_error=float(observation[2]), pitch_feedforward=float(lean),
                             wheel_common=float(common), differential=float(differential),
                             brake_state=self.brake.state, brake_reason=self.brake.reason,
-                            brake_wheel_budget_nm=wheel_budget)
+                            brake_wheel_budget_nm=wheel_budget,
+                            brake_traction_confidence="limited" if self.brake.traction_limited else "nominal",
+                            brake_acceleration_residual_m_s2=float(self.traction_residual))

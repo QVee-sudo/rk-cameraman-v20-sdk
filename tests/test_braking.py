@@ -22,6 +22,25 @@ class BrakingTests(unittest.TestCase):
             self.assertGreater(observation.odometry.yaw_rate_rad_s, .2)
             self.assertEqual(sim._controller.brake.state, "NORMAL")
 
+    def test_traction_mismatch_blocks_enhancement_and_false_standstill(self):
+        with Simulation("track") as sim:
+            controller = sim._controller
+            brake = controller.brake
+            applied = BrakeTarget(2., 2.8, -.06, 0., -.2)
+
+            def update(speed, residual):
+                brake.prepare(controller.ref, 0., (2., speed, -.06, 0.), True,
+                              stopping=True, supported=True, yaw_rate=0., applied=applied,
+                              wheel_budget=2.42, traction_residual=residual)
+
+            update(2.8, .6)
+            self.assertTrue(brake.traction_limited)
+            for _ in range(sim.control_hz):
+                update(0., 0.)
+            self.assertEqual(brake.reason, "traction_mismatch")
+            self.assertEqual(brake.state, "BRAKING")
+            self.assertIsNone(brake.target(1/sim.control_hz))
+
     def test_stop_recovers_after_acceleration_or_turning(self):
         for yaw_rate in (0., .35):
             with self.subTest(yaw_rate=yaw_rate), Simulation("track") as sim:

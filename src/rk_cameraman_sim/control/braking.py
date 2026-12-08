@@ -61,8 +61,10 @@ class AutomaticBrake:
 
     handoff_s = .90
     low_speed_limit_m_s = .35
-    enhanced_peak_scale = 1.
-    enhanced_build_scale = 1.
+    enhanced_peak_scale = .90
+    enhanced_build_scale = .90
+    enhanced_pitch_rate_limit = .35
+    traction_release_s = .45
 
     def __init__(self, model):
         a, b = np.asarray(model["A_c"]), np.asarray(model["B_c"]).ravel()
@@ -78,6 +80,7 @@ class AutomaticBrake:
         self._rest_time = 0.
         self.state = "NORMAL"
         self.reason = "driving"
+        self.traction_limited = False
 
     def _profile(self, speed):
         if abs(speed) <= self.low_speed_limit_m_s:
@@ -135,7 +138,7 @@ class AutomaticBrake:
         if (applied is None or abs(speed) < 1. or speed*applied.speed <= 0.
                 or abs(speed-applied.speed) > .25
                 or not math.radians(-7.) <= aligned_pitch <= math.radians(4.)
-                or abs(rate) > .25):
+                or abs(rate) > self.enhanced_pitch_rate_limit):
             self._ready_ticks = 0
             self.reason = "settling"
             return None
@@ -154,16 +157,21 @@ class AutomaticBrake:
         return plan
 
     def prepare(self, reference, request, observation, straight, *, stopping, supported,
-                yaw_rate, applied, wheel_budget):
+                yaw_rate, applied, wheel_budget, traction_residual):
         """处理停车请求，并在结束制动参考时返回行驶参考的起点。"""
         _, speed, pitch, rate = observation
+        self.traction_limited = stopping and (
+            self.traction_limited or (abs(speed) > .35 and abs(traction_residual) > .5)
+        )
         resting = (stopping and abs(speed) <= .025 and abs(yaw_rate) <= .04
-                   and abs(pitch) <= math.radians(4.) and abs(rate) <= .25)
+                   and abs(pitch) <= math.radians(4.) and abs(rate) <= .25
+                   and not self.traction_limited)
         self._rest_time = self._rest_time+reference.dt if resting else 0.
         self.state = ("STOPPED" if self._rest_time >= .5 else "BRAKING") if stopping else "NORMAL"
         interrupted = (not stopping or not supported or abs(yaw_rate) > .16
                        or abs(pitch) > math.radians(22.) or abs(rate) > 1.5
-                       or (applied is not None and abs(speed-applied.speed) > .5))
+                       or (applied is not None and abs(speed-applied.speed) > .5)
+                       or self.traction_limited)
         anchor = None
         if self._plan is not None:
             if self._plan.finished and (interrupted or self._releasing):
@@ -171,10 +179,11 @@ class AutomaticBrake:
                 self._plan, self._releasing = None, False
                 self.reason = "handoff"
             elif interrupted and not self._releasing:
-                self._plan = self._plan.release(self.handoff_s)
+                duration = self.traction_release_s if self.traction_limited else self.handoff_s
+                self._plan = self._plan.release(duration)
                 self._releasing = True
                 self.reason = "release"
-        elif stopping and straight:
+        elif stopping and straight and not self.traction_limited:
             if self._last_request and self._can_start(reference, speed, pitch, rate):
                 self._plan = self._stop_plan(reference.position, speed, pitch, rate)
                 self.reason = "steady" if self._plan is not None else "short_remaining_stop"
@@ -185,6 +194,8 @@ class AutomaticBrake:
         else:
             self._ready_ticks = 0
             self.reason = "awaiting_heading_or_support" if stopping else "driving"
+        if self.traction_limited:
+            self.reason = "traction_mismatch"
         self._last_request = request
         return anchor
 
