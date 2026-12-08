@@ -9,7 +9,7 @@
 在已配置 ROS 2 Humble 软件源的 Ubuntu 22.04 工作站安装系统依赖。ROS 2 节点和 SDK 使用同一个仓库根目录和 `.venv`。
 
 ```bash
-sudo apt install python3-venv python3-colcon-common-extensions \
+sudo apt install python3-venv python3-colcon-common-extensions ros-humble-trajectory-msgs \
   ros-humble-nav2-controller ros-humble-nav2-dwb-controller \
   ros-humble-nav2-collision-monitor ros-humble-nav2-lifecycle-manager
 ./scripts/setup.sh

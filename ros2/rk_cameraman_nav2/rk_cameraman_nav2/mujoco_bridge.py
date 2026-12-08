@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+from dataclasses import replace
 import math
 from pathlib import Path
 import signal
@@ -20,9 +21,10 @@ from rclpy.signals import SignalHandlerOptions
 from rclpy.utilities import remove_ros_args
 from rosgraph_msgs.msg import Clock
 from scipy.spatial.transform import Rotation
-from sensor_msgs.msg import CameraInfo, Image, PointCloud2
+from sensor_msgs.msg import CameraInfo, Image, JointState, PointCloud2
 from std_msgs.msg import Bool, Header
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
+from trajectory_msgs.msg import JointTrajectory
 
 from rk_cameraman_sim import MotionCommand, Simulation
 from rk_cameraman_sim.worlds import geom_options, world_path
@@ -31,6 +33,8 @@ from .depth_projection import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, 
 from .velocity_safety import InputTimeouts, PACE_LIMITS, command_limits, supported_velocity
 
 GIMBAL_FRAME = "gimbal_rgb_optical"
+GIMBAL_JOINTS = ("gimbal_yaw_joint", "gimbal_pitch_joint")
+GIMBAL_COMMAND_MAX_AGE_NS = 350_000_000
 
 
 def _read_world_xml(path):
@@ -120,12 +124,16 @@ class MuJoCoBridge(Node):
         if gimbal_rgb:
             self.gimbal_image = self.create_publisher(Image, "/gimbal_rgb/image", qos_profile_sensor_data)
             self.gimbal_info = self.create_publisher(CameraInfo, "/gimbal_rgb/camera_info", qos_profile_sensor_data)
+            self.gimbal_joints = self.create_publisher(JointState, "/gimbal/joint_states", qos_profile_sensor_data)
+            self.create_subscription(JointTrajectory, "/gimbal/command", self.receive_gimbal, 1)
         self.create_subscription(Twist, "/cmd_vel", self.receive_velocity, 1)
         self.tf = TransformBroadcaster(self)
         self.static_tf = StaticTransformBroadcaster(self)
         self.static_tf.sendTransform(transform(Header(frame_id="base_link"), DEPTH_FRAME,
                                                CAMERA_POSITION, BASE_FROM_OPTICAL))
         self.command = MotionCommand()
+        self.gimbal_target = None
+        self.last_gimbal_stamp_ns = 0
         self.last_command = -math.inf
         self.received_at_s = 0.
         self.command_source = "timeout"
@@ -139,11 +147,36 @@ class MuJoCoBridge(Node):
         self.last_command = monotonic()
         self.received_at_s = self.sim.time_s
 
+    def receive_gimbal(self, msg):
+        time = msg.header.stamp
+        timestamp = time.sec*10**9 + time.nanosec
+        now = round(self.sim.time_s*1e9)
+        if (timestamp <= self.last_gimbal_stamp_ns
+                or not 0 <= now-timestamp <= GIMBAL_COMMAND_MAX_AGE_NS
+                or len(msg.joint_names) != len(GIMBAL_JOINTS) or set(msg.joint_names) != set(GIMBAL_JOINTS)
+                or len(msg.points) != 1):
+            return
+        point = msg.points[0]
+        if (len(point.positions) != len(GIMBAL_JOINTS) or not all(map(math.isfinite, point.positions))
+                or point.velocities or point.accelerations or point.effort
+                or point.time_from_start.sec or point.time_from_start.nanosec):
+            return
+        positions = dict(zip(msg.joint_names, point.positions))
+        self.gimbal_target = tuple(positions[name] for name in GIMBAL_JOINTS)
+        self.last_gimbal_stamp_ns = timestamp
+
     def step(self):
         if monotonic() - self.last_command > self.command_timeout:
             self.command = MotionCommand()
             self.command_source = "timeout"
-        observation = self.sim.step(self.command)
+        if self.last_gimbal_stamp_ns > round(self.sim.time_s*1e9):
+            self.gimbal_target = None
+            self.last_gimbal_stamp_ns = 0
+        command = self.command
+        if self.gimbal_target is not None:
+            yaw, pitch = self.gimbal_target
+            command = replace(command, gimbal_yaw_rad=yaw, gimbal_pitch_rad=pitch)
+        observation = self.sim.step(command)
         if self.sim.recovery_phase == "paused":
             raise RuntimeError(f"硬件在环已暂停：{self.sim.recovery_reason}")
         # 60 Hz 的 TF 和里程计覆盖 15 Hz 深度帧的所有时间戳，
@@ -200,6 +233,15 @@ class MuJoCoBridge(Node):
         height, width = rgb.shape[:2]
         self.gimbal_info.publish(CameraInfo(header=header, width=width, height=height,
                                            k=frame.intrinsics.reshape(-1)))
+        observation = self.sim.observation
+        # HIL 步进返回渲染时刻的编码器读数。缓存图像和观测不一致时不补发反馈。
+        if observation.time_s == frame.time_s:
+            joints = {joint.name: joint for joint in observation.joints}
+            self.gimbal_joints.publish(JointState(
+                header=Header(stamp=header.stamp), name=list(GIMBAL_JOINTS),
+                position=[joints[name].position_rad for name in GIMBAL_JOINTS],
+                velocity=[joints[name].velocity_rad_s for name in GIMBAL_JOINTS],
+            ))
         self.gimbal_image.publish(Image(header=header, height=height, width=width,
                                         encoding="rgb8", step=3*width, data=rgb.tobytes()))
 

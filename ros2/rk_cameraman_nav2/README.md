@@ -52,6 +52,8 @@ ros2 run rk_cameraman_nav2 reference_path_publisher --goal-x 12
 | `/odom`、`/tf` | `nav_msgs/Odometry`、`tf2_msgs/TFMessage` | 传感器估计状态，坐标链为 `odom → base_footprint → base_link` |
 | `/base_depth/image`、`/base_depth/camera_info` | `sensor_msgs/Image`、`sensor_msgs/CameraInfo` | 机身固定深度，默认 160×120、15 Hz，编码 `32FC1`，单位为米，无效值为 NaN |
 | `/gimbal_rgb/image`、`/gimbal_rgb/camera_info` | `sensor_msgs/Image`、`sensor_msgs/CameraInfo` | 跟拍场景的 320×240 云台 RGB 与内参。图像编码 `rgb8`。以同帧时间戳查询 `base_link → gimbal_rgb_optical` |
+| `/gimbal/joint_states` | `sensor_msgs/JointState` | 跟拍场景的云台编码器，使用 RGB 时戳，单位 rad 和 rad/s |
+| `/gimbal/command` | `trajectory_msgs/JointTrajectory` | 一个立即生效的位置点，使用 RGB 时间戳和两轴关节名。拒收超过 0.35 s 或顺序倒退的新消息，保持最后接受的角度 |
 | `/local_costmap/costmap` | `nav_msgs/OccupancyGrid` | 局部滚动栅格，使用 `odom`。未知格为 −1 |
 | `/avoidance/guided_path` | `nav_msgs/Path` | 局部引导路径，绕障时可偏离上游参考 |
 | `/avoidance/selected_trajectory` | `nav_msgs/Path` | 与当前准许速度匹配的 DWB 预测。停车或无可用预测时为空 |
