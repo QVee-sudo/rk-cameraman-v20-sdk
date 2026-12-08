@@ -75,3 +75,18 @@ ros2 launch rk_cameraman_visual_follow visual_follow.launch.py \
 默认开放场景使用脚本人物。自定义人物路线可传入 `person_route:=/path/to/route.json`，格式为按仿真时间严格递增的 `[秒, X 米, Y 米]` 列表，首点时刻为 0。开阔场景只替换房间布置，使用同一机器人和双相机。关闭 `viewer` 和 `rviz` 可无窗口运行，沿用相同感知和控制。使用独立显示资源运行图形界面，以 `rviz_software:=true` 切换 RViz 的软件 OpenGL；MuJoCo 保持 EGL。
 
 `vision.csv` 记录检测框与构图，`follow.csv` 记录尺度、角度、速度意图和已发布速度上限。导航输出子目录有 DWB 原始、过滤与最终速度及仿真评测时序。用原导航示例或 Mock 可独立回归路径输入与避障核心。正式上游可复用同一话题契约，F3 绕障也沿用此接入口。
+
+### 人物遥控验收
+
+在已加载的工作站环境启动开阔地。关闭人物遥控窗口或在启动终端按 Ctrl+C 结束本次仿真并保存录包。启用 RViz 时可追加 `rviz:=true rviz_software:=true`。
+
+```bash
+ros2 launch rk_cameraman_visual_follow visual_follow.launch.py \
+  model:=/path/to/yolov6n.onnx tracker_root:=/path/to/v20-tracker \
+  manual_person:=true record_bag:=true viewer:=true max_speed:=1.30 follow_speed:=1.30 \
+  output_dir:=/tmp/v20-manual-new
+```
+
+点击 **V20 F2 人物遥控** 窗口观看实时云台检测。WASD 或方向键按住移动，W 指向世界 +X，A 指向世界 +Y。松键、空格或窗口失焦时人物停止，滑条或 `[`、`]` 调节人物速度至 0.20–2.00 m/s。按 M 在录包中写入编号标记。人物速度和底盘上限可独立选择。可从 0.50 m/s 开始，逐档试人物加速、急停和转弯。
+
+面板发布 `/simulation/person/cmd_vel` 驱动仿真人物。人物真值 `/simulation/person/pose` 使用 `world` 坐标系，配合 CSV 中的全局轮轴真值评测。视觉跟随继续读取 RGB、云台反馈和自身估计里程计。录包位于输出目录的 `rosbag/`，包括图像、里程计、人物指令与位置、参考路径、代价地图、各级速度和 `/acceptance/event`。关闭后可用 `ros2 bag info /tmp/v20-manual-new/rosbag` 检查。

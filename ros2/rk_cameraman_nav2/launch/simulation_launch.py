@@ -112,6 +112,11 @@ def _setup(context):
     ]
     if value('hil'):
         bridge_args.extend(['--hil', value('hil')])
+    manual_person = value('manual_person') == 'true'
+    if manual_person:
+        if scene != 'follow-open' or value('person_route'):
+            raise ValueError('人物遥控仅支持未指定脚本路线的 follow-open 场景')
+        bridge_args.append('--manual-person')
     if value('person_route'):
         bridge_args.extend(['--person-route', value('person_route')])
     if value('gimbal_rgb') == 'true' or scene in FOLLOW_SCENES:
@@ -151,7 +156,9 @@ def _setup(context):
                     if value('rviz_software') == 'true' else {})
         rviz = Node(package='rviz2', executable='rviz2', arguments=['-d', rviz_config],
                     parameters=[{'use_sim_time': True}], output='log', additional_env=rviz_env)
-        actions.extend([_shutdown_on_exit(rviz, success_reason='RViz 窗口已关闭'), rviz])
+        if not manual_person:
+            actions.append(_shutdown_on_exit(rviz, success_reason='RViz 窗口已关闭'))
+        actions.append(rviz)
     if duration:
         actions.append(TimerAction(period=duration, actions=[EmitEvent(event=Shutdown(reason='Duration reached'))]))
     return actions
@@ -162,6 +169,7 @@ def generate_launch_description():
         DeclareLaunchArgument('scene', default_value='box', choices=SCENES),
         DeclareLaunchArgument('world', default_value='', description='SDK world name or custom MJCF path'),
         DeclareLaunchArgument('person_route', default_value='', description='可选 JSON 人物时序路点'),
+        DeclareLaunchArgument('manual_person', default_value='false', choices=BOOLEAN_CHOICES),
         DeclareLaunchArgument('reference', default_value='external', choices=('fixed', 'external', 'visual')),
         DeclareLaunchArgument('max_speed', default_value='1.30', description='Forward speed limit in m/s'),
         DeclareLaunchArgument('depth_range', default_value='', description='Override depth cutoff in metres'),

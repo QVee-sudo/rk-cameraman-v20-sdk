@@ -58,9 +58,12 @@ class Person:
                 x, y = x0+dx*fraction, y0+dy*fraction
                 speed = math.hypot(dx, dy)/(end_s-start_s) if time_s < end_s else 0.
                 break
+        self._apply_pose(x, y, yaw, max(0., time_s-self.route[1][0]) if speed > 0. else 0.)
+
+    def _apply_pose(self, x, y, yaw, gait_time_s):
         self.data.mocap_pos[self.mocap_id] = (x, y, 0.)
         self.data.mocap_quat[self.mocap_id] = (math.cos(yaw/2), 0., 0., math.sin(yaw/2))
-        index = int(max(0., time_s-self.route[1][0])*11) % len(self.frames) if speed > 0. else 0
+        index = int(gait_time_s*11) % len(self.frames)
         if self.frame != index:
             if self.frame is not None:
                 self.model.geom_rgba[self.frames[self.frame], 3] = 0.

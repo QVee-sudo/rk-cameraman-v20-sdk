@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 import mujoco
 import numpy as np
 import rclpy
-from geometry_msgs.msg import Twist
+from geometry_msgs.msg import PoseStamped, Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
@@ -31,6 +31,7 @@ from rk_cameraman_sim import MotionCommand, Simulation
 from rk_cameraman_sim.worlds import geom_options, world_path
 from .depth_projection import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, DEPTH_HZ, FOV_Y_DEG, HEIGHT,
                          WIDTH, DepthProjection, point_cloud, stamp, transform)
+from .manual_person import ManualPerson
 from .velocity_safety import InputTimeouts, PACE_LIMITS, command_limits, supported_velocity
 
 GIMBAL_FRAME = "gimbal_rgb_optical"
@@ -150,6 +151,10 @@ class MuJoCoBridge(Node):
             self.gimbal_joints = self.create_publisher(JointState, "/gimbal/joint_states", qos_profile_sensor_data)
             self.create_subscription(JointTrajectory, "/gimbal/command", self.receive_gimbal, 1)
         self.create_subscription(Twist, "/cmd_vel", self.receive_velocity, 1)
+        self.person_pub = None
+        if isinstance(sim._person, ManualPerson):
+            self.create_subscription(Twist, "/simulation/person/cmd_vel", sim._person.receive, 1)
+            self.person_pub = self.create_publisher(PoseStamped, "/simulation/person/pose", qos_profile_sensor_data)
         self.tf = TransformBroadcaster(self)
         self.static_tf = StaticTransformBroadcaster(self)
         self.static_tf.sendTransform(transform(Header(frame_id="base_link"), DEPTH_FRAME,
@@ -268,6 +273,14 @@ class MuJoCoBridge(Node):
         self.gimbal_image.publish(Image(header=header, height=height, width=width,
                                         encoding="rgb8", step=3*width, data=rgb.tobytes()))
 
+    def publish_person_pose(self, time_s, person):
+        if self.person_pub is not None:
+            msg = PoseStamped(header=Header(stamp=stamp(time_s), frame_id="world"))
+            msg.pose.position.x, msg.pose.position.y = person.x_m, person.y_m
+            msg.pose.orientation.z = math.sin(person.yaw_rad/2)
+            msg.pose.orientation.w = math.cos(person.yaw_rad/2)
+            self.person_pub.publish(msg)
+
 
 def open_viewer(sim):
     from mujoco.viewer import launch_passive
@@ -277,8 +290,11 @@ def open_viewer(sim):
     with viewer.lock():
         viewer.opt.geomgroup[:] = geom_options().geomgroup
         viewer.opt.geomgroup[4] = 1
-        viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
-        viewer.cam.trackbodyid = backend.model.body("base_link").id
+        if isinstance(sim._person, ManualPerson):
+            viewer.cam.type = mujoco.mjtCamera.mjCAMERA_FREE
+        else:
+            viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
+            viewer.cam.trackbodyid = backend.model.body("base_link").id
         viewer.cam.distance, viewer.cam.azimuth, viewer.cam.elevation = 6., 135., -24.
     return viewer
 
@@ -290,12 +306,16 @@ def main():
     parser.add_argument("--nav-speed", type=float)
     parser.add_argument("--depth-range", type=float, default=2.50)
     parser.add_argument("--scene", choices=("flat", "wall", "box", "follow-room", "follow-open"), default="box")
-    parser.add_argument("--person-route", type=Path)
+    person_mode = parser.add_mutually_exclusive_group()
+    person_mode.add_argument("--person-route", type=Path)
+    person_mode.add_argument("--manual-person", action="store_true")
     parser.add_argument("--hil", help="硬件在环配置文件或 loopback")
     parser.add_argument("--gimbal-rgb", action="store_true")
     parser.add_argument("--viewer", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args(remove_ros_args()[1:])
+    if args.manual_person and args.scene != "follow-open":
+        parser.error("--manual-person 需要 follow-open 开阔地")
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     stopping = False
 
@@ -309,7 +329,12 @@ def main():
           args.log.with_name("stop-edges.csv").open("w", newline="") as stop_log):
         world = make_world(args.world, args.scene, directory)
         with NavigationSimulation(world, args.pace, hil=args.hil) as sim:
-            if args.person_route:
+            if args.manual_person:
+                if sim._person is None:
+                    raise ValueError("人物遥控需要场景包含 SDK 人物")
+                sim._person = ManualPerson(sim._person.model, sim._person.data)
+                sim.reset()
+            elif args.person_route:
                 if sim._person is None:
                     raise ValueError("人物路线需要场景包含 SDK 人物")
                 sim._person.route = read_person_route(args.person_route)
@@ -363,10 +388,18 @@ def main():
                         capture_ms += (monotonic()-capture_started)*1e3
                         if args.gimbal_rgb:
                             bridge.publish_gimbal(gimbal_frame)
-                        if viewer is not None:
-                            viewer.sync()
                         # 机器人真值状态和接触数据仅用于评测。
                         truth = sim.truth() if truth_at_capture is None else truth_at_capture
+                        bridge.publish_person_pose(observation.time_s, truth.person)
+                        if viewer is not None:
+                            if args.manual_person:
+                                # 观察视角同时容纳机器人和人物，不参与导航。
+                                rx, ry = truth.axle_world_m[:2]
+                                px, py = truth.person.x_m, truth.person.y_m
+                                with viewer.lock():
+                                    viewer.cam.lookat[:] = ((rx+px)/2, (ry+py)/2, .35)
+                                    viewer.cam.distance = max(6., 1.4*math.hypot(px-rx, py-ry))
+                            viewer.sync()
                         odom = observation.odometry
                         person_xy = (truth.person.x_m, truth.person.y_m) if truth.person else ("", "")
                         person_odom = ("", "")

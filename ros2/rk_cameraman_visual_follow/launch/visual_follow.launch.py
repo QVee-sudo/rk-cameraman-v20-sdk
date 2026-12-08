@@ -4,8 +4,10 @@ from tempfile import mkdtemp
 
 from ament_index_python.packages import get_package_share_path
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, RegisterEventHandler
+from launch.actions import (DeclareLaunchArgument, EmitEvent, IncludeLaunchDescription, LogInfo,
+                            OpaqueFunction, RegisterEventHandler)
 from launch.event_handlers import OnProcessExit
+from launch.events import Shutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -22,7 +24,12 @@ def setup(context):
     if not model.is_file() or not tracker.is_dir():
         raise ValueError("请指定 YOLOv6n ONNX 文件和 SparseTrack 运行时目录")
     share = get_package_share_path(PACKAGE)
-    route = get("person_route") or str(share/"config/open_follow_route.json")
+    manual = get("manual_person") == "true"
+    route = get("person_route")
+    if manual and route:
+        raise ValueError("人物遥控和脚本路线只能选择一种")
+    if not manual and not route:
+        route = str(share/"config/open_follow_route.json")
     vision_speed, nav_speed = float(get("follow_speed")), float(get("max_speed"))
     if not .2 <= nav_speed <= 3. or not 0. < vision_speed <= nav_speed:
         raise ValueError("要求 0 < follow_speed <= max_speed，且 max_speed 在 0.2–3 m/s")
@@ -35,6 +42,7 @@ def setup(context):
         "reference": "visual",
         "max_speed": str(nav_speed),
         "person_route": route,
+        "manual_person": get("manual_person"),
         "viewer": get("viewer"),
         "rviz": get("rviz"),
         "rviz_config": str(share/"rviz/visual_follow.rviz"),
@@ -54,7 +62,25 @@ def setup(context):
             raise RuntimeError(f"视觉跟踪进程异常退出，退出码 {event.returncode}")
         return []
 
-    return [simulation, RegisterEventHandler(OnProcessExit(target_action=follow, on_exit=on_exit)), follow]
+    actions = [LogInfo(msg=f"F2 验收输出目录 {output}"), simulation,
+               RegisterEventHandler(OnProcessExit(target_action=follow, on_exit=on_exit)), follow]
+    if manual:
+        panel = Node(package=PACKAGE, executable="person_teleop", output="log")
+
+        def panel_exit(event, context):
+            if context.is_shutdown:
+                return []
+            if event.returncode != 0:
+                raise RuntimeError(f"人物遥控异常退出，退出码 {event.returncode}")
+            return [EmitEvent(event=Shutdown(reason="人物遥控窗口已关闭"))]
+
+        actions.extend([RegisterEventHandler(OnProcessExit(target_action=panel, on_exit=panel_exit)), panel])
+    if get("record_bag") == "true":
+        actions.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(str(share/"launch/record_acceptance.launch.py")),
+            launch_arguments={"bag_path": str(output/"rosbag")}.items(),
+        ))
+    return actions
 
 
 def generate_launch_description():
@@ -62,6 +88,8 @@ def generate_launch_description():
         DeclareLaunchArgument("model", description="现有 YOLOv6n ONNX 文件"),
         DeclareLaunchArgument("tracker_root", description="SparseTrack 运行时目录"),
         DeclareLaunchArgument("person_route", default_value="", description="覆盖人物路线的 JSON"),
+        DeclareLaunchArgument("manual_person", default_value="false", choices=("false", "true")),
+        DeclareLaunchArgument("record_bag", default_value="false", choices=("false", "true")),
         DeclareLaunchArgument("max_speed", default_value=".65"),
         DeclareLaunchArgument("follow_speed", default_value=".60"),
         DeclareLaunchArgument("viewer", default_value="false", choices=("false", "true")),
