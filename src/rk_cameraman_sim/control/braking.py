@@ -49,12 +49,20 @@ class _PitchPlan:
         curve = BPoly.from_derivatives([0., duration], [start, [0., 0., 0.]])
         return _PitchPlan(self.coefficients, target[:4], curve)
 
+    def peak_feedforward_nm(self):
+        times = np.linspace(0., self.duration, 25)
+        _, _, a_pitch, b_pitch = self.coefficients
+        feedforward = (self.curvature(times)-a_pitch*self.curve(times))/b_pitch
+        return float(np.max(np.abs(feedforward)))
+
 
 class AutomaticBrake:
     """根据零速请求和当前运动状态生成停车参考。"""
 
     handoff_s = .90
     low_speed_limit_m_s = .35
+    enhanced_peak_scale = 1.
+    enhanced_build_scale = 1.
 
     def __init__(self, model):
         a, b = np.asarray(model["A_c"]), np.asarray(model["B_c"]).ravel()
@@ -66,6 +74,10 @@ class AutomaticBrake:
         self._plan = None
         self._releasing = False
         self._last_request = 0.
+        self._ready_ticks = 0
+        self._rest_time = 0.
+        self.state = "NORMAL"
+        self.reason = "driving"
 
     def _profile(self, speed):
         if abs(speed) <= self.low_speed_limit_m_s:
@@ -107,21 +119,72 @@ class AutomaticBrake:
                                        [start, hold, hold, end])
         return _PitchPlan(self.coefficients, state, curve)
 
-    def prepare(self, reference, request, observation, straight):
+    def _enhanced_plan(self, applied):
+        pitch_deg, build, release = self._profile(applied.speed)
+        peak = -math.copysign(math.radians(pitch_deg)*self.enhanced_peak_scale, applied.speed)
+        _, _, a_pitch, b_pitch = self.coefficients
+        # 用上一拍前馈反推起点曲率，使位置、速度、倾角、倾角速度及前馈连续。
+        curvature = a_pitch*applied.pitch+b_pitch*applied.torque
+        return self._speed_plan(applied[:4], 0., peak, build*self.enhanced_build_scale, release,
+                                curvature=curvature)
+
+    def _resume_plan(self, applied, observation, wheel_budget):
+        _, speed, pitch, rate = observation
+        aligned_pitch = math.copysign(1., speed)*pitch
+        # 准入允许已经建立制动倾角的车身，仍限制向行驶方向的前倾。
+        if (applied is None or abs(speed) < 1. or speed*applied.speed <= 0.
+                or abs(speed-applied.speed) > .25
+                or not math.radians(-7.) <= aligned_pitch <= math.radians(4.)
+                or abs(rate) > .25):
+            self._ready_ticks = 0
+            self.reason = "settling"
+            return None
+        self._ready_ticks += 1
+        if self._ready_ticks < 3:
+            return None
+        self._ready_ticks = 0
+        plan = self._enhanced_plan(applied)
+        if plan is None:
+            self.reason = "short_remaining_stop"
+            return None
+        if plan.peak_feedforward_nm() > 2*.85*wheel_budget:
+            self.reason = "wheel_torque_budget"
+            return None
+        self.reason = "enhanced"
+        return plan
+
+    def prepare(self, reference, request, observation, straight, *, stopping, supported,
+                yaw_rate, applied, wheel_budget):
         """处理停车请求，并在结束制动参考时返回行驶参考的起点。"""
-        interrupted = bool(request) or not straight
+        _, speed, pitch, rate = observation
+        resting = (stopping and abs(speed) <= .025 and abs(yaw_rate) <= .04
+                   and abs(pitch) <= math.radians(4.) and abs(rate) <= .25)
+        self._rest_time = self._rest_time+reference.dt if resting else 0.
+        self.state = ("STOPPED" if self._rest_time >= .5 else "BRAKING") if stopping else "NORMAL"
+        interrupted = (not stopping or not supported or abs(yaw_rate) > .16
+                       or abs(pitch) > math.radians(22.) or abs(rate) > 1.5
+                       or (applied is not None and abs(speed-applied.speed) > .5))
         anchor = None
         if self._plan is not None:
             if self._plan.finished and (interrupted or self._releasing):
                 anchor = self._plan.sample()
                 self._plan, self._releasing = None, False
+                self.reason = "handoff"
             elif interrupted and not self._releasing:
                 self._plan = self._plan.release(self.handoff_s)
                 self._releasing = True
-        elif straight and not request and self._last_request:
-            _, speed, pitch, rate = observation
-            if self._can_start(reference, speed, pitch, rate):
+                self.reason = "release"
+        elif stopping and straight:
+            if self._last_request and self._can_start(reference, speed, pitch, rate):
                 self._plan = self._stop_plan(reference.position, speed, pitch, rate)
+                self.reason = "steady" if self._plan is not None else "short_remaining_stop"
+            elif self.state == "BRAKING":
+                self._plan = self._resume_plan(applied, observation, wheel_budget)
+            else:
+                self.reason = "holding"
+        else:
+            self._ready_ticks = 0
+            self.reason = "awaiting_heading_or_support" if stopping else "driving"
         self._last_request = request
         return anchor
 
