@@ -12,6 +12,8 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from rk_cameraman_visual_follow.follow_intent import MAX_VISUAL_SPEED_M_S
+
 
 PACKAGE = "rk_cameraman_visual_follow"
 
@@ -35,8 +37,8 @@ def setup(context):
         route = str(share/"config/open_follow_route.json")
     nav_speed = float(get("max_speed") or ("1.45" if manual else ".65"))
     vision_speed = float(get("follow_speed") or (str(nav_speed) if manual else ".60"))
-    if not .2 <= nav_speed <= 3. or not 0. < vision_speed <= nav_speed:
-        raise ValueError("要求 0 < follow_speed <= max_speed，且 max_speed 在 0.2–3 m/s")
+    if not .2 <= nav_speed <= 3. or not 0. < vision_speed <= MAX_VISUAL_SPEED_M_S:
+        raise ValueError("导航上限须在 0.2–3 m/s，视觉期望上限须大于 0 且不超过 3.5 m/s")
     output = Path(get("output_dir")).expanduser().resolve() if get("output_dir") else Path(mkdtemp(prefix="v20-follow-"))
     if get("output_dir"):
         output.mkdir(parents=True, exist_ok=False)
@@ -104,7 +106,7 @@ def generate_launch_description():
         DeclareLaunchArgument("person_speed", default_value=".50", description="人物遥控初始速度，m/s"),
         DeclareLaunchArgument("record_bag", default_value="false", choices=("false", "true")),
         DeclareLaunchArgument("max_speed", default_value="", description="导航速度上限，遥控默认 1.45 m/s"),
-        DeclareLaunchArgument("follow_speed", default_value="", description="视觉速度上限，遥控默认等于导航上限"),
+        DeclareLaunchArgument("follow_speed", default_value="", description="视觉期望上限，可试到 3.5 m/s"),
         DeclareLaunchArgument("dynamic_stop", default_value="false", choices=("false", "true"),
                               description="本地仿真按已观测净空启用动态限速"),
         DeclareLaunchArgument("diagnostic_candidates", default_value="false", choices=("false", "true"),

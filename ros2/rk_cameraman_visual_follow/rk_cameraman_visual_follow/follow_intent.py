@@ -7,6 +7,7 @@ import math
 # 开阔地初始静立标定，比例为 (框宽/图宽)/(框高/图高)。
 NOMINAL_NORMALIZED_BOX_ASPECT = .2434
 NOMINAL_ASPECT_ROOT = math.sqrt(NOMINAL_NORMALIZED_BOX_ASPECT)
+MAX_VISUAL_SPEED_M_S = 3.5
 
 
 def bearing_from_box(box_xyxy, intrinsics, base_from_optical):

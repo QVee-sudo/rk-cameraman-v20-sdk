@@ -96,6 +96,8 @@ ros2 launch rk_cameraman_visual_follow visual_follow.launch.py \
 
 开阔地提速试验可在上述命令中加 `person_speed:=1.30 max_speed:=3.0 follow_speed:=3.0 dynamic_stop:=true`，再用滑条让人物提速。`dynamic_stop` 是本地仿真试验参数，按固定深度相机生成的滚动代价地图估算前方净空，默认关闭。3.0 m/s 是底盘指令上限，3.50 m/s 是人物遥控上限。
 
+需要对照视觉追速趋势时可指定 `follow_speed:=3.5`。`follow.csv` 保留原始视觉期望，发布给导航的速度和参考路径仍按 `max_speed` 计算。3.0 m/s 导航上限和制动净空继续生效。
+
 面板发布 `/simulation/person/cmd_vel` 驱动仿真人物。人物真值 `/simulation/person/pose` 使用 `world` 坐标系，配合 CSV 中的全局轮轴真值评测。视觉跟随继续读取 RGB、云台反馈和自身估计里程计。录包位于输出目录的 `rosbag/`，包括图像、里程计、人物指令与位置、参考路径、代价地图、各级速度和 `/acceptance/event`。关闭后可用 `ros2 bag info /tmp/v20-manual-new/rosbag` 检查。
 
 遥控模式的人物框目标高度为画高的 50%，导航和视觉速度上限默认均为 1.45 m/s。框持续变小时会提前增加前进意图，小框可启用更长预览。靠近时保留短路径与减速保护。L2 屏风侧复验曾在视觉重锁后被安全层持续拦停，可用遮挡场复查该工况。

@@ -19,7 +19,7 @@ from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import Image, JointState
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
-from .follow_intent import bearing_from_box
+from .follow_intent import MAX_VISUAL_SPEED_M_S, bearing_from_box
 from .perception import PersonTracker
 from .servo import GimbalServo
 
@@ -198,7 +198,7 @@ def main():
     parser.add_argument("--observe-only", action="store_true", help="记录视觉结果，暂停发送云台指令")
     parser.add_argument("--annotated", action="store_true", help="发布叠加检测框与构图中心的 RGB")
     parser.add_argument("--follow-log", type=Path, help="启用 F2 并在此处新建视觉参考 CSV")
-    parser.add_argument("--follow-speed", type=float, default=.50, help="视觉跟随速度上限，m/s")
+    parser.add_argument("--follow-speed", type=float, default=.50, help="视觉期望速度上限，最大 3.5 m/s")
     parser.add_argument("--target-height-fraction", type=float, default=.46, help="期望的人物框高度占比")
     parser.add_argument("--scale-metric", choices=("area", "height"), default="area", help="视觉控制尺度")
     parser.add_argument("--scale-rate-gain", type=float, default=0., help="视觉尺度变化率到前进速度的反馈增益")
@@ -207,10 +207,10 @@ def main():
     parser.add_argument("--loss-strategy", choices=("hold", "search"), default="hold", help="云台失锁策略")
     args = parser.parse_args(remove_ros_args()[1:])
     if args.follow_log and (args.observe_only or not .2 <= args.navigation_speed <= 3.
-                            or not 0. < args.follow_speed <= args.navigation_speed
+                            or not 0. < args.follow_speed <= MAX_VISUAL_SPEED_M_S
                             or not 0. < args.target_height_fraction < 1.
                             or not 0. <= args.scale_rate_gain < math.inf):
-        parser.error("F2 需要启用云台、有效的画高占比、0 < follow-speed <= navigation-speed，导航上限为 0.2–3 m/s")
+        parser.error("F2 需要启用云台、有效的画高占比、0 < follow-speed <= 3.5 m/s，导航上限为 0.2–3 m/s")
     detector = PersonTracker(args.model.expanduser(), args.tracker_root.expanduser(),
                              single_person_reacquire=args.single_person_reacquire,
                              confirm_recovered=bool(args.follow_log))

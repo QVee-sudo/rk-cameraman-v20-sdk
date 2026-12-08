@@ -1,5 +1,6 @@
 """将同拍视觉意图发布为 Nav2 几何路径与速度上限。"""
 import csv
+from dataclasses import replace
 import math
 from typing import NamedTuple
 
@@ -110,9 +111,15 @@ class VisualReference:
         if frame_fresh and frame is not None:
             intent = self.controller.update(time_s, target.xyxy if target else None, (image.width, image.height),
                                             bearing_rad, gimbal_yaw_rad=angles[0])
-            path = build_reference_path(frame.pose, intent, self.path_settings)
+            nav_intent = intent
+            if intent.speed_m_s > self.navigation_speed_m_s:
+                # 高于导航上限的视觉期望用于分析追速。按可执行速度规划，保留参考曲率。
+                ratio = self.navigation_speed_m_s/intent.speed_m_s
+                nav_intent = replace(intent, speed_m_s=self.navigation_speed_m_s,
+                                     yaw_rate_rad_s=ratio*intent.yaw_rate_rad_s)
+            path = build_reference_path(frame.pose, nav_intent, self.path_settings)
             # 向下量化到 cm/s，防止满速时微小视线变化反复让上一拍 DWB 指令越限。
-            speed_cap = math.floor(intent.speed_m_s*100.+1e-9)/100. if path else 0.
+            speed_cap = math.floor(nav_intent.speed_m_s*100.+1e-9)/100. if path else 0.
             # 原地对正没有线速度。导航凭静止路径限制采样，正限速保留偏航权限。
             if path and intent.mode == FollowMode.TURN_ONLY:
                 speed_cap = self.navigation_speed_m_s

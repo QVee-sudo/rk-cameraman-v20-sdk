@@ -33,6 +33,7 @@ class FollowWireTests(unittest.TestCase):
         reference = VisualReference.__new__(VisualReference)
         reference.controller = Mock()
         reference.path_settings = ReferencePathSettings()
+        reference.navigation_speed_m_s = 1.45
         reference.path_pub, reference.limit_pub, reference.log, reference.stream = (Mock() for _ in range(4))
         image = SimpleNamespace(header=SimpleNamespace(stamp=Time(sec=3)), width=320, height=240)
         frame = ReferenceFrame((0., 0., 0.), (190., 190., 160., 120.), None)
@@ -73,6 +74,7 @@ class FollowWireTests(unittest.TestCase):
         reference = VisualReference.__new__(VisualReference)
         reference.controller = FollowIntentController()
         reference.path_settings = ReferencePathSettings()
+        reference.navigation_speed_m_s = 1.30
         reference.path_pub, reference.limit_pub, reference.log, reference.stream = (Mock() for _ in range(4))
         frame = ReferenceFrame((0., 0., 0.), (190., 190., 160., 120.), None, True)
         target = SimpleNamespace(track_id=1, xyxy=(145., 90., 170., 135.))

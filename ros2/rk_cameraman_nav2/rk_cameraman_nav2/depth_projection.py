@@ -11,7 +11,7 @@ from sensor_msgs.msg import PointCloud2, PointField
 from .ground_returns import heights_above_floor
 
 DEPTH_FRAME = "base_depth_optical"
-DEPTH_HZ = 15
+DEPTH_HZ = 10
 WIDTH, HEIGHT = 160, 120
 FOV_Y_DEG = 65.0
 CAMERA_POSITION = (.140, 0., -.02742)

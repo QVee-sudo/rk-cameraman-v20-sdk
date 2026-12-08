@@ -28,6 +28,7 @@ from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 from trajectory_msgs.msg import JointTrajectory
 
 from rk_cameraman_sim import MotionCommand, Simulation
+from rk_cameraman_sim.camera import CAMERA_HZ as VISUAL_HZ
 from rk_cameraman_sim.worlds import ASSETS, geom_options, world_path
 from .depth_projection import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, DEPTH_HZ, FOV_Y_DEG, HEIGHT,
                          WIDTH, DepthProjection, point_cloud, stamp, transform)
@@ -212,7 +213,7 @@ class MuJoCoBridge(Node):
         observation = self.sim.step(command)
         if self.sim.recovery_phase == "paused":
             raise RuntimeError(f"硬件在环已暂停：{self.sim.recovery_reason}")
-        # 60 Hz 的 TF 和里程计覆盖 15 Hz 深度帧的所有时间戳，
+        # 60 Hz 的 TF 和里程计覆盖 10 Hz 深度与 15 Hz 云台图像的所有时间戳，
         # 并减少大范围仿真配置下的订阅端积压。
         if round(observation.time_s*self.sim.control_hz) % self.odom_stride:
             return observation
@@ -381,18 +382,23 @@ def main():
             try:
                 if args.viewer:
                     viewer = open_viewer(sim)
+                show_pose = viewer is not None or bridge.person_pub is not None
+                next_visual = 1 / VISUAL_HZ if args.gimbal_rgb or show_pose else math.inf
                 while rclpy.ok() and not stopping and (viewer is None or viewer.is_running()):
                     rclpy.spin_once(bridge, timeout_sec=0.)
                     depth_frame = gimbal_frame = truth_at_capture = None
                     capture_ms = 0.
-                    if args.hil and sim.time_s + 1e-7 >= next_depth:
+                    if args.hil:
                         # 板端回包对应物理推进前的 IMU 与编码器时刻，同拍采集图像。
-                        capture_started = monotonic()
-                        depth_frame = bridge.depth.render()
-                        capture_ms = (monotonic()-capture_started)*1e3
-                        if args.gimbal_rgb:
+                        capture_time = sim.time_s + 1e-7
+                        if capture_time >= next_depth:
+                            capture_started = monotonic()
+                            depth_frame = bridge.depth.render()
+                            capture_ms = (monotonic()-capture_started)*1e3
+                        if capture_time >= next_visual and args.gimbal_rgb:
                             gimbal_frame = sim.read_rgbd()
-                        truth_at_capture = sim.truth()
+                        if capture_time >= next_depth or (show_pose and capture_time >= next_visual):
+                            truth_at_capture = sim.truth()
                     observation = bridge.step()
                     command = observation.command
                     if ((previous.speed_m_s or previous.yaw_rate_rad_s)
@@ -404,15 +410,21 @@ def main():
                                         truth.axle_forward_speed_m_s, *truth.axle_world_m[:2]))
                         stop_log.flush()
                     previous = command
-                    if observation.time_s + 1e-7 >= next_depth:
+                    depth_due = observation.time_s + 1e-7 >= next_depth
+                    visual_due = observation.time_s + 1e-7 >= next_visual
+                    if depth_due:
                         next_depth += 1 / DEPTH_HZ
                         capture_started = monotonic()
                         count = bridge.publish_depth(observation, depth_frame)
                         capture_ms += (monotonic()-capture_started)*1e3
+                    if visual_due:
+                        next_visual += 1 / VISUAL_HZ
                         if args.gimbal_rgb:
                             bridge.publish_gimbal(gimbal_frame)
-                        # 机器人真值状态和接触数据仅用于评测。
+                    if depth_due or (visual_due and show_pose):
+                        # 机器人真值状态和接触数据只用于显示和评测。
                         truth = sim.truth() if truth_at_capture is None else truth_at_capture
+                    if visual_due and show_pose:
                         bridge.publish_person_pose(observation.time_s, truth.person)
                         if viewer is not None:
                             if args.manual_person:
@@ -424,6 +436,7 @@ def main():
                                     viewer.cam.distance = max(7.5, 2.+1.55*math.hypot(px-rx, py-ry))
                                     draw_person_command(viewer.user_scn, sim._person)
                             viewer.sync()
+                    if depth_due:
                         odom = observation.odometry
                         person_xy = (truth.person.x_m, truth.person.y_m) if truth.person else ("", "")
                         person_odom = ("", "")
