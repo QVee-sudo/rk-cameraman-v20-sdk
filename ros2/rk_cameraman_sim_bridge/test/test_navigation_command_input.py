@@ -3,9 +3,8 @@ import unittest
 from builtin_interfaces.msg import Time
 from rclpy.serialization import deserialize_message, serialize_message
 
-from rk_cameraman_nav2.motion_command import (
-    NAVIGATION_SOURCE, NavigationCommandInput, navigation_command,
-)
+from rk_cameraman_nav2.motion_command import NAVIGATION_SOURCE, navigation_command
+from rk_cameraman_sim_bridge.motion_command import NavigationCommandInput
 
 
 class NavigationCommandTests(unittest.TestCase):

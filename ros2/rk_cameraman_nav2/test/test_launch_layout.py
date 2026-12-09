@@ -1,0 +1,144 @@
+"""验证导航打包边界和拆包前后的启动契约。"""
+
+from importlib import import_module
+import os
+from pathlib import Path
+from runpy import run_path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from xml.etree import ElementTree
+
+from launch import LaunchContext
+from launch.actions import IncludeLaunchDescription, SetLaunchConfiguration
+from launch.utilities import perform_substitutions
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
+import yaml
+
+
+NAV_PACKAGE = Path(__file__).resolve().parents[1]
+SIM_PACKAGE = 'rk_cameraman_sim_bridge'
+LAUNCH_FILE = 'simulation_launch.py'
+
+
+def setup_metadata():
+    with patch('setuptools.setup') as setup:
+        run_path(str(NAV_PACKAGE/'setup.py'))
+    return setup.call_args.kwargs
+
+
+class NavigationParametersTest(unittest.TestCase):
+    def check_parameters(self, speed, depth, expected):
+        from rk_cameraman_nav2.bringup import write_parameters
+
+        template = NAV_PACKAGE/'config'/'nav2_params.yaml'
+        before = template.read_bytes()
+        with TemporaryDirectory() as folder:
+            generated, horizon = write_parameters(template, Path(folder), speed, depth)
+            generated = Path(generated)
+            self.assertEqual(generated.parent, Path(folder))
+            parameters = yaml.safe_load(generated.read_text())
+        self.assertEqual(template.read_bytes(), before)
+
+        controller = parameters['controller_server']['ros__parameters']
+        self.assertTrue(controller['use_sim_time'])
+        self.assertEqual(controller['controller_frequency'], 20.)
+        dwb = controller['FollowPath']
+        self.assertEqual(dwb['trajectory_generator_name'], 'dwb_plugins::StandardTrajectoryGenerator')
+        self.assertEqual((dwb['sim_time'], horizon), (1.7, 1.7))
+        self.assertEqual((dwb['acc_lim_x'], dwb['decel_lim_x']), (.74, -.74))
+        self.assertEqual((dwb['max_vel_x'], dwb['max_speed_xy'], dwb['max_vel_theta']), (speed, speed, .35))
+        costmap = parameters['local_costmap']['local_costmap']['ros__parameters']
+        self.assertTrue(costmap['rolling_window'])
+        self.assertTrue(costmap['track_unknown_space'])
+        self.assertEqual(costmap['obstacles']['marking']['obstacle_max_range'], depth)
+        self.assertEqual(costmap['obstacles']['clearing']['raytrace_max_range'], depth)
+        monitor = parameters['collision_monitor']['ros__parameters']
+        self.assertEqual(monitor['cmd_vel_in_topic'], '/avoidance/cmd_vel_raw')
+        self.assertEqual(monitor['cmd_vel_out_topic'], '/avoidance/cmd_vel_filtered')
+        self.assertEqual(monitor['front_stop']['action_type'], 'stop')
+        extent, resolution, granularity, evaluation, prune, stop = expected
+        self.assertEqual((costmap['width'], costmap['height'], costmap['resolution']), (extent, extent, resolution))
+        self.assertEqual((dwb['linear_granularity'], dwb['publish_evaluation']), (granularity, evaluation))
+        self.assertEqual(dwb['forward_prune_distance'], prune)
+        self.assertEqual(monitor['front_stop']['points'], [stop, .60, stop, -.60, -.20, -.60, -.20, .60])
+
+    def test_default_guided_parameters(self):
+        self.check_parameters(1.30, 4.50, (10, .05, .025, True, 3.01, 2.10))
+
+    def test_high_speed_keeps_existing_costmap_and_stop_geometry(self):
+        self.check_parameters(2.00, 6.00, (13, .10, .05, False, 4.20, 4.10))
+
+
+    def test_visual_align_and_dynamic_stop_keep_v3_configuration(self):
+        from rk_cameraman_nav2.bringup import navigation_limits, write_parameters
+
+        self.assertEqual(navigation_limits(".65", "", reference="visual"), (.65, 4.5))
+        template = NAV_PACKAGE/'config'/'nav2_params.yaml'
+        with TemporaryDirectory() as folder:
+            generated, _ = write_parameters(template, Path(folder), 3., 9.5, "visual",
+                                            dynamic_stop=True, diagnostic_candidates=True)
+            config = yaml.safe_load(Path(generated).read_text())
+        controller = config['controller_server']['ros__parameters']
+        self.assertEqual(controller['speed_limit_topic'], '/avoidance/controller_speed_limit')
+        self.assertIn('Align', controller['controller_plugins'])
+        self.assertEqual(controller['Align']['max_vel_x'], 0.)
+        self.assertTrue(controller['FollowPath']['publish_evaluation'])
+        monitor = config['collision_monitor']['ros__parameters']
+        self.assertEqual(monitor['front_stop']['points'][:2], [.57, .60])
+
+
+class NavigationPackageTest(unittest.TestCase):
+    def test_navigation_does_not_depend_on_simulation(self):
+        manifest = ElementTree.parse(NAV_PACKAGE/'package.xml').getroot()
+        dependencies = {element.text.strip() for element in manifest if element.tag.endswith('depend')}
+        self.assertFalse(dependencies & {SIM_PACKAGE, 'rk_cameraman_sim'})
+        python_dependencies = {canonicalize_name(Requirement(raw).name)
+                               for raw in setup_metadata()['install_requires']}
+        self.assertFalse(python_dependencies & {canonicalize_name(SIM_PACKAGE), 'rk-cameraman-sim'})
+
+    def test_reference_path_publisher_remains_a_navigation_console_entry(self):
+        declarations = setup_metadata()['entry_points']['console_scripts']
+        entries = dict(line.split('=', 1) for line in declarations)
+        entries = {name.strip(): target.strip() for name, target in entries.items()}
+        module, entry_point = entries['reference_path_publisher'].split(':', 1)
+        self.assertTrue(module.startswith('rk_cameraman_nav2.'))
+        self.assertTrue(callable(getattr(import_module(module), entry_point)))
+
+    def test_legacy_launch_resolves_bridge_share_and_preserves_overrides(self):
+        sim_source = NAV_PACKAGE.parent/SIM_PACKAGE/'launch'/LAUNCH_FILE
+        with TemporaryDirectory() as folder:
+            prefix = Path(folder)
+            index = prefix/'share'/'ament_index'/'resource_index'/'packages'
+            index.mkdir(parents=True)
+            (index/SIM_PACKAGE).touch()
+            installed_launch = prefix/'share'/SIM_PACKAGE/'launch'/LAUNCH_FILE
+            installed_launch.parent.mkdir(parents=True)
+            installed_launch.write_bytes(sim_source.read_bytes())
+
+            with patch.dict(os.environ, {'AMENT_PREFIX_PATH': str(prefix)}):
+                legacy = run_path(str(NAV_PACKAGE/'launch'/LAUNCH_FILE))['generate_launch_description']()
+                includes = [action for action in legacy.entities if isinstance(action, IncludeLaunchDescription)]
+                self.assertEqual(len(includes), 1)
+                include = includes[0]
+                context = LaunchContext()
+                overrides = {'scene': 'follow-open', 'reference': 'visual', 'max_speed': '2.0',
+                             'manual_person': 'true', 'viewer': 'true', 'rviz_software': 'true',
+                             'dynamic_stop': 'false', 'diagnostic_candidates': 'true',
+                             'hil': 'loopback', 'duration': '1.0'}
+                context.launch_configurations.update(overrides)
+                actions = include.execute(context)
+                for action in actions:
+                    if isinstance(action, SetLaunchConfiguration):
+                        action.execute(context)
+                self.assertEqual(Path(include.launch_description_source.location), installed_launch)
+                arguments = {arg.name: arg for arg in actions[-1].get_launch_arguments()}
+                self.assertTrue(overrides.keys() <= arguments.keys())
+                self.assertEqual(float(perform_substitutions(LaunchContext(), arguments['max_speed'].default_value)), 1.30)
+                for key, value in overrides.items():
+                    self.assertEqual(context.launch_configurations[key], value)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -34,8 +34,9 @@ from rk_cameraman_sim.worlds import ASSETS, geom_options, world_path
 from .depth_projection import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, DEPTH_HZ, FOV_Y_DEG, HEIGHT,
                          WIDTH, DepthProjection, point_cloud, stamp, transform)
 from .manual_person import ManualPerson
-from .motion_command import MOTION_COMMAND_TOPIC, NavigationCommandInput
-from .velocity_safety import InputTimeouts, PACE_LIMITS, command_limits, supported_velocity
+from rk_cameraman_nav2.motion_command import MOTION_COMMAND_TOPIC
+from .motion_command import NavigationCommandInput
+from rk_cameraman_nav2.velocity_safety import InputTimeouts, PACE_LIMITS, command_limits, supported_velocity
 
 GIMBAL_FRAME = "gimbal_rgb_optical"
 GIMBAL_JOINTS = ("gimbal_yaw_joint", "gimbal_pitch_joint")

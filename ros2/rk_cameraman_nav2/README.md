@@ -17,7 +17,7 @@ flowchart LR
 
 ## 安装与启动
 
-联调包 `rk_cameraman_nav2` 采用 ROS 2 Humble 的 `ament_python` 布局。先完成仓库根目录的共用安装流程。使用 RViz 时可另外安装 `ros-humble-rviz2`。 [工作站安装](../../docs/sdk.md#安装与运行)
+`rk_cameraman_nav2` 负责局部导航，`rk_cameraman_sim_bridge` 提供综合仿真入口。先完成仓库根目录的共用安装流程。使用 RViz 时可另外安装 `ros-humble-rviz2`。 [工作站安装](../../docs/sdk.md#安装与运行)
 
 在仓库根目录加载共用环境。默认使用箱体场景和 1.30 m/s 前进指令上限。障碍中心位于世界 X = 5.50 m。
 
@@ -26,10 +26,10 @@ source /opt/ros/humble/setup.bash
 source .venv/bin/activate
 source install/local_setup.bash
 export ROS_DOMAIN_ID=79 ROS_LOCALHOST_ONLY=1
-ros2 launch rk_cameraman_nav2 simulation_launch.py scene:=box
+ros2 launch rk_cameraman_sim_bridge simulation_launch.py scene:=box
 ```
 
-默认在工作站执行底层控制。若要把底层控制放到板卡，在上面的启动命令末尾追加 `hil:=hil/local/board.yaml`。用 `hil:=loopback` 可先验证本机通信。 [HIL 接入指南](../../hil/README.md)
+原命令 `ros2 launch rk_cameraman_nav2 simulation_launch.py` 在共用环境中仍可转发到同一入口。默认在工作站执行底层控制。若要把底层控制放到板卡，在启动命令末尾追加 `hil:=hil/local/board.yaml`。用 `hil:=loopback` 可先验证本机通信。 [HIL 接入指南](../../hil/README.md)
 
 在另一个终端启动参考路径发布节点。原点到 X = 12 m 的参考线穿过箱体，可观察避障后的路径与速度。
 
@@ -44,6 +44,8 @@ ros2 run rk_cameraman_nav2 reference_path_publisher --goal-x 12
 用 `rviz:=true` 显示点云、代价地图、参考线和获准轨迹。用 `scene:=follow-room` 启动带人物与云台 RGB 的场景。其他场景为 `flat` 和 `wall`。可用 `world:=/path/to/world.xml` 指定含 V20 模型的自定义 MJCF，并用 `output_dir:=/path/to/new_directory` 指定日志输出目录。按 Ctrl+C 结束相应 ROS 2 进程。
 
 视觉跟随联调可用 `scene:=follow-open` 启动带人物的 100×40 m 开阔地，`person_route:=/path/to/route.json` 指定人物路点。每项为 `[时间秒, x米, y米]`，路点时间从零开始且严格递增。用 `viewer:=true` 打开同一仿真的 MuJoCo 视图。遇到 RViz 原生 OpenGL 启动异常时，可加 `rviz_software:=true` 仅为 RViz 切换到软件绘制。
+
+将导航与仿真桥分开运行时，在同一 ROS 域使用 `ros2 launch rk_cameraman_nav2 navigation_launch.py`。该入口从外部接收 `/clock`、里程计、深度点云和参考路径，并发布底盘裁决。和箱体场景联调时，可指定 `stop_corridor_clearance:=true` 启用同样的前向通道检查。
 
 ## 轨迹契约
 
@@ -81,10 +83,10 @@ ros2 run rk_cameraman_nav2 reference_path_publisher --goal-x 12
 
 | 文件 | 职责 |
 | --- | --- |
-| `launch/simulation_launch.py`、`config/nav2_params.yaml` | 启动和配置仿真、DWB、Collision Monitor 和生命周期管理器 |
-| `mujoco_bridge` | 仿真步进、深度投影、地面筛选和 ROS 2 话题发布 |
-| `avoidance_coordinator` | 轨迹验收、局部引导、时效检查和最终速度 |
+| `launch/navigation_launch.py`、`config/nav2_params.yaml` | 启动和配置 DWB、Collision Monitor 和生命周期管理器 |
+| `bringup.py` | 统一生成两种启动方式使用的导航参数和节点 |
+| `avoidance_coordinator.py` | 轨迹验收、局部引导、时效检查和最终速度 |
 | `rviz/avoidance.rviz` | RViz 显示配置 |
-| `reference_path_publisher` | 独立参考路径示例，可换成算法部的节点 |
+| `examples/reference_path_publisher.py` | 联调参考路径示例，可换成算法部的节点 |
 
 `simulation.csv` 记录仿真评测，`commands.csv` 记录 DWB 候选、过滤结果和停障原因。联调时可订阅 `/avoidance/status` 判断当前是执行、等待参考、感知过期还是前方受阻。高速档适用于评估开阔场景的导航接口。

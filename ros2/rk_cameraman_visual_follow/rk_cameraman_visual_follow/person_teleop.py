@@ -17,7 +17,7 @@ from rclpy.utilities import remove_ros_args
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
 
-from rk_cameraman_nav2.manual_person import ManualPerson
+from rk_cameraman_sim_bridge.manual_person import ManualPerson
 
 
 COMMAND_TOPIC = "/simulation/person/cmd_vel"

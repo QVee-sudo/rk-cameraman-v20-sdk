@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 
 import mujoco
 
-from rk_cameraman_nav2.mujoco_bridge import make_world, read_person_route
+from rk_cameraman_sim_bridge.mujoco_bridge import make_world, read_person_route
 
 
 class FollowOpenTests(unittest.TestCase):

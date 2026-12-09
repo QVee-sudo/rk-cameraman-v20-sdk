@@ -9,8 +9,8 @@ from geometry_msgs.msg import Twist
 import mujoco
 import numpy as np
 
-from rk_cameraman_nav2.manual_person import ManualPerson
-from rk_cameraman_nav2.mujoco_bridge import draw_person_command, make_world
+from rk_cameraman_sim_bridge.manual_person import ManualPerson
+from rk_cameraman_sim_bridge.mujoco_bridge import draw_person_command, make_world
 
 
 class ManualPersonTests(unittest.TestCase):
@@ -44,7 +44,7 @@ class ManualPersonTests(unittest.TestCase):
         mujoco.mj_forward(self.model, self.data)
         return self.person.pose
 
-    @patch("rk_cameraman_nav2.manual_person.monotonic", return_value=10.)
+    @patch("rk_cameraman_sim_bridge.manual_person.monotonic", return_value=10.)
     def test_viewer_arrow_uses_combined_world_command_and_expires(self, clock):
         scene = mujoco.MjvScene(self.model, maxgeom=1)
         self.command(.5, -.5)
@@ -65,7 +65,7 @@ class ManualPersonTests(unittest.TestCase):
         draw_person_command(scene, self.person)
         self.assertEqual(scene.ngeom, 0)
 
-    @patch("rk_cameraman_nav2.manual_person.monotonic", return_value=10.)
+    @patch("rk_cameraman_sim_bridge.manual_person.monotonic", return_value=10.)
     def test_diagonal_speed_ramps_to_limit_and_keeps_gait_phase_after_stopping(self, clock):
         self.command(math.sqrt(2.), math.sqrt(2.))
         self.advance(10)
@@ -89,7 +89,7 @@ class ManualPersonTests(unittest.TestCase):
         self.assertEqual(self.position(), stopped)
         self.assertEqual(self.person.gait_s, phase_at_rest)
 
-    @patch("rk_cameraman_nav2.manual_person.monotonic", return_value=10.)
+    @patch("rk_cameraman_sim_bridge.manual_person.monotonic", return_value=10.)
     def test_sprint_reaches_three_and_a_half_metres_per_second_then_stops(self, clock):
         # 朝开阔地的一侧跑，避开此测试模型中的屏风。
         self.command(-4.)
@@ -110,7 +110,7 @@ class ManualPersonTests(unittest.TestCase):
         self.advance(20)
         self.assertEqual(self.position(), stopped)
 
-    @patch("rk_cameraman_nav2.manual_person.monotonic", return_value=10.)
+    @patch("rk_cameraman_sim_bridge.manual_person.monotonic", return_value=10.)
     def test_command_timeout_and_reset_stop_person(self, clock):
         self.command(.5)
         self.advance(25)
@@ -126,14 +126,14 @@ class ManualPersonTests(unittest.TestCase):
         self.advance(10)
         self.assertAlmostEqual(self.position().x_m, 2.85)
 
-    @patch("rk_cameraman_nav2.manual_person.monotonic", return_value=10.)
+    @patch("rk_cameraman_sim_bridge.manual_person.monotonic", return_value=10.)
     def test_invalid_command_clears_velocity(self, clock):
         self.command(.5)
         self.command(.5, float("nan"))
         self.advance(10)
         self.assertAlmostEqual(self.position().x_m, 2.85)
 
-    @patch("rk_cameraman_nav2.manual_person.monotonic", return_value=10.)
+    @patch("rk_cameraman_sim_bridge.manual_person.monotonic", return_value=10.)
     def test_abrupt_lateral_turn_limits_acceleration_and_facing_rate(self, clock):
         self.command(1.3)
         self.advance(60)
@@ -149,7 +149,7 @@ class ManualPersonTests(unittest.TestCase):
         self.assertGreaterEqual(self.position().yaw_rad, .6)
         self.assertLess(self.position().yaw_rad, math.pi/2)
 
-    @patch("rk_cameraman_nav2.manual_person.monotonic", return_value=10.)
+    @patch("rk_cameraman_sim_bridge.manual_person.monotonic", return_value=10.)
     def test_yawed_screen_blocks_capsule_and_allows_motion_around_it(self, clock):
         self.command(1.3)
         self.advance(150)

@@ -31,7 +31,8 @@ rk-cameraman-v20-sdk/
 │       └── profiles/           控制参数
 ├── ros2/
 │   ├── rk_cameraman_interfaces/  同一消息携带速度目标和安全裁决
-│   ├── rk_cameraman_nav2/      ROS 2 仿真桥与导航联调
+│   ├── rk_cameraman_nav2/       参考路径、局部导航与速度裁决
+│   ├── rk_cameraman_sim_bridge/ 仿真时钟、传感器和综合启动
 │   └── rk_cameraman_visual_follow/  可替换的二维视觉跟随参考
 ├── hil/                        板端打包、连接配置与接入说明
 ├── scripts/setup.sh            工作站统一安装入口
@@ -45,4 +46,4 @@ rk-cameraman-v20-sdk/
 
 在仓库根目录执行 `./scripts/setup.sh`，SDK 和 ROS 2 节点共用根目录的 `.venv`。硬件在环用 `hil` 参数按需启用。
 
-[SDK 安装与使用](docs/sdk.md) · [V3 运动参考与安全接口](docs/motion-reference.md) · [ROS 2 接口](ros2/rk_cameraman_nav2/README.md) · [云台视觉跟踪](ros2/rk_cameraman_visual_follow/README.md) · [硬件在环接入](hil/README.md) · [测试场景](maps/README.md)
+[SDK 安装与使用](docs/sdk.md) · [V3 运动参考与安全接口](docs/motion-reference.md) · [ROS 2 导航接口](ros2/rk_cameraman_nav2/README.md) · [综合仿真](ros2/rk_cameraman_sim_bridge/README.md) · [云台视觉跟踪](ros2/rk_cameraman_visual_follow/README.md) · [硬件在环接入](hil/README.md) · [测试场景](maps/README.md)

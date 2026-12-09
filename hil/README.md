@@ -70,7 +70,7 @@ command: ["/path/to/team-hil-bridge", "--device", "/dev/ttyUSB0"]
 ```bash
 v20-sim --headless --seconds 1 --hil loopback
 v20-sim --world track --headless --seconds 5 --hil hil/local/board.yaml
-ros2 launch rk_cameraman_nav2 simulation_launch.py hil:=hil/local/board.yaml
+ros2 launch rk_cameraman_sim_bridge simulation_launch.py hil:=hil/local/board.yaml
 ```
 
 Python 可用 `Simulation(world="track", hil="hil/local/board.yaml")`。旧版 `--hil adb://HOST:PORT` 仍使用原板端默认目录。ROS 2 入口默认锁步。每一步先接收板端回包，再推进物理。SDK 的 `sim.time_s` 比 `sim.observation.time_s` 超前一个控制周期，ROS 2 按观测时刻对齐深度、云台图像、里程计和 TF。

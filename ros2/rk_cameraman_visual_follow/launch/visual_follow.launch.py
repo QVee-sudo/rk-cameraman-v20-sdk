@@ -42,7 +42,7 @@ def setup(context):
     output = Path(get("output_dir")).expanduser().resolve() if get("output_dir") else Path(mkdtemp(prefix="v20-follow-"))
     if get("output_dir"):
         output.mkdir(parents=True, exist_ok=False)
-    nav = get_package_share_path("rk_cameraman_nav2")/"launch/simulation_launch.py"
+    nav = get_package_share_path("rk_cameraman_sim_bridge")/"launch/simulation_launch.py"
     simulation = IncludeLaunchDescription(PythonLaunchDescriptionSource(str(nav)), launch_arguments={
         "scene": get("scene"),
         "reference": "visual",
