@@ -1,13 +1,14 @@
 """在 Nav2 滚动代价地图的已观测区域内规划短绕行。"""
 
 from dataclasses import dataclass
+import math
 
 import numpy as np
 from scipy.ndimage import distance_transform_edt
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
-from .velocity_safety import NAV2_LETHAL_COST
+from .velocity_safety import NAV2_LETHAL_COST, ROTATION_STOP_RADIUS_M
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,23 @@ def simplify(grid, safe, points):
     return sample_path(np.array(short), .07)
 
 
+def clearance_exit(grid, padding, position, anchor, clearance):
+    """从绕行余量内退出，只使用已知且离障碍不更近的格子。"""
+    start_clearance = padding[tuple(anchor)]
+    if start_clearance < ROTATION_STOP_RADIUS_M + grid.resolution/math.sqrt(2.):
+        return None
+    known = grid.costs >= 0
+    targets = grid.centers(np.argwhere(known & (padding >= clearance+.12)))
+    distances_m = np.linalg.norm(targets-position, axis=1)
+    near = np.flatnonzero(distances_m <= .8)
+    for index in near[np.argsort(distances_m[near])]:
+        segment = np.array((position, targets[index]))
+        cells = tuple(grid.indices(sample_path(segment, grid.resolution*.35)).T)
+        if (known[cells] & (padding[cells] >= start_clearance)).all():
+            return sample_path(segment, .07)
+    return None
+
+
 def local_guide(grid, path, position, side=0., lookahead=5., clearance=.34):
     """返回路径状态及已观测区域内的绕行路径，保留接回原路径的路段。"""
     position = np.asarray(position)
@@ -84,8 +102,11 @@ def local_guide(grid, path, position, side=0., lookahead=5., clearance=.34):
 
     first, last = np.flatnonzero(blocked & nearby)[[0, -1]]
     anchor = grid.indices(position)
-    if not ((anchor >= 0) & (anchor < grid.costs.shape)).all() or not safe[tuple(anchor)]:
+    if not ((anchor >= 0) & (anchor < grid.costs.shape)).all() or grid.costs[tuple(anchor)] < 0:
         return "PATH_BLOCKED", None
+    if not safe[tuple(anchor)]:
+        exit_path = clearance_exit(grid, padding, position, anchor, clearance)
+        return ("CLEARANCE_EXIT", exit_path) if exit_path is not None else ("PATH_BLOCKED", None)
     best, previous = distances(grid.costs, safe, anchor)
     shape = grid.costs.shape
     rows = np.flatnonzero((np.arange(len(cells)) > last) & in_map & nearby)

@@ -35,6 +35,9 @@ class FollowPlanner:
         if status == "REFERENCE_CLEAR":
             self.reset()
             return status, reference
+        if status == "CLEARANCE_EXIT":
+            # 撤离方向可能离开人物视野。视觉入口仍按受阻语义停车。
+            return "PATH_BLOCKED", ()
         if detour is None:
             return status, ()
         if not self.side:

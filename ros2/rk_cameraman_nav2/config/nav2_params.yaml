@@ -12,8 +12,9 @@ controller_server:
     goal_checker_plugins: [goal_checker]
     controller_plugins: [FollowPath]
     progress_checker:
-      plugin: nav2_controller::SimpleProgressChecker
+      plugin: nav2_controller::PoseProgressChecker
       required_movement_radius: 0.10
+      required_movement_angle: 0.20
       movement_time_allowance: 10.0
     goal_checker:
       plugin: nav2_controller::SimpleGoalChecker
@@ -133,5 +134,5 @@ collision_monitor:
 lifecycle_manager:
   ros__parameters:
     autostart: true
-    node_names: [collision_monitor, controller_server]
+    node_names: [collision_monitor, rotation_collision_monitor, controller_server]
     bond_timeout: 3.0

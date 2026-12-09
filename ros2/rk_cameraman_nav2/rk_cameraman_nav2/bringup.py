@@ -1,5 +1,6 @@
 """仿真联调和独立导航共用的启动参数与节点定义。"""
 
+from copy import deepcopy
 import math
 from pathlib import Path
 from tempfile import mkdtemp
@@ -11,7 +12,8 @@ from launch.events import Shutdown
 from launch_ros.actions import Node
 import yaml
 
-from .velocity_safety import NEAR_STOP_M, braking_distance_m, braking_half_width_m, command_limits
+from .velocity_safety import (NEAR_STOP_M, ROTATION_FILTER_TOPIC, ROTATION_STOP_RADIUS_M,
+                             braking_distance_m, braking_half_width_m, command_limits)
 
 
 PACKAGE = 'rk_cameraman_nav2'
@@ -74,9 +76,15 @@ def write_parameters(template, output, speed, depth_range, reference='external',
     observations['marking']['obstacle_max_range'] = depth_range
     observations['clearing']['raytrace_max_range'] = depth_range
     half = braking_half_width_m(speed)
-    parameters['collision_monitor']['ros__parameters']['front_stop']['points'] = [
+    monitor = parameters['collision_monitor']['ros__parameters']
+    monitor['front_stop']['points'] = [
         NEAR_STOP_M, half, NEAR_STOP_M, -half, -.20, -half, -.20, half,
     ]
+    rotation = deepcopy({name: value for name, value in monitor.items() if name != 'front_stop'})
+    rotation.update(cmd_vel_out_topic=ROTATION_FILTER_TOPIC, polygons=['rotation_stop'], rotation_stop=dict(
+        type='circle', action_type='stop', max_points=0, radius=ROTATION_STOP_RADIUS_M,
+    ))
+    parameters['rotation_collision_monitor'] = {'ros__parameters': rotation}
     path = output / 'nav2_params.yaml'
     path.write_text(yaml.safe_dump(parameters, sort_keys=False))
     return str(path), planner['sim_time']
@@ -94,6 +102,8 @@ def navigation_nodes(output, speed, depth_range, *, reference='external', diagno
         Node(package='nav2_controller', executable='controller_server', parameters=parameters, output='log',
              remappings=[('cmd_vel', '/avoidance/cmd_vel_raw')]),
         Node(package='nav2_collision_monitor', executable='collision_monitor', parameters=parameters, output='log'),
+        Node(package='nav2_collision_monitor', executable='collision_monitor', name='rotation_collision_monitor',
+             parameters=parameters, output='log'),
         Node(package='nav2_lifecycle_manager', executable='lifecycle_manager', parameters=parameters, output='log'),
     ]
 

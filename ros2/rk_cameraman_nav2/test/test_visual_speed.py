@@ -70,6 +70,19 @@ class VisualSpeedTests(unittest.TestCase):
         self.assertEqual(coordinator.recovery_reference, coordinator.geometry)
         coordinator.switch_alignment.assert_called_once_with(0.)
 
+    def test_recovery_resumes_after_yaw_settles_even_if_action_is_active(self):
+        geometry = (point(), point(2.))
+        coordinator = SimpleNamespace(
+            geometry=geometry, recovery_reference=geometry, goal_reached=False, alignment=.8,
+            pose_yaw=.75, odom_speed=0., odom_twist=(0., 0., .18),
+            freshness=Mock(return_value=State.READY), switch_alignment=Mock(),
+        )
+        self.assertFalse(AvoidanceCoordinator.update_recovery(coordinator, 1., 1.))
+        coordinator.odom_twist = (0., 0., .01)
+        self.assertTrue(AvoidanceCoordinator.update_recovery(coordinator, 1., 1.))
+        self.assertEqual(coordinator.recovery_reference, ())
+        coordinator.switch_alignment.assert_called_once_with(None)
+
     def test_controller_switch_waits_for_old_action_result(self):
         goal = SimpleNamespace(cancel_goal_async=Mock())
         coordinator = SimpleNamespace(

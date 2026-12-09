@@ -8,7 +8,7 @@ import numpy as np
 
 
 # 前进速度单位为 m/s，偏航角速度单位为 rad/s。DWB 和两道指令检查使用同一组上限。
-PACE_LIMITS = {"smoke": (.20, .80), "walking": (1.45, .35), "guided": (1.30, .35)}
+PACE_LIMITS = {"smoke": (.20, .80), "walking": (1.45, .35), "guided": (1.30, .55)}
 GUIDED_STOP_HALF_WIDTH_M = .60
 NEAR_STOP_M = .57
 CONTROLLER_SPEED_TOPIC = "/avoidance/controller_speed_limit"
@@ -16,6 +16,8 @@ CONTROLLER_SPEED_TOPIC = "/avoidance/controller_speed_limit"
 NAV2_LETHAL_COST = 100
 # DWB 足迹最远的前角含 1 cm padding。用外接圆覆盖任意原地转角。
 ROTATION_RADIUS_M = math.hypot(.23, .23)
+ROTATION_STOP_RADIUS_M = ROTATION_RADIUS_M + .03
+ROTATION_FILTER_TOPIC = "/avoidance/cmd_vel_rotation_filtered"
 ROTATION_HORIZON_S = .50
 STOPPED_SPEED_M_S = .02
 # 来自弯道制动测试，已计入延迟、前悬和安全余量。
@@ -23,7 +25,16 @@ _STOP_ENVELOPE = ((0., NEAR_STOP_M), (1., 1.60), (1.30, 2.10), (1.45, 2.40), (2.
 
 
 def command_limits(pace, speed=None):
-    return PACE_LIMITS[pace] if speed is None else (speed, PACE_LIMITS[pace][1])
+    default_speed, yaw = PACE_LIMITS[pace]
+    speed = default_speed if speed is None else speed
+    # 与额定赛道底盘的侧向加速度上限一致，供 DWB 采样和执行端共同使用。
+    if pace == "guided" and speed > 0.:
+        yaw = min(yaw, 1.6/speed)
+    return speed, yaw
+
+
+def uses_rotation_zone(command, measured_speed):
+    return command[0] == 0. and abs(command[1]) > .025 and measured_speed <= STOPPED_SPEED_M_S
 
 
 def braking_distance_m(speed):

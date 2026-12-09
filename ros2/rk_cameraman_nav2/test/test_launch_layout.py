@@ -38,6 +38,7 @@ class NavigationParametersTest(unittest.TestCase):
             generated, horizon = write_parameters(template, Path(folder), speed, depth)
             generated = Path(generated)
             self.assertEqual(generated.parent, Path(folder))
+            self.assertNotIn('&id', generated.read_text())
             parameters = yaml.safe_load(generated.read_text())
         self.assertEqual(template.read_bytes(), before)
 
@@ -50,7 +51,7 @@ class NavigationParametersTest(unittest.TestCase):
         self.assertEqual(dwb['trajectory_generator_name'], 'dwb_plugins::StandardTrajectoryGenerator')
         self.assertEqual((dwb['sim_time'], horizon), (1.7, 1.7))
         self.assertEqual((dwb['acc_lim_x'], dwb['decel_lim_x']), (.74, -.74))
-        self.assertEqual((dwb['max_vel_x'], dwb['max_speed_xy'], dwb['max_vel_theta']), (speed, speed, .35))
+        self.assertEqual((dwb['max_vel_x'], dwb['max_speed_xy'], dwb['max_vel_theta']), (speed, speed, .55))
         costmap = parameters['local_costmap']['local_costmap']['ros__parameters']
         self.assertTrue(costmap['rolling_window'])
         self.assertTrue(costmap['track_unknown_space'])
@@ -60,6 +61,11 @@ class NavigationParametersTest(unittest.TestCase):
         self.assertEqual(monitor['cmd_vel_in_topic'], '/avoidance/cmd_vel_raw')
         self.assertEqual(monitor['cmd_vel_out_topic'], '/avoidance/cmd_vel_filtered')
         self.assertEqual(monitor['front_stop']['action_type'], 'stop')
+        turn_monitor = parameters['rotation_collision_monitor']['ros__parameters']
+        self.assertEqual(turn_monitor['cmd_vel_in_topic'], monitor['cmd_vel_in_topic'])
+        self.assertNotEqual(turn_monitor['cmd_vel_out_topic'], monitor['cmd_vel_out_topic'])
+        self.assertEqual(turn_monitor['rotation_stop']['type'], 'circle')
+        self.assertEqual(turn_monitor['rotation_stop']['max_points'], 0)
         extent, resolution, granularity, evaluation, prune = expected
         self.assertEqual((costmap['width'], costmap['height'], costmap['resolution']), (extent, extent, resolution))
         self.assertEqual((dwb['linear_granularity'], dwb['publish_evaluation']), (granularity, evaluation))

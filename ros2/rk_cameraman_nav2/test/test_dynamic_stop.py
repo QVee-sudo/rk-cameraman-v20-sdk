@@ -5,7 +5,8 @@ import numpy as np
 
 from rk_cameraman_nav2.local_path_guide import Grid, local_guide
 from rk_cameraman_nav2.velocity_safety import (
-    State, braking_clearance, braking_distance_m, filter_velocity, observed_forward_clearance, speed_for_clearance,
+    State, braking_clearance, braking_distance_m, command_limits, filter_velocity, observed_forward_clearance, speed_for_clearance,
+    uses_rotation_zone,
 )
 
 
@@ -22,6 +23,17 @@ class DynamicStopTests(unittest.TestCase):
         self.assertLess(braking_distance_m(.50), 1.60)
         self.assertEqual(speed_for_clearance(.55), 0.)
         self.assertEqual(speed_for_clearance(math.nan), 0.)
+
+    def test_rotation_zone_requires_no_translation_in_command_and_feedback(self):
+        self.assertTrue(uses_rotation_zone((0., -.35), .01))
+        self.assertFalse(uses_rotation_zone((.01, -.35), .01))
+        self.assertFalse(uses_rotation_zone((0., -.35), .06))
+        self.assertFalse(uses_rotation_zone((0., 0.), 0.))
+
+    def test_guided_yaw_is_bounded_by_lateral_acceleration_at_nav_speed_cap(self):
+        self.assertEqual(command_limits("guided", 1.30), (1.30, .55))
+        speed, yaw = command_limits("guided", 3.)
+        self.assertAlmostEqual(speed*yaw, 1.6)
 
     def test_observed_corridor_halts_at_the_first_unknown_cell(self):
         costs = np.zeros((100, 100), dtype=np.int16)
@@ -55,7 +67,16 @@ class DynamicStopTests(unittest.TestCase):
         path = ((0., 0.), (0., 2.))
         self.assertEqual(local_guide(self.grid, path, (0., 0.), clearance=.50)[0], "REFERENCE_CLEAR")
         self.mark(.472, .01)
-        self.assertEqual(local_guide(self.grid, path, (0., 0.), clearance=.50)[0], "PATH_BLOCKED")
+        self.assertEqual(local_guide(self.grid, path, (0., 0.), clearance=.50)[0], "CLEARANCE_EXIT")
+
+    def test_clearance_exit_moves_away_from_the_wall_through_known_cells(self):
+        self.grid.costs[:, 110] = 100
+        status, path = local_guide(self.grid, ((0., 0.), (0., 2.)), (0., 0.), clearance=.72)
+        self.assertEqual(status, "CLEARANCE_EXIT")
+        self.assertLess(path[-1, 0], -.30)
+        self.assertTrue(np.all(np.diff(path[:, 0]) <= 0.))
+        self.grid.costs[:, :100] = -1
+        self.assertEqual(local_guide(self.grid, ((0., 0.), (0., 2.)), (0., 0.), clearance=.72)[0], "PATH_BLOCKED")
 
     def test_rotation_uses_the_swept_radius_on_occupied_cells(self):
         self.mark(.02, .30, cost=99)
