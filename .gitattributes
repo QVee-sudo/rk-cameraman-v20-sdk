@@ -1,0 +1,35 @@
+# Preserve byte-level manifests of this milestone on Linux and Windows checkout.
+# Existing SDK files retain their original Git attributes.
+.gitattributes -text
+src/algorithms/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+src/adapters/mujoco/camp/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+src/adapters/vision/camp-ros/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+src/interfaces/sensor-input/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+maps/mujoco/camp-v2/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+tests/runtime-input/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+examples/camp_ros/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+tools/experiment-viewer/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+docs/camp-ros.md -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+docs/camp-ros-source-manifest.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+
+# P27 protocol and adapters preserve exact shared source bytes.
+src/adapters/mujoco/camp_control/** -text whitespace=cr-at-eol
+src/adapters/ros2/motion_control/** -text whitespace=cr-at-eol
+src/interfaces/motion-lease/** -text whitespace=cr-at-eol
+examples/camp_control/** -text whitespace=cr-at-eol
+docs/camp-control.md -text whitespace=cr-at-eol
+docs/camp-control-source-manifest.json -text whitespace=cr-at-eol
+docs/algorithm-backlog.md -text whitespace=cr-at-eol
+
+# P28 same-path source delivery, including unchanged colleague source.
+src/adapters/ros2/unified_follow/** -text whitespace=cr-at-eol
+ros2/rk_cameraman_follow_interfaces/** -text whitespace=cr-at-eol
+ros2/unified_follow.launch.py -text whitespace=cr-at-eol
+config/follow_runtime/** -text whitespace=cr-at-eol
+examples/unified_follow/** -text whitespace=cr-at-eol
+docs/unified-follow* -text whitespace=cr-at-eol
+tests/runtime-input/unified_follow_test.py -text whitespace=cr-at-eol
+src/rk_cameraman_sim/** -text whitespace=cr-at-eol
+ros2/rk_cameraman_nav2/** -text whitespace=cr-at-eol
+ros2/rk_cameraman_visual_follow/** -text whitespace=cr-at-eol
+maps/mujoco/** -text whitespace=cr-at-eol

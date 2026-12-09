@@ -1,0 +1,37 @@
+{
+  "schema": "v1-model-config/0.1",
+  "version": "vis-b1/0.1.0",
+  "dtype": "float32",
+  "batchSize": 1,
+  "yolo": {
+    "weightsSha256": "f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36",
+    "ultralytics": "8.3.203",
+    "imgsz": 640,
+    "rect": false,
+    "conf": 0.25,
+    "iou": 0.7,
+    "max_det": 300,
+    "classes": null,
+    "agnostic_nms": false,
+    "multi_label": false,
+    "augment": false,
+    "half": false,
+    "fuse": false,
+    "implicitWarmups": 0,
+    "letterbox": {"auto": false, "scale_fill": false, "scaleup": true, "center": true, "stride": 32, "padding": 114}
+  },
+  "stark": {
+    "weightsSha256": "23c8a677d9c2163e96e5225c1648ac4803e43232aef7c79044a367bde4a86b95",
+    "configSha256": "baa9557e929baecf02eb210e5b057edd2bb39efe21b1501b7ab21a1690496f77",
+    "searchSize": 320,
+    "searchFactor": 5.0,
+    "templateSize": 128,
+    "templateFactor": 2.0,
+    "templateUpdateIntervals": [200],
+    "templateUpdateScoreStrictlyGreater": 0.5,
+    "publicScoreStrictlyGreater": 0.25,
+    "sourceTTLSeconds": 0.4,
+    "automaticReidentification": false,
+    "initializationPublicBox": null
+  }
+}

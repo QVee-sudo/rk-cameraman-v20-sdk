@@ -1,0 +1,8 @@
+{
+  "originalSHA": "59d72ca738c6d638de567ce0f0d529004667088c2f0174793e910a6bdc11188a",
+  "currentSHA": "38efdaff5454813214a87906cdad2f0cf07c6e4d6071bc9705634cbbd469bd0b",
+  "source": "vision/v20-deploy-d16/provider_r1.py",
+  "changes": "Stage strings only; model operations and CLI unchanged",
+  "newMethodTests": 0,
+  "newWeightDownloads": 0
+}

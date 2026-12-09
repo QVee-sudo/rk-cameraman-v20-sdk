@@ -1,0 +1,11 @@
+{
+  "python": "/absolute/path/to/existing/model/python",
+  "originalFullEnvironment": {
+    "PYTHONPATH": "/absolute/path/to/existing/model/dependencies",
+    "LD_LIBRARY_PATH": "/absolute/path/to/existing/model/libraries"
+  },
+  "starkSource": "/absolute/path/to/existing/STARK/source",
+  "yoloWeights": "/absolute/path/to/existing/yolov8n.pt",
+  "starkWeights": "/absolute/path/to/existing/stark_st2_checkpoint.pth.tar",
+  "cudaVisibleDevices": "GPU-REPLACE-WITH-YOUR-OWN-UUID"
+}

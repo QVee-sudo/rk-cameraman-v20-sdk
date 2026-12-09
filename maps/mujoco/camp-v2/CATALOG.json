@@ -1,0 +1,1216 @@
+{
+  "source": "C:\\sword\\work\\codex_project\\cameraman-v20-sdk\\rk-cameraman-v20-sdk\\maps\\isaac\\camp-v2.usda",
+  "sourceSHA": "674d547b51f0a85f6413c8030c4b4a2e668ede075409ac3dae7c9f40acf8d579",
+  "coordinateSystem": "Z-up metres, original USD world transforms baked at t=0",
+  "person": "SDK Rocketbox walk, original Camp actors not substituted as observations",
+  "collisions": "Conservative per-static-mesh AABBs; original scene had no physics collision qualification",
+  "conversionTransformCorrections": [
+    {
+      "prim": "/World/Camp/PicnicTable",
+      "before": [
+        "xformOp:rotateX",
+        "xformOp:translate",
+        "xformOp:rotateZ"
+      ],
+      "after": [
+        "xformOp:translate",
+        "xformOp:rotateZ",
+        "xformOp:rotateX"
+      ],
+      "reason": "Reference rotateX must rotate the mesh, not rotate its world translation; session-layer conversion only"
+    },
+    {
+      "prim": "/World/Camp/Bench",
+      "before": [
+        "xformOp:rotateX",
+        "xformOp:translate",
+        "xformOp:rotateZ"
+      ],
+      "after": [
+        "xformOp:translate",
+        "xformOp:rotateZ",
+        "xformOp:rotateX"
+      ],
+      "reason": "Reference rotateX must rotate the mesh, not rotate its world translation; session-layer conversion only"
+    }
+  ],
+  "objects": [
+    {
+      "name": "camp_0",
+      "sourcePrim": "/World/Pines/Pine0/Part0",
+      "file": "camp_0.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -6.704117943724967,
+          -3.659305933729506,
+          0.0
+        ],
+        [
+          -5.390790022213039,
+          -2.3266758580888265,
+          5.200660493813132
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 66,
+      "sha256": "9de9834b67fd16a5aa163723b7f2fbdfc9e98416e069cfb8937c4b64517b9f0f"
+    },
+    {
+      "name": "camp_1",
+      "sourcePrim": "/World/Pines/Pine0/Part1",
+      "file": "camp_1.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -6.704117943724967,
+          -3.659305933729506,
+          0.0
+        ],
+        [
+          -5.390790022213039,
+          -2.3266758580888265,
+          5.200660493813132
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 68,
+      "sha256": "352fc6c1d70712c5c300d62e0da09ec6a16e131b39edf2b44ee76a45d3533b4f"
+    },
+    {
+      "name": "camp_2",
+      "sourcePrim": "/World/Pines/Pine1/Part0",
+      "file": "camp_2.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -7.766080100996716,
+          1.2284398218148334,
+          0.0
+        ],
+        [
+          -6.226529228643189,
+          2.7921430855607117,
+          4.894739223938274
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 66,
+      "sha256": "37f716f17f4ce89966e8a0d934b3d4e56122343b6e7f28b552f1eb0770191c50"
+    },
+    {
+      "name": "camp_3",
+      "sourcePrim": "/World/Pines/Pine1/Part1",
+      "file": "camp_3.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -7.766080100996716,
+          1.2284398218148334,
+          0.0
+        ],
+        [
+          -6.226529228643189,
+          2.7921430855607117,
+          4.894739223938274
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 68,
+      "sha256": "1f97d7ca33451d4624689db1aa9e60c75a4549b14d963c752879fbe57da9f2ea"
+    },
+    {
+      "name": "camp_4",
+      "sourcePrim": "/World/Pines/Pine2/Part0",
+      "file": "camp_4.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -5.834683835290355,
+          5.146107808521566,
+          0.0
+        ],
+        [
+          -4.180982035770427,
+          6.786152056042799,
+          5.5065813990015045
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 66,
+      "sha256": "dff14a7cc8b77c44c52acdd53d5fa088d2caa6e6f9e31054c440231c55dafa5a"
+    },
+    {
+      "name": "camp_5",
+      "sourcePrim": "/World/Pines/Pine2/Part1",
+      "file": "camp_5.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -5.834683835290355,
+          5.146107808521566,
+          0.0
+        ],
+        [
+          -4.180982035770427,
+          6.786152056042799,
+          5.5065813990015045
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 68,
+      "sha256": "cb8c24098fd18a93ab16d63340a163d25ec60294b4efb11fc1a709ae20869822"
+    },
+    {
+      "name": "camp_6",
+      "sourcePrim": "/World/Pines/Pine3/Part0",
+      "file": "camp_6.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -1.8810080827126123,
+          7.147479287719393,
+          0.0
+        ],
+        [
+          -0.15305717793847673,
+          8.836195824281777,
+          5.659542216282176
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 66,
+      "sha256": "51a4f91d2daaf32e141376221b6c545e22e401d83e1a807af456888f54e14ebc"
+    },
+    {
+      "name": "camp_7",
+      "sourcePrim": "/World/Pines/Pine3/Part1",
+      "file": "camp_7.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -1.8810080827126123,
+          7.147479287719393,
+          0.0
+        ],
+        [
+          -0.15305717793847673,
+          8.836195824281777,
+          5.659542216282176
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 68,
+      "sha256": "9116c55f68530930c1e01fcb41d6d69b2360757a18e57a0ecfc7478af594eba2"
+    },
+    {
+      "name": "camp_8",
+      "sourcePrim": "/World/Pines/Pine4/Part0",
+      "file": "camp_8.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          3.229911173758288,
+          7.207317484812396,
+          0.0
+        ],
+        [
+          4.796525461079016,
+          8.779104562878858,
+          4.894739223938274
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 66,
+      "sha256": "9da7426d018e0e2cc5fc26891c77d8f1ef983a4ae725dc0f1384bf8bcf3d9654"
+    },
+    {
+      "name": "camp_9",
+      "sourcePrim": "/World/Pines/Pine4/Part1",
+      "file": "camp_9.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          3.229911173758288,
+          7.207317484812396,
+          0.0
+        ],
+        [
+          4.796525461079016,
+          8.779104562878858,
+          4.894739223938274
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 68,
+      "sha256": "d79ed2cf7b30012cf0f481d7ed5e17fb201e1020cc5490c0c998a08bbda8eba0"
+    },
+    {
+      "name": "camp_10",
+      "sourcePrim": "/World/Pines/Pine5/Part0",
+      "file": "camp_10.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          7.267441713712903,
+          4.2011340243397655,
+          0.0
+        ],
+        [
+          8.818221945441495,
+          5.778306802146691,
+          5.812502668876363
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 66,
+      "sha256": "c53fae1993efa6e9a6aaae87f3871a06ff39761b1343a52ab20f49394b493150"
+    },
+    {
+      "name": "camp_11",
+      "sourcePrim": "/World/Pines/Pine5/Part1",
+      "file": "camp_11.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          7.267441713712903,
+          4.2011340243397655,
+          0.0
+        ],
+        [
+          8.818221945441495,
+          5.778306802146691,
+          5.812502668876363
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 68,
+      "sha256": "130a30879606f87c6f1f504e3837a03ef75ffc0b3958d6d9751771a6ea7b32a7"
+    },
+    {
+      "name": "camp_12",
+      "sourcePrim": "/World/Pines/Pine6/Part0",
+      "file": "camp_12.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          7.223050100721648,
+          -0.7889718664215728,
+          0.0
+        ],
+        [
+          8.7820094601445,
+          0.7795768555296458,
+          4.894739223938274
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 66,
+      "sha256": "5dd427395a1a46b209fbfa18e72bd20760bed2f1f97bd27bf9f5377265d22cfe"
+    },
+    {
+      "name": "camp_13",
+      "sourcePrim": "/World/Pines/Pine6/Part1",
+      "file": "camp_13.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          7.223050100721648,
+          -0.7889718664215728,
+          0.0
+        ],
+        [
+          8.7820094601445,
+          0.7795768555296458,
+          4.894739223938274
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 68,
+      "sha256": "bae495b3037f7a8c375472c94dad1cee485bbe7230cc8b2d96ab830fb39d5811"
+    },
+    {
+      "name": "camp_14",
+      "sourcePrim": "/World/Pines/Pine7/Part0",
+      "file": "camp_14.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          6.2779453826599525,
+          -4.685824940593668,
+          0.0
+        ],
+        [
+          7.736297690485523,
+          -3.242062936632146,
+          5.04769967653246
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 66,
+      "sha256": "de9461c750f463343a12efdb9417b9e359190cf84f18d2c3abc80d2e400b4043"
+    },
+    {
+      "name": "camp_15",
+      "sourcePrim": "/World/Pines/Pine7/Part1",
+      "file": "camp_15.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          6.2779453826599525,
+          -4.685824940593668,
+          0.0
+        ],
+        [
+          7.736297690485523,
+          -3.242062936632146,
+          5.04769967653246
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 68,
+      "sha256": "1e111c6f436e67fb580432f1a1e9ec2c74e845939f03352c6f5a8f074249c4fc"
+    },
+    {
+      "name": "camp_16",
+      "sourcePrim": "/World/Pines/Pine8/Part0",
+      "file": "camp_16.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -9.721817856931507,
+          4.278088100019642,
+          0.0
+        ],
+        [
+          -8.24637779748844,
+          5.7175977793507915,
+          4.741778406657602
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 66,
+      "sha256": "2c9239bea59a3616cef4b3f97d2e809f2add475cac2a5a9eb49ce880f7184990"
+    },
+    {
+      "name": "camp_17",
+      "sourcePrim": "/World/Pines/Pine8/Part1",
+      "file": "camp_17.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -9.721817856931507,
+          4.278088100019642,
+          0.0
+        ],
+        [
+          -8.24637779748844,
+          5.7175977793507915,
+          4.741778406657602
+        ]
+      ],
+      "vertices": 69,
+      "triangles": 68,
+      "sha256": "0e9665d972c87ec29a5d1674bb92cb4f05072a013fdb545ababbfd41b16c95ab"
+    },
+    {
+      "name": "camp_18",
+      "sourcePrim": "/World/Rocks/Rock0/Part0",
+      "file": "camp_18.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -4.784906625747681,
+          0.9845385551452637,
+          0.0
+        ],
+        [
+          -3.2150933742523193,
+          3.0154614448547363,
+          0.5195519924163818
+        ]
+      ],
+      "vertices": 42,
+      "triangles": 71,
+      "sha256": "2737eecf40bc3ea52fd3f3393a972c38ed85acf7d96b306d840fc1e91770732f"
+    },
+    {
+      "name": "camp_19",
+      "sourcePrim": "/World/Rocks/Rock0/Part1",
+      "file": "camp_19.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -4.784906625747681,
+          0.9845385551452637,
+          0.0
+        ],
+        [
+          -3.2150933742523193,
+          3.0154614448547363,
+          0.5195519924163818
+        ]
+      ],
+      "vertices": 42,
+      "triangles": 9,
+      "sha256": "a24f3dd7b4e6c1c0b469377b92ea72d709692154ee21547d457d7c4556c3050c"
+    },
+    {
+      "name": "camp_20",
+      "sourcePrim": "/World/Rocks/Rock1/Part0",
+      "file": "camp_20.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -3.816390010081293,
+          4.258304684828035,
+          0.0
+        ],
+        [
+          -2.275286456778933,
+          5.504620323855967,
+          0.3896639943122864
+        ]
+      ],
+      "vertices": 42,
+      "triangles": 71,
+      "sha256": "497f6254fa3784b153a98692380febc2c78db09ac09c4019f1b1aca2cba04521"
+    },
+    {
+      "name": "camp_21",
+      "sourcePrim": "/World/Rocks/Rock1/Part1",
+      "file": "camp_21.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -3.816390010081293,
+          4.258304684828035,
+          0.0
+        ],
+        [
+          -2.275286456778933,
+          5.504620323855967,
+          0.3896639943122864
+        ]
+      ],
+      "vertices": 42,
+      "triangles": 9,
+      "sha256": "b7f47cdff2318c21139d471ea3fa7984ee65269541c28197aea003b21b0a7159"
+    },
+    {
+      "name": "camp_22",
+      "sourcePrim": "/World/Rocks/Rock2/Part0",
+      "file": "camp_22.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          3.8287344662141587,
+          4.147110645135555,
+          0.0
+        ],
+        [
+          6.090005993135904,
+          5.493980660228509,
+          0.5195519924163818
+        ]
+      ],
+      "vertices": 42,
+      "triangles": 71,
+      "sha256": "7e442a5939c984d72e96ce5b0e6e54813e99a5e8ddc6ae5bf5e25e0fece6f207"
+    },
+    {
+      "name": "camp_23",
+      "sourcePrim": "/World/Rocks/Rock2/Part1",
+      "file": "camp_23.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          3.8287344662141587,
+          4.147110645135555,
+          0.0
+        ],
+        [
+          6.090005993135904,
+          5.493980660228509,
+          0.5195519924163818
+        ]
+      ],
+      "vertices": 42,
+      "triangles": 9,
+      "sha256": "7de9791c5d825c7a529898dd805cf909655b2c7fe15e77cac6e57b005e611c34"
+    },
+    {
+      "name": "camp_24",
+      "sourcePrim": "/World/Rocks/Rock3/Part0",
+      "file": "camp_24.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          4.325746292476208,
+          -3.521510727274853,
+          0.0
+        ],
+        [
+          5.673836186422862,
+          -2.510142351482787,
+          0.3377087826835634
+        ]
+      ],
+      "vertices": 42,
+      "triangles": 71,
+      "sha256": "53dc8c545728d2e89130a5bb1954aab07ba3928b8536ffb502ff2af3934bcca8"
+    },
+    {
+      "name": "camp_25",
+      "sourcePrim": "/World/Rocks/Rock3/Part1",
+      "file": "camp_25.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          4.325746292476208,
+          -3.521510727274853,
+          0.0
+        ],
+        [
+          5.673836186422862,
+          -2.510142351482787,
+          0.3377087826835634
+        ]
+      ],
+      "vertices": 42,
+      "triangles": 9,
+      "sha256": "a6b0d5a5437c4a002a68003a628b9d5ce41570b9f5187dd879b280d2b5d3854f"
+    },
+    {
+      "name": "camp_26",
+      "sourcePrim": "/World/Rocks/Rock4/Part0",
+      "file": "camp_26.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -6.574399720044374,
+          -1.8506901002848903,
+          0.0
+        ],
+        [
+          -5.207042155175652,
+          -0.23323272632781722,
+          0.41564160012664786
+        ]
+      ],
+      "vertices": 42,
+      "triangles": 71,
+      "sha256": "0751f3c6375f863edf2f20e9ad0a43aff8337ce67d71bc4f8a0f369251d728d4"
+    },
+    {
+      "name": "camp_27",
+      "sourcePrim": "/World/Rocks/Rock4/Part1",
+      "file": "camp_27.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -6.574399720044374,
+          -1.8506901002848903,
+          0.0
+        ],
+        [
+          -5.207042155175652,
+          -0.23323272632781722,
+          0.41564160012664786
+        ]
+      ],
+      "vertices": 42,
+      "triangles": 9,
+      "sha256": "ef881c63a34ba083f4d89e085cf33e0a8d53f0f5df1f0bc2b01f110d6d07affb"
+    },
+    {
+      "name": "camp_28",
+      "sourcePrim": "/World/Bushes/Bush0/Part0",
+      "file": "camp_28.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -3.5422893797744806,
+          -2.5422893797744806,
+          0.0
+        ],
+        [
+          -2.4577106202255194,
+          -1.4577106202255194,
+          0.6487396008772421
+        ]
+      ],
+      "vertices": 56,
+      "triangles": 104,
+      "sha256": "161a9b4c6ba8c3b14481a603e9821782fea22d9e3c1ba839d29fd434d941c0e8"
+    },
+    {
+      "name": "camp_29",
+      "sourcePrim": "/World/Bushes/Bush1/Part0",
+      "file": "camp_29.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -4.437867178528695,
+          3.5621328214713053,
+          0.0
+        ],
+        [
+          -3.5621328214713053,
+          4.437867178528695,
+          0.7208217978477478
+        ]
+      ],
+      "vertices": 56,
+      "triangles": 104,
+      "sha256": "7cee6b34713b1db3c09318e7d37a7634c213cd02b65b2e582f6215556beff953"
+    },
+    {
+      "name": "camp_30",
+      "sourcePrim": "/World/Bushes/Bush2/Part0",
+      "file": "camp_30.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          2.339713598556377,
+          5.3397135985563775,
+          0.0
+        ],
+        [
+          3.660286401443623,
+          6.6602864014436225,
+          0.7929039948182535
+        ]
+      ],
+      "vertices": 56,
+      "triangles": 104,
+      "sha256": "ba80d4539b43ebeed70d643777022e2d92c091aeafe3a7ce580c3a37da7c7f50"
+    },
+    {
+      "name": "camp_31",
+      "sourcePrim": "/World/Bushes/Bush3/Part0",
+      "file": "camp_31.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          4.557808553931074,
+          1.5578085539310735,
+          0.0
+        ],
+        [
+          5.442191446068926,
+          2.4421914460689265,
+          0.6487396008772421
+        ]
+      ],
+      "vertices": 56,
+      "triangles": 104,
+      "sha256": "159a80f1fbb1ee462e79630db4147307b7d406b8b8f6f1977eaad625e3f211d5"
+    },
+    {
+      "name": "camp_32",
+      "sourcePrim": "/World/Bushes/Bush4/Part0",
+      "file": "camp_32.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          5.413706452354479,
+          -2.5862935476455218,
+          0.0
+        ],
+        [
+          6.586293547645521,
+          -1.4137064523544782,
+          0.7208217978477478
+        ]
+      ],
+      "vertices": 56,
+      "triangles": 104,
+      "sha256": "5181e24b2693e349fb93774aa84ea6f540ed0d51220294c8d4329110318096e8"
+    },
+    {
+      "name": "camp_33",
+      "sourcePrim": "/World/Bushes/Bush5/Part0",
+      "file": "camp_33.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -7.5887392030547245,
+          3.4112607969452755,
+          0.0
+        ],
+        [
+          -6.4112607969452755,
+          4.5887392030547245,
+          0.7929039948182535
+        ]
+      ],
+      "vertices": 56,
+      "triangles": 104,
+      "sha256": "342dec970980063e8aa977f137f1cba2e8d24218a6a22f02a419085590532e4c"
+    },
+    {
+      "name": "camp_34",
+      "sourcePrim": "/World/Bushes/Bush6/Part0",
+      "file": "camp_34.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -1.5048236723387638,
+          5.495176327661236,
+          0.0
+        ],
+        [
+          -0.4951763276612362,
+          6.504823672338764,
+          0.6487396008772421
+        ]
+      ],
+      "vertices": 56,
+      "triangles": 104,
+      "sha256": "92a27fae7296fd55b43b7b2cb48c7a22c211ccc46eb7e84254888db777cca6a9"
+    },
+    {
+      "name": "camp_35",
+      "sourcePrim": "/World/Bushes/Bush7/Part0",
+      "file": "camp_35.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          3.431306349317365,
+          -3.568693650682635,
+          0.0
+        ],
+        [
+          4.568693650682635,
+          -2.431306349317365,
+          0.7208217978477478
+        ]
+      ],
+      "vertices": 56,
+      "triangles": 104,
+      "sha256": "c9bd96d7df0f4c4ff30cb340e2edc95eded3676791a19b7b75e5e8dfb8c51ba1"
+    },
+    {
+      "name": "camp_36",
+      "sourcePrim": "/World/Camp/Tent/Part0",
+      "file": "camp_36.obj",
+      "color": [
+        0.9200000166893005,
+        0.25,
+        0.054999999701976776
+      ],
+      "bounds": [
+        [
+          0.7430319935577008,
+          0.6430319935577011,
+          0.0
+        ],
+        [
+          4.853619102153321,
+          4.753619102153321,
+          2.244523286819458
+        ]
+      ],
+      "vertices": 89,
+      "triangles": 120,
+      "sha256": "f6cb2a6c6fe290984de4e2462a3d79aa0599741e73862c4a5fa44bc85ec3ccfb"
+    },
+    {
+      "name": "camp_37",
+      "sourcePrim": "/World/Camp/Tent/Part1",
+      "file": "camp_37.obj",
+      "color": [
+        0.9800000190734863,
+        0.6499999761581421,
+        0.14000000059604645
+      ],
+      "bounds": [
+        [
+          0.7430319935577008,
+          0.6430319935577011,
+          0.0
+        ],
+        [
+          4.853619102153321,
+          4.753619102153321,
+          2.244523286819458
+        ]
+      ],
+      "vertices": 89,
+      "triangles": 112,
+      "sha256": "6bc95ded2dd5ca0b0bb6b38ba05bff95fd82d7b1c35fa72adae21f6db8029ffc"
+    },
+    {
+      "name": "camp_38",
+      "sourcePrim": "/World/Camp/Firewood/Part0",
+      "file": "camp_38.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -1.3669638703311064,
+          1.7330361296688936,
+          0.02
+        ],
+        [
+          -0.4330361296688935,
+          2.6669638703311067,
+          0.2203194600391307
+        ]
+      ],
+      "vertices": 57,
+      "triangles": 14,
+      "sha256": "1b09b52ad80002d65dc3d10a03261df1ac383b5ce80b91121d4411938d5fa515"
+    },
+    {
+      "name": "camp_39",
+      "sourcePrim": "/World/Camp/Firewood/Part1",
+      "file": "camp_39.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -1.3669638703311064,
+          1.7330361296688936,
+          0.02
+        ],
+        [
+          -0.4330361296688935,
+          2.6669638703311067,
+          0.2203194600391307
+        ]
+      ],
+      "vertices": 57,
+      "triangles": 98,
+      "sha256": "51945903c6659252c5077669f6505c5198138d3d864c11b3bf866bba1844fb15"
+    },
+    {
+      "name": "camp_40",
+      "sourcePrim": "/World/Camp/LogSeatA/Part0",
+      "file": "camp_40.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -2.548352450701368,
+          1.3724796501175303,
+          0.0
+        ],
+        [
+          -1.6516475492986318,
+          3.4275203498824696,
+          0.4849742926022955
+        ]
+      ],
+      "vertices": 52,
+      "triangles": 68,
+      "sha256": "f19d721fabb721cece7928c0a3d1604ba7ccd2bb7a20200539d320c6ba8b82cf"
+    },
+    {
+      "name": "camp_41",
+      "sourcePrim": "/World/Camp/LogSeatA/Part1",
+      "file": "camp_41.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -2.548352450701368,
+          1.3724796501175303,
+          0.0
+        ],
+        [
+          -1.6516475492986318,
+          3.4275203498824696,
+          0.4849742926022955
+        ]
+      ],
+      "vertices": 52,
+      "triangles": 132,
+      "sha256": "b7ed08d04b3235f65d5c5ad76e207a421a318c27f013a891328d6b8d0ba1fd08"
+    },
+    {
+      "name": "camp_42",
+      "sourcePrim": "/World/Camp/LogSeatB/Part0",
+      "file": "camp_42.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -1.81462109103086,
+          3.3043524609083037,
+          0.0
+        ],
+        [
+          0.2146210910308599,
+          4.065567319069512,
+          0.4849742926022955
+        ]
+      ],
+      "vertices": 52,
+      "triangles": 68,
+      "sha256": "ebda74990543b777f43594525cf5a2528dea7083634d257f585e53ce7e560246"
+    },
+    {
+      "name": "camp_43",
+      "sourcePrim": "/World/Camp/LogSeatB/Part1",
+      "file": "camp_43.obj",
+      "color": [
+        0.4,
+        0.45,
+        0.25
+      ],
+      "bounds": [
+        [
+          -1.81462109103086,
+          3.3043524609083037,
+          0.0
+        ],
+        [
+          0.2146210910308599,
+          4.065567319069512,
+          0.4849742926022955
+        ]
+      ],
+      "vertices": 52,
+      "triangles": 132,
+      "sha256": "8a1a6ba60a08a0d07af665b5cc13c470a6b65c24ea82cdbffa5dc7a388b60f78"
+    },
+    {
+      "name": "camp_44",
+      "sourcePrim": "/World/Camp/PicnicTable/Model/Mesh0",
+      "file": "camp_44.obj",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "bounds": [
+        [
+          -4.159701160113313,
+          -0.8911153595794794,
+          0.015000000000000036
+        ],
+        [
+          -1.4373617902900697,
+          2.4720495080734697,
+          0.7190124237537392
+        ]
+      ],
+      "vertices": 2149,
+      "triangles": 2626,
+      "sha256": "32fd6eecb607a6069ed3eeac4ab24b5de507a52a69f93a264a5e205daa1d63d6"
+    },
+    {
+      "name": "camp_45",
+      "sourcePrim": "/World/Camp/PicnicTable/Model/Mesh1",
+      "file": "camp_45.obj",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "bounds": [
+        [
+          -3.667037391948548,
+          -0.7426976092991151,
+          0.7129179680347445
+        ],
+        [
+          -1.9423587613925135,
+          2.3470350390879373,
+          0.7609869086742402
+        ]
+      ],
+      "vertices": 4659,
+      "triangles": 7584,
+      "sha256": "81759860d9ad3549d0a756fa3ed4317fe106667ca268fe6dc1359205c16ef0af"
+    },
+    {
+      "name": "camp_46",
+      "sourcePrim": "/World/Camp/Bench/Model/Mesh0",
+      "file": "camp_46.obj",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "bounds": [
+        [
+          -0.18888250589370725,
+          4.34630120396614,
+          0.015000000000000091
+        ],
+        [
+          0.9760610699653626,
+          4.842844298481941,
+          0.9042914750613276
+        ]
+      ],
+      "vertices": 677,
+      "triangles": 630,
+      "sha256": "2a2af0eb8f9b98895f9ed1146cbdba53d5ec04a27f1182140f8c051ed6f991b7"
+    }
+  ],
+  "exportedWorldPointTransforms": 10095,
+  "triangles": 14022
+}

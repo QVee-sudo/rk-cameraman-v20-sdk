@@ -1,0 +1,10 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>露营场景 · ROS 2 完整链路</title><link rel="stylesheet" href="viewer.css"></head><body><main>
+<header><small>P26 · 实际服务器记录 · 2026-12-08</small><h1>从相机输入到小车运动</h1><p>MuJoCo相机 / 状态 → 输入时序与快照 → YOLO + STARK → 冻结拍摄核心 → ROS 2路径 → Nav2 → 原底盘控制与状态反馈</p></header>
+<section class="notice">这是离线回放，无控制接口。当前接线修正了参考发布空拍被当成撤销的问题，仅在原有效期内保持参考，绝不续期。旧两段12秒记录、无驱动的6秒短记录也保留；短记录不能评制动。不用单次相关记录宣称性能提升。仿真运行慢于墙钟实时，单人低速、保守碰撞代理；未验证障碍挑战、多人身份或实机安全。</section>
+<section class="toolbar"><select id="case" aria-label="测试情形"></select><button id="play">播放</button><input id="seek" type="range" min="0" max="179" value="0" aria-label="仿真时间"><strong id="time"></strong></section>
+<section class="grid"><article><h2>实际云台 RGB（算法输入）</h2><img id="camera" alt="实际MuJoCo相机帧"></article><article><h2>场景外视角（仅供观察）</h2><img id="overview" alt="实际场景外部相机"></article></section>
+<section id="stats" class="stats"></section><p id="state"></p>
+<article><h2>物理轨迹示意（仅评价旁路；不喂给算法）</h2><canvas id="map" width="1000" height="300" aria-label="记录的机器人和人物物理轨迹"></canvas><p>绿色＝小车，橙色＝人物；全程轨迹与当前点来自物理记录。这是示意图，不是占据地图或已验证可通行区域。</p></article>
+<section class="grid"><article><h2>指令、实际速度与源数据年龄</h2><img id="timeline" alt="实际时序曲线"></article><article><h2>本次链路参数</h2><ul><li>物理步长 1/960 秒；底盘/状态更新 120 Hz</li><li>上层核心 60 Hz；原生相机 15 Hz；外视角 4 Hz</li><li>添加传输延迟：里程计20ms、IMU10ms、视觉40ms；保留实际推理耗时和源时间</li><li>过期门：里程计150ms、IMU120ms、视觉200ms；参考TTL最多150ms</li><li>视觉积压仅保留待处理最新帧，已处理帧保留原采集序号</li><li>原U0默认目标距离6m；Nav2线速度上限0.20m/s；底盘沿仓库原控制器</li></ul><p>停止确认：实际轴向速度绝对值≤0.025m/s且连续0.5秒。上层目标撤销、下层零指令和实际停稳是不同事件。</p><p>测距采用公开跟踪框中央20%原生深度中位数，作为表面距离代理；不代表人体解剖中心。对象来自SDK人物资产；露营静态网格来自原USD转换。</p></article></section>
+<footer>期限边界：150ms是上层参考上限，活着的适配器会主动撤销；原Nav2协调器后备reference超时仍600ms，Path未携带validUntil，尚未验“应用崩溃后150ms全链撤销”。原始结果、输入与退出记录、两次启动失败均保留。算法参数和同事的底盘、状态估计、导航源码未修改。</footer>
+</main><script type="module" src="viewer.js"></script></body></html>
