@@ -16,6 +16,8 @@ from wire import context_dict,reference_msg,reference_dict,nanos,stamp
 from world import write_png
 from geometry import depth_measurement
 from reference_gate import effective_reference
+from inference_startup import model_rpc,require_ready
+from vision_health import VisionHealth
 from rk_cameraman_visual_follow.follow_intent import FollowIntentController,FollowIntentSettings,FollowMode,bearing_from_box
 from rk_cameraman_visual_follow.reference_path import build_reference_path,ReferencePathSettings
 from rk_cameraman_visual_follow.servo import GimbalServo
@@ -42,6 +44,9 @@ class Planner:
 class FollowApplication(Node):
  def __init__(self,args):
   super().__init__('follow_application');self.cfg,cid=configure_node(self,args.config,args.scheme);self.ctx=json.loads(args.context.read_text());assert cid==self.ctx['config'];self.out=args.out;self.scheme=args.scheme;self.sim=0;self.seq=0;self.last=None;self.last_signature=None;self.cache={};self.state=None;self.messages=[];self.feedback=None;self.frame=None;self.pending=None;self.future=None;self.last_capture_sim=-1;self.model_index=0;self.last_core_sim=-1;self.stopped=False;self.dropped=0;self.native_last=None
+  self.startup_readiness=require_ready(model_rpc(os.environ['CAMERAMAN_MODEL_SOCKET'],dict(op='status'),timeout=5),budget_ms=self.cfg['observation_wall_ms'])
+  self.vision_health=VisionHealth(self.cfg['observation_sim_ms'],self.cfg['observation_wall_ms'])
+  self.get_logger().info(f"INFERENCE_READY: checked cycle {self.startup_readiness['checkCycleMs']:.1f}ms; tracker reset; control observations start fresh")
   (self.out/'public/rgb').mkdir(parents=True,exist_ok=True);self.log=(self.out/'REFERENCES.jsonl').open('x');self.vision_log=(self.out/'VISION.jsonl').open('x');self.core_log=(self.out/'CORE.jsonl').open('x');self.pool=concurrent.futures.ThreadPoolExecutor(max_workers=1)
   self.planner=Planner(self.out,self.ctx) if self.scheme=='native_depth' else None
   self.controller=FollowIntentController(FollowIntentSettings(max_speed_m_s=self.cfg['max_speed_m_s'],target_height_fraction=self.cfg['target_height_fraction'],scale_metric=self.cfg['scale_metric']))
@@ -75,19 +80,22 @@ class FollowApplication(Node):
  def start(self,m):
   index=self.model_index;self.model_index+=1
   if self.model_index>130:self.stop('MODEL_SAMPLE_BOUND');return
-  self.future=self.pool.submit(self.process_capture,m,index)
- def process_capture(self,m,index):
+  self.future=self.pool.submit(self.process_capture,m,index,time.monotonic_ns())
+ def process_capture(self,m,index,submitted_wall):
+  worker_started=time.monotonic_ns()
   rgb=np.frombuffer(bytes(m.rgb.data),dtype=np.uint8).reshape(m.rgb.height,m.rgb.step)[:,:m.rgb.width*3].reshape(m.rgb.height,m.rgb.width,3).copy();path=self.out/'public/rgb'/f'{index:04d}.png';write_png(path,rgb);sha=hashlib.sha256(path.read_bytes()).hexdigest();t=nanos(m.header.stamp)/1e9
   frame=dict(schema='v1-public-frame/0.1',runId=self.ctx['session'],streamId=self.ctx['session']+'/rgb',frameIndex=index,imagePath=self.ctx['session']+'/public/rgb/'+path.name,imageSha256=sha,width=m.rgb.width,height=m.rgb.height,capturedAtSimSeconds=t)
   request=dict(op='frame',shotEpoch=1,requestId=f"{self.ctx['session']}-{index}",selectionId=self.ctx['session']+'/person',modelRunId=self.ctx['session']+'/model',frame=frame)
-  c=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);c.settimeout(20)
+  request_started=time.monotonic_ns();c=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);c.settimeout(20)
   try:c.connect(os.environ['CAMERAMAN_MODEL_SOCKET']);c.sendall((json.dumps(request)+'\n').encode());reply=json.loads(c.makefile('rb').readline(1024*1024))
   finally:c.close()
+  reply_received=time.monotonic_ns()
   result=reply['result'];bbox=result.get('bboxPixels');dto=state_dto(m.state);measurement=None
   if self.scheme=='native_depth' and bbox:
    depth=np.frombuffer(bytes(m.depth.data),dtype='<f4').reshape(m.depth.height,m.depth.step//4)[:,:m.depth.width];measurement,_=depth_measurement(depth,np.asarray(m.camera_info.k).reshape(3,3),bbox,dto['self']['camera'],t)
   public_frame={k:v for k,v in frame.items() if k!='imagePath'};public_frame.update(schema='v1-rgb-frame/0.1',colorSpace='sRGB',channelOrder='RGB',captureMode='offline-render-capture',sourceFPS=dict(numerator=15,denominator=1));selection=reply['selection'];selection['initializationSource']='manual'
-  return dict(capture=m,index=index,source_sim=nanos(m.header.stamp),source_wall=m.captured_steady_ns,bbox=bbox,result=result,payload=dict(frame=public_frame,result=result,selection=selection,measurement=measurement,cameraPose=dto['self']['camera']),imageSHA=sha,image=str(path.relative_to(self.out)))
+  timing=dict(queueWaitMs=(worker_started-submitted_wall)/1e6,frameAgeAtSubmitMs=(submitted_wall-m.captured_steady_ns)/1e6,prepareRequestMs=(request_started-worker_started)/1e6,modelRoundTripMs=(reply_received-request_started)/1e6,modelWorkerMs=(result['serverFinishedMonotonicNs']-result['serverStartedMonotonicNs'])/1e6,postprocessMs=(time.monotonic_ns()-reply_received)/1e6)
+  return dict(capture=m,index=index,source_sim=nanos(m.header.stamp),source_wall=m.captured_steady_ns,bbox=bbox,result=result,payload=dict(frame=public_frame,result=result,selection=selection,measurement=measurement,cameraPose=dto['self']['camera']),imageSHA=sha,image=str(path.relative_to(self.out)),timing=timing)
  def new_reference(self,points,source_sim,source_wall,gimbal,reason,speed=None,native=None,action=0):
   self.seq+=1;now=time.monotonic_ns();issued=self.sim;expires_sim=min(source_sim+ns(self.cfg['observation_sim_ms']),issued+ns(self.cfg['reference_sim_ms']));expires_wall=min(source_wall+ns(self.cfg['observation_wall_ms']),now+ns(self.cfg['reference_wall_ms']))
   if native:
@@ -131,7 +139,8 @@ class FollowApplication(Node):
   if self.sim>=self.cfg['stop_sim_s']*1e9 and not self.stopped:self.stop('OPERATOR_STOP')
   if self.future is not None and self.future.done():
    try:
-    row=self.future.result();now=time.monotonic_ns();fresh=0<=self.sim-row['source_sim']<=ns(self.cfg['observation_sim_ms']) and 0<=now-row['source_wall']<=ns(self.cfg['observation_wall_ms']);self.vision_log.write(json.dumps(dict(index=row['index'],capture_id=row['capture'].capture_id,source_sim=row['source_sim'],source_wall=row['source_wall'],received_wall=now,fresh=fresh,bbox=row['bbox'],image=row['image'],imageSHA=row['imageSHA']))+'\n');self.vision_log.flush()
+    row=self.future.result();now=time.monotonic_ns();health=self.vision_health.observe(row['source_sim'],self.sim,row['source_wall'],now);fresh=health['fresh'];self.vision_log.write(json.dumps(dict(index=row['index'],capture_id=row['capture'].capture_id,source_sim=row['source_sim'],source_wall=row['source_wall'],received_wall=now,fresh=fresh,bbox=row['bbox'],image=row['image'],imageSHA=row['imageSHA'],health=health,timing=row['timing']))+'\n');self.vision_log.flush()
+    if health['warn']:self.get_logger().warning(f"VISION_STALE: frame={row['index']} capture-to-receive={health['captureToReceiveMs']:.1f}ms sim-age={health['simAgeMs']:.1f}ms reasons={','.join(health['reasons'])}; original timestamp retained; result discarded")
     if fresh and not self.stopped:
      self.frame=row;self.cache[row['source_sim']]=row['source_wall']
      while len(self.cache)>128:self.cache.pop(min(self.cache))
@@ -145,6 +154,7 @@ class FollowApplication(Node):
  def close(self):
   self.stop('APPLICATION_CLOSE');self.pool.shutdown(wait=True,cancel_futures=True)
   if self.planner:self.planner.close()
+  (self.out/'VISION-HEALTH.json').write_text(json.dumps(self.vision_health.summary(),indent=2))
   self.log.close();self.vision_log.close();self.core_log.close();self.destroy_node()
 def main():
  p=argparse.ArgumentParser();p.add_argument('--config',type=Path,required=True);p.add_argument('--context',type=Path,required=True);p.add_argument('--scheme',required=True);p.add_argument('--out',type=Path,required=True);a=p.parse_args(remove_ros_args()[1:]);rclpy.init(signal_handler_options=SignalHandlerOptions.NO);node=FollowApplication(a);end=False

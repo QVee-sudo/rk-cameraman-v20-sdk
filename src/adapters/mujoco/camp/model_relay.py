@@ -29,7 +29,7 @@ def main():
       '--model-ready',str(frozen/'MODEL-READY.json'),'--config',str(frozen/'config.json'),
       '--yolo-weights',runtime['yoloWeights'],'--stark-weights',runtime['starkWeights'],
       '--image-root',str(a.work/'runs'),'--out',str(a.out/'provider'),
-      '--max-detector','8','--max-stark','130','--max-forwards','300']
+      '--max-detector','10','--max-stark','134','--max-forwards','308']
     sockpath=Path(os.environ.get('CAMERAMAN_MODEL_SOCKET',str(a.work/'model.sock')))
     if sockpath.exists():raise FileExistsError(sockpath)
     started=time.monotonic()
@@ -48,6 +48,7 @@ def main():
         if not select.select([process.stdout],[],[],100)[0]:raise TimeoutError('Model load deadline')
         ready=json.loads(process.stdout.readline(65536))
         if ready.get('op')!='ready':raise RuntimeError(ready)
+        (a.out/'MODEL-LOADED.json').write_text(json.dumps(ready))
         (a.out/'READY.json').write_text(json.dumps(ready))
         listener=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
         listener.bind(str(sockpath));os.chmod(sockpath,0o600);listener.listen(1);listener.settimeout(2)
@@ -60,8 +61,10 @@ def main():
                 raw=incoming.readline(65536)
                 if not raw.endswith(b'\n'):raise ValueError('Bounded relay input')
                 row=json.loads(raw)
-                if row.get('op') not in ('frame','reset','close'):raise ValueError('Public model operation only')
-                reply=request(row)
+                if row.get('op') not in ('frame','reset','close','status','warmup'):raise ValueError('Public model operation only')
+                reply=request(row,seconds=90 if row['op']=='warmup' else 30)
+                if row['op']=='warmup' and reply.get('readiness',{}).get('inferenceReady'):
+                    (a.out/'INFERENCE-READY.json').write_text(json.dumps(reply['readiness']))
                 replies+=1
                 connection.sendall((json.dumps(reply)+'\n').encode())
                 if row['op']=='close':normal=True;break

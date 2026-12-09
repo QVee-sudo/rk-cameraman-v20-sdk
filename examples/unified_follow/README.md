@@ -24,4 +24,6 @@ python -B examples/unified_follow/run.py --sdk "$PWD" \
 
 配置见[`server_lockstep.yaml`](../../config/follow_runtime/server_lockstep.yaml)，消息和时间规则见[ROS接口](../../docs/unified-follow-ros.md)。二维仅指目标生成不读主体深度，导航仍用深度避障，两方案共用YOLO/STARK。
 
+入口会先完成显式推理预热及跟踪状态重置，再启动控制计时；失败则不启动控制节点。查看`INFERENCE-STARTUP.json`确认启动检查，查看`VISION-HEALTH.json`和`VISION_STALE`日志确认正式结果的时效。模型加载完成与可以及时处理图像是两种状态，详见[部署说明](../../docs/deployment.md)。
+
 `ros2/unified_follow.launch.py`要求SDK、原Nav2和模型已运行，不是完整bringup。限制见[工程TODO](../../docs/unified-follow-backlog.md)。

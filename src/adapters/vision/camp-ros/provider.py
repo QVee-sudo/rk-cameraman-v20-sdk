@@ -1,6 +1,7 @@
 """P26 current-image JSONL provider; frozen C5 model mathematics, no simulator import."""
 from pathlib import Path
 import os,sys,json,argparse,hashlib,time,types,contextlib,traceback
+from model_startup import reset_tracker,warm_models
 sys.dont_write_bytecode=True
 _STATE={}
 def sha(p):
@@ -47,23 +48,44 @@ def main():
  with contextlib.redirect_stdout(sys.stderr):
   yolo=YOLO(types.SimpleNamespace(weights=a.yolo_weights,device=str(device)),cfg['yolo'],ready,torch,cv2,np,ys,calls)
   stark=STARK(types.SimpleNamespace(weights=a.stark_weights,stark_source_root=a.stark_source,device=str(device)),cfg['stark'],ready,torch,cv2,np,ss,calls)
- active=None;last=None;closed=False;complete=False;seq=0;usedRuns=set();usedRequests=set()
+ active=None;last=None;closed=False;complete=False;seq=0;usedRuns=set();usedRequests=set();warmup_attempted=False
+ readiness=dict(state='MODEL_LOADED',inferenceReady=False,trackingStateReset=True)
+ def decode_public(f):
+  assert f['schema']=='v1-public-frame/0.1' and f['width']>0 and f['height']>0
+  path=(image_root/f['imagePath']).resolve();assert path.is_relative_to(image_root);permitted.add(path)
+  try:
+   data=path.read_bytes();assert hashlib.sha256(data).hexdigest()==f['imageSha256'];counts['decodedImages']+=1;bgr=cv2.imdecode(np.frombuffer(data,np.uint8),cv2.IMREAD_COLOR);assert bgr is not None and bgr.shape==(f['height'],f['width'],3);return cv2.cvtColor(bgr,cv2.COLOR_BGR2RGB)
+  finally:permitted.clear()
+ def charge_detector():
+  if counts['personDetectorForwards']>=a.max_detector:raise RuntimeError('Detector cap before warmup')
+  counts['personDetectorForwards']+=1
+ def charge_tracker():
+  if counts['starkImages']>=a.max_stark:raise RuntimeError('Tracker cap before warmup')
+  counts['starkImages']+=1
  save(out/'MODEL-LOAD.json',dict(stage='V20-DEPLOY-P26',device=str(device),torch=torch.__version__,python=sys.executable,PYTHONPATH=os.environ.get('PYTHONPATH'),modelLoads=2,implicitWarmups=0,weights=dict(yolo=sha(a.yolo_weights),stark=sha(a.stark_weights)),source=dict(models=sha(fd/'models.py'),config=sha(a.config)),noSimulationApp=True))
- print(json.dumps(dict(op='ready',schema='p26-visual-provider/1',device=str(device),source='YOLO-public-person then original STARK B200',implicitWarmups=0)),flush=True)
+ print(json.dumps(dict(op='ready',schema='p26-visual-provider/1',device=str(device),source='YOLO-public-person then original STARK B200',implicitWarmups=0,readiness=readiness)),flush=True)
  try:
   for line in sys.stdin:
    r=json.loads(line);op=r['op']
    if op=='close':complete=True;closed=True;print(json.dumps(dict(op='close',complete=True)),flush=True);break
+   if op=='status':print(json.dumps(dict(op='status',readiness=readiness)),flush=True);continue
+   if op=='warmup':
+    assert active is None and last is None and not warmup_attempted,'Warmup is startup-only; never reset an active track'
+    warmup_attempted=True;f=r['frame'];rgb=decode_public(f)
+    with torch.inference_mode(),contextlib.redirect_stdout(sys.stderr):
+     readiness=warm_models(yolo,stark,rgb,f,calls,budget_ms=r.get('budgetMs',800),before_detector=charge_detector,before_tracker=charge_tracker)
+    save(out/'WARMUP.json',readiness)
+    print(json.dumps(dict(op='warmup',readiness=readiness),allow_nan=False),flush=True);continue
    if op=='reset':
-    active=None;last=None;stark.initialized.clear();stark.failed.clear();stark.current=None;t=stark.tracker;t.z_dict1={};t.z_dict_list=[];t.state=None;t.frame_id=0;print(json.dumps(dict(op='reset',waitingInitialization=True)),flush=True);continue
+    active=None;last=None;reset_tracker(stark);print(json.dumps(dict(op='reset',waitingInitialization=True)),flush=True);continue
    assert op=='frame';assert r['requestId'] not in usedRequests;usedRequests.add(r['requestId']);assert type(r['shotEpoch']) in (str,int) and not isinstance(r['shotEpoch'],bool);f=r['frame'];seq+=1;assert f['schema']=='v1-public-frame/0.1' and type(f['frameIndex']) is int and f['width']>0 and f['height']>0
-   path=(image_root/f['imagePath']).resolve();assert path.is_relative_to(image_root);permitted.add(path)
-   try:
-    data=path.read_bytes();assert hashlib.sha256(data).hexdigest()==f['imageSha256'];counts['decodedImages']+=1;bgr=cv2.imdecode(np.frombuffer(data,np.uint8),cv2.IMREAD_COLOR);assert bgr is not None and bgr.shape==(f['height'],f['width'],3);rgb=cv2.cvtColor(bgr,cv2.COLOR_BGR2RGB)
-   finally:permitted.clear()
+   if readiness['inferenceReady']:
+    assert readiness['inputShape']==[f['height'],f['width'],3],'New image dimensions require a new startup check'
+   elif seq==1:print('WARNING COLD_START: MODEL_LOADED is not INFERENCE_READY; legacy caller has skipped startup warmup',file=sys.stderr,flush=True)
+   rgb=decode_public(f)
    assert last is None and f['frameIndex']==0 or last is not None and f['frameIndex']==last['frameIndex']+1 and f['capturedAtSimSeconds']>last['capturedAtSimSeconds']
    if active is not None:assert active['runId']==f['runId'] and active['shotEpoch']==r['shotEpoch'] and active['selection']['streamId']==f['streamId']
-   calls.context=dict(runId=f['runId'],frameIndex=f['frameIndex'],shotEpoch=r['shotEpoch'],requestId=r['requestId'],imageSha256=f['imageSha256']);det=None;start=time.perf_counter_ns()
+   calls.context=dict(phase='control-observation',runId=f['runId'],frameIndex=f['frameIndex'],shotEpoch=r['shotEpoch'],requestId=r['requestId'],imageSha256=f['imageSha256']);det=None;start=time.perf_counter_ns()
    with torch.inference_mode(),contextlib.redirect_stdout(sys.stderr):
     if active is None:
      assert f['runId'] not in usedRuns;usedRuns.add(f['runId'])
