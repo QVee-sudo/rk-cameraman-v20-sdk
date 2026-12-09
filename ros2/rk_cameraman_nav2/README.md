@@ -12,7 +12,7 @@ flowchart LR
     Map --> Guide
     Guide --> Monitor["Collision Monitor 与时效检查"]
     Depth --> Monitor
-    Monitor -->|"/cmd_vel"| Control["V20 底盘控制"]
+    Monitor -->|"/avoidance/motion_command"| Control["V20 底盘控制"]
 ```
 
 ## 安装与启动
@@ -60,7 +60,8 @@ ros2 run rk_cameraman_nav2 reference_path_publisher --goal-x 12
 | `/avoidance/guided_path` | `nav_msgs/Path` | 局部引导路径，绕障时可偏离上游参考 |
 | `/avoidance/selected_trajectory` | `nav_msgs/Path` | 与当前准许速度匹配的 DWB 预测。停车或无可用预测时为空 |
 | `/avoidance/status` | `diagnostic_msgs/DiagnosticArray` | 执行状态、停车原因、参考时间戳和引导状态 |
-| `/cmd_vel` | `geometry_msgs/Twist` | 发给底盘的最终速度。线速度为 m/s，角速度为 rad/s。上游可订阅做反馈 |
+| `/avoidance/motion_command` | `rk_cameraman_interfaces/MotionCommand` | 发给底盘的最终裁决。线速度 m/s、角速度 rad/s，附仿真时戳、发布顺序、来源、有效性、停车等级及原因 |
+| `/cmd_vel` | `geometry_msgs/Twist` | 最终速度的兼容输出，供录包和上层订阅反馈 |
 
 用 `reference:=visual` 启用路径与视觉限速配对模式。上游同时向 `/avoidance/reference_speed_limit` 发布 `nav2_msgs/SpeedLimit`。两条消息共用同一个递增的 `odom` 头部时戳，限速为正值 m/s，`percentage=false`。空路径表示停止，包括跟随丢失。缺少同拍限速、限速失效或超时也进入停止状态。
 
@@ -68,7 +69,9 @@ ros2 run rk_cameraman_nav2 reference_path_publisher --goal-x 12
 
 协调器取视觉和系统限速的最小值，并以该值占系统上限的正百分比向 Controller Server 下发。Humble DWB 在候选生成阶段按比例限制前进和偏航速度。Humble 的 `SpeedLimit=0` 表示解除限速，协调器在接收到该值作为视觉约束时使路径作废。最终安全监督器对规划过渡期越限和碰撞监控器的停止请求输出零速度。 [Humble DWB 运动约束源码](https://api.nav2.org/nav2-humble/html/kinematic__parameters_8cpp_source.html)
 
-首版参考是**有序几何路径**。DWB 根据路径与周围净空选择速度。逐点速度、到达时间或需要倒车的轨迹应在双方确认接口后接入。路径有效期为 0.60 s。发送空路径或停止发布会请求停车。全零速度为停止指令，底层根据速度和姿态自动选择制动参考。 [停车策略](../../docs/sdk.md#停车策略)
+首版参考是**有序几何路径**。DWB 根据路径与周围净空选择速度。逐点速度、到达时间或需要倒车的轨迹应在双方确认接口后接入。路径有效期为 0.60 s。发送空路径或停止发布会请求停车。
+
+导航启动时，仿真桥只接收裁决消息。独立启动仿真桥可用 `--command-source twist` 接收手动速度。导航裁决端在常规停车和原地旋转时可明确解除自身的安全停车。路径和限速未配对、速度超过当前净空上限时执行受控停车。净空不足、碰撞监控介入或感知失效时发出快速停车。输入缺失、倒序或超时后桥保持零速，已激活的安全停车等待同一裁决端发送新鲜的解除消息。
 
 高速视觉跟随时，如果已提交路径的剩余长度接近 DWB 的预测距离，协调器可以提前提交已通过局部引导的新路径。提前换路仍要求同拍限速和有效里程计，最低间隔为 0.20 s。绕障和原地对正沿用原有换路规则。
 

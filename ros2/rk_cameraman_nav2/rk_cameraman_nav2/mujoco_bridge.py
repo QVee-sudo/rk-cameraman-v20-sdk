@@ -15,6 +15,7 @@ import mujoco
 import numpy as np
 import rclpy
 from geometry_msgs.msg import PoseStamped, Twist
+from rk_cameraman_interfaces.msg import MotionCommand as MotionCommandMessage
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
@@ -33,6 +34,7 @@ from rk_cameraman_sim.worlds import ASSETS, geom_options, world_path
 from .depth_projection import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, DEPTH_HZ, FOV_Y_DEG, HEIGHT,
                          WIDTH, DepthProjection, point_cloud, stamp, transform)
 from .manual_person import ManualPerson
+from .motion_command import MOTION_COMMAND_TOPIC, NavigationCommandInput
 from .velocity_safety import InputTimeouts, PACE_LIMITS, command_limits, supported_velocity
 
 GIMBAL_FRAME = "gimbal_rgb_optical"
@@ -138,7 +140,7 @@ class NavigationSimulation(Simulation):
 
 
 class MuJoCoBridge(Node):
-    def __init__(self, sim, gimbal_rgb=False):
+    def __init__(self, sim, gimbal_rgb=False, navigation_commands=False):
         super().__init__("mujoco_bridge")
         self.sim = sim
         self.velocity_limits = command_limits(sim.pace, getattr(sim, "nav_speed", None))
@@ -156,7 +158,6 @@ class MuJoCoBridge(Node):
             self.gimbal_info = self.create_publisher(CameraInfo, "/gimbal_rgb/camera_info", qos_profile_sensor_data)
             self.gimbal_joints = self.create_publisher(JointState, "/gimbal/joint_states", qos_profile_sensor_data)
             self.create_subscription(JointTrajectory, "/gimbal/command", self.receive_gimbal, 1)
-        self.create_subscription(Twist, "/cmd_vel", self.receive_velocity, 1)
         self.person_pub = None
         if isinstance(sim._person, ManualPerson):
             self.create_subscription(Twist, "/simulation/person/cmd_vel", sim._person.receive, 1)
@@ -172,6 +173,12 @@ class MuJoCoBridge(Node):
         self.received_at_s = 0.
         self.command_source = "timeout"
         self.command_timeout = InputTimeouts().command
+        self.navigation = None
+        if navigation_commands:
+            self.navigation = NavigationCommandInput(self.velocity_limits, self.command_timeout)
+            self.create_subscription(MotionCommandMessage, MOTION_COMMAND_TOPIC, self.receive_motion, 10)
+        else:
+            self.create_subscription(Twist, "/cmd_vel", self.receive_velocity, 1)
 
     def receive_velocity(self, msg):
         velocity = msg.linear.x, msg.angular.z
@@ -180,6 +187,11 @@ class MuJoCoBridge(Node):
         self.command_source = "cmd_vel" if valid else "invalid"
         self.last_command = monotonic()
         self.received_at_s = self.sim.time_s
+
+    def receive_motion(self, message):
+        if self.navigation.receive(message, self.sim.time_s, monotonic()):
+            self.command_source = message.reason
+            self.received_at_s = self.sim.time_s
 
     def receive_gimbal(self, msg):
         time = msg.header.stamp
@@ -200,7 +212,11 @@ class MuJoCoBridge(Node):
         self.last_gimbal_stamp_ns = timestamp
 
     def step(self):
-        if monotonic() - self.last_command > self.command_timeout:
+        if self.navigation is not None:
+            self.command = self.navigation.current(self.sim.time_s, monotonic())
+            if self.command is self.navigation.invalid:
+                self.command_source = "timeout"
+        elif monotonic() - self.last_command > self.command_timeout:
             self.command = MotionCommand()
             self.command_source = "timeout"
         if self.last_gimbal_stamp_ns > round(self.sim.time_s*1e9):
@@ -334,6 +350,8 @@ def main():
     person_mode.add_argument("--person-route", type=Path)
     person_mode.add_argument("--manual-person", action="store_true")
     parser.add_argument("--hil", help="硬件在环配置文件或 loopback")
+    parser.add_argument("--command-source", choices=("twist", "navigation"), default="twist",
+                        help="独立使用 Twist，或接收导航最终裁决")
     parser.add_argument("--gimbal-rgb", action="store_true")
     parser.add_argument("--viewer", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
@@ -364,11 +382,12 @@ def main():
                 sim._person.route = read_person_route(args.person_route)
                 sim.reset()
             sim.nav_speed, sim.depth_range = args.nav_speed, args.depth_range
-            bridge = MuJoCoBridge(sim, args.gimbal_rgb)
+            bridge = MuJoCoBridge(sim, args.gimbal_rgb, navigation_commands=args.command_source == "navigation")
             log_rows = csv.writer(log)
             stops = csv.writer(stop_log)
             stops.writerow(("received_s", "applied_s", "source", "planned_brake",
-                            "prev_v_cmd", "prev_w_cmd", "v_truth_at_first_step", "x_truth_m", "y_truth_m"))
+                            "prev_v_cmd", "prev_w_cmd", "v_truth_at_first_step", "x_truth_m", "y_truth_m",
+                            "command_stamp_age_s", "command_receipt_age_s"))
             log_rows.writerow(("sim_s", "wall_s", "v_cmd", "w_cmd", "v_odom", "w_odom",
                                "x_odom", "y_odom", "x_truth", "y_truth", "v_truth",
                                "room_contacts", "returns", "obstacles", "depth_ms",
@@ -404,10 +423,11 @@ def main():
                     if ((previous.speed_m_s or previous.yaw_rate_rad_s)
                             and not (command.speed_m_s or command.yaw_rate_rad_s)):
                         truth = sim.truth()
+                        ages = bridge.navigation.command_ages_s if bridge.navigation is not None else ("", "")
                         stops.writerow((bridge.received_at_s, observation.time_s, bridge.command_source,
                                         "" if args.hil else int(sim._controller.brake._plan is not None),
                                         previous.speed_m_s, previous.yaw_rate_rad_s,
-                                        truth.axle_forward_speed_m_s, *truth.axle_world_m[:2]))
+                                        truth.axle_forward_speed_m_s, *truth.axle_world_m[:2], *ages))
                         stop_log.flush()
                     previous = command
                     depth_due = observation.time_s + 1e-7 >= next_depth

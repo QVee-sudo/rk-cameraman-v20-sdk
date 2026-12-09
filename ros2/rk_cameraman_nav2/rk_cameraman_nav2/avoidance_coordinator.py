@@ -20,16 +20,18 @@ import rclpy
 from rclpy.action import ActionClient
 from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
-from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from rclpy.signals import SignalHandlerOptions
 from rclpy.utilities import remove_ros_args
 from rclpy.time import Time
 from rosgraph_msgs.msg import Clock as ClockMessage
 from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Bool, Header
+from rk_cameraman_interfaces.msg import MotionCommand as MotionCommandMessage
 from tf2_ros import Buffer, TransformListener
 
 from .local_path_guide import Grid, local_guide
+from .motion_command import MOTION_COMMAND_TOPIC, navigation_command
 from .velocity_safety import (CONTROLLER_SPEED_TOPIC, GUIDED_STOP_HALF_WIDTH_M, InputTimeouts, PACE_LIMITS, State, Timed,
                              VisualReferenceLease, command_limits, dynamic_front_stop_m, filter_velocity,
                              observed_forward_clearance, speed_for_clearance, supported_velocity,
@@ -154,9 +156,13 @@ class AvoidanceCoordinator(Node):
         self.tf_listener = TransformListener(self.tf_buffer, self, qos=8) if self.guided else (
             TransformListener(self.tf_buffer, self))
         self.velocity_pub = self.create_publisher(Twist, "/cmd_vel", 1)
+        self.motion_pub = self.create_publisher(MotionCommandMessage, MOTION_COMMAND_TOPIC, 10)
+        self.motion_sequence = 0
         self.diagnostic_pub = self.create_publisher(DiagnosticArray, "/avoidance/status", 5)
         self.trajectory_pub = self.create_publisher(RosPath, "/avoidance/selected_trajectory", 5)
-        self.create_subscription(ClockMessage, "/clock", self.receive_clock, qos_profile_sensor_data)
+        # 裁决只使用最新仿真时钟，避免节点忙时排队消费已经过时的时间。
+        clock_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+        self.create_subscription(ClockMessage, "/clock", self.receive_clock, clock_qos)
         self.create_subscription(Odometry, "/odom", self.receive_odom, qos_profile_sensor_data)
         self.create_subscription(Bool, "/avoidance/odometry_valid", self.receive_odom_valid, 1)
         self.create_subscription(PointCloud2, "/avoidance/depth/returns", self.receive_depth, qos_profile_sensor_data)
@@ -298,7 +304,7 @@ class AvoidanceCoordinator(Node):
             self.goal_serial += 1
             self.reconcile_goal(False)
             self.clear_commands()
-            self.velocity_pub.publish(Twist())
+            self.publish_motion((0., 0.), State.REFERENCE_INVALID.value)
         elif lease.matched and lease.stamp > self.reference_stamp:
             path, geometry = lease.path
             alignment = alignment_yaw(geometry)
@@ -310,7 +316,7 @@ class AvoidanceCoordinator(Node):
                 self.guide_path = None
                 self.guide_at = -math.inf
                 self.detour_side = 0.
-                self.velocity_pub.publish(Twist())
+                self.publish_motion((0., 0.), "ALIGNMENT_SWITCH")
             self.reference_stamp = lease.stamp
             self.reference = Timed(lease.received)
             self.path, self.geometry, self.alignment = path, geometry, alignment
@@ -522,10 +528,6 @@ class AvoidanceCoordinator(Node):
             elif (lease is not None or self.dynamic_stop) and not supported_velocity(self.raw_velocity, limits):
                 signal = State.REFERENCE_LIMIT_EXCEEDED
         final = self.safe_velocity(signal, limits)
-        velocity = Twist()
-        velocity.linear.x, velocity.angular.z = final
-        self.velocity_pub.publish(velocity)
-
         reason = signal.value
         state = "STOPPED"
         if signal == State.READY:
@@ -551,6 +553,7 @@ class AvoidanceCoordinator(Node):
             elif self.goal_aborted:
                 reason = "FOLLOW_PATH_ABORTED"
 
+        final = self.publish_motion(final, reason)
         header = Header(stamp=self.clock.clock, frame_id="odom")
         valid = (state == "EXECUTING" and final == self.raw_velocity and self.selected is not None
                  and self.is_fresh_stamp(ns(self.selected.header.stamp), self.timeout.command))
@@ -579,6 +582,15 @@ class AvoidanceCoordinator(Node):
                            speed_limit, self.odom_speed, clearance, cap, stop_distance,
                            dynamic_reason.value if self.dynamic_stop else ""))
         self.log_file.flush()
+
+    def publish_motion(self, velocity, reason):
+        self.motion_sequence += 1
+        command = navigation_command(self.clock.clock, self.motion_sequence, velocity, reason)
+        self.motion_pub.publish(command)
+        twist = Twist()
+        twist.linear.x, twist.angular.z = command.speed_m_s, command.yaw_rate_rad_s
+        self.velocity_pub.publish(twist)
+        return command.speed_m_s, command.yaw_rate_rad_s
 
     def safe_velocity(self, signal, limits):
         if not self.goal_active:

@@ -134,7 +134,8 @@ def _setup(context):
     world = value('world') or ('follow_room' if scene in FOLLOW_SCENES else 'track')
     bridge_args = [
         '--world', world, '--scene', scene, '--pace', 'guided', '--nav-speed', str(speed),
-        '--depth-range', str(depth_range), '--log', str(output / 'simulation.csv'),
+        '--depth-range', str(depth_range), '--command-source', 'navigation',
+        '--log', str(output / 'simulation.csv'),
     ]
     if value('hil'):
         bridge_args.extend(['--hil', value('hil')])

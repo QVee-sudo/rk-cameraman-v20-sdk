@@ -95,14 +95,14 @@ class VisualSpeedTests(unittest.TestCase):
             self.assertIsNone(visual_velocity_limits(speed, (1., .35)))
 
     def test_empty_path_revokes_goal_even_after_a_newer_unmatched_limit(self):
-        goal, pending, velocity_pub = Mock(), Mock(), Mock()
+        goal, pending, publish_motion = Mock(), Mock(), Mock()
         coordinator = SimpleNamespace(
             visual_reference=VisualReferenceLease(), reference_stamp=100, reference=Timed(),
             is_fresh_stamp=lambda *_: True, timeout=InputTimeouts(), path="old", guide_path="old",
             guided=True, geometry=(0, 1), submitted_geometry=(0, 1), goal=goal, pending=pending,
             goal_active=True, goal_reached=False, goal_aborted=False, goal_serial=7, clock_rewound=False,
             raw=Timed(1.), filtered=Timed(1.), raw_velocity=(.3, 0.), filtered_velocity=(.3, 0.),
-            velocity_pub=velocity_pub, alignment=None,
+            publish_motion=publish_motion, alignment=None,
         )
         coordinator.reconcile_goal = lambda fresh: AvoidanceCoordinator.reconcile_goal(coordinator, fresh)
         coordinator.clear_commands = lambda: AvoidanceCoordinator.clear_commands(coordinator)
@@ -111,7 +111,7 @@ class VisualSpeedTests(unittest.TestCase):
         goal.cancel_goal_async.assert_called_once()
         self.assertFalse(coordinator.goal_active)
         self.assertFalse(coordinator.reference.valid)
-        self.assertEqual(velocity_pub.publish.call_args.args[0].linear.x, 0.)
+        publish_motion.assert_called_once_with((0., 0.), State.REFERENCE_INVALID.value)
         self.assertEqual(coordinator.raw.received, -math.inf)
 
         AvoidanceCoordinator.receive_visual_reference(coordinator, 102, path=("new", (point(), point(1.))))
@@ -146,7 +146,7 @@ class VisualSpeedTests(unittest.TestCase):
         coordinator = SimpleNamespace(
             visual_reference=VisualReferenceLease(), reference_stamp=100, reference=Timed(),
             is_fresh_stamp=lambda *_: True, timeout=InputTimeouts(), alignment=None, guide_path="moving",
-            goal_serial=4, reconcile_goal=Mock(), clear_commands=Mock(), velocity_pub=Mock(),
+            goal_serial=4, reconcile_goal=Mock(), clear_commands=Mock(), publish_motion=Mock(),
         )
         turn = (point(), point(yaw=.5))
         AvoidanceCoordinator.receive_visual_reference(coordinator, 101, path=("stationary", turn))
@@ -157,7 +157,7 @@ class VisualSpeedTests(unittest.TestCase):
         self.assertEqual(coordinator.goal_serial, 5)
         coordinator.reconcile_goal.assert_called_once_with(False)
         coordinator.clear_commands.assert_called_once()
-        self.assertEqual(coordinator.velocity_pub.publish.call_args.args[0].linear.x, 0.)
+        coordinator.publish_motion.assert_called_once_with((0., 0.), "ALIGNMENT_SWITCH")
 
 
 if __name__ == "__main__":
