@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from rk_cameraman_nav2.local_path_guide import Grid
+from rk_cameraman_nav2.local_path_guide import Grid, local_guide
 from rk_cameraman_nav2.velocity_safety import (
     State, braking_clearance, braking_distance_m, filter_velocity, observed_forward_clearance, speed_for_clearance,
 )
@@ -39,6 +39,31 @@ class DynamicStopTests(unittest.TestCase):
         costs[55, 30] = 100
         self.assertLessEqual(observed_forward_clearance(grid, (0., 0.), 0., 8.), 2.1)
         self.assertGreater(observed_forward_clearance(grid, (0., 0.), math.pi/2, 4.), 3.85)
+
+    def test_translation_checks_occupied_cells_beyond_native_inflation(self):
+        self.mark(.41, .32, cost=99)
+        self.mark(.41, .52)
+        motion = ((0., 0.), 0., (0., 0., 0.), (1., .14), 1.)
+        self.assertFalse(braking_clearance(self.grid, *motion)[-1])
+        self.mark(.41, .32)
+        self.assertTrue(braking_clearance(self.grid, *motion)[-1])
+
+    def test_guide_anchors_beside_an_inflated_obstacle(self):
+        for y in np.arange(-.25, .65, .05):
+            self.mark(.472, y, cost=99)
+            self.mark(.622, y)
+        path = ((0., 0.), (0., 2.))
+        self.assertEqual(local_guide(self.grid, path, (0., 0.), clearance=.50)[0], "REFERENCE_CLEAR")
+        self.mark(.472, .01)
+        self.assertEqual(local_guide(self.grid, path, (0., 0.), clearance=.50)[0], "PATH_BLOCKED")
+
+    def test_rotation_uses_the_swept_radius_on_occupied_cells(self):
+        self.mark(.02, .30, cost=99)
+        self.mark(.02, .50)
+        motion = ((0., 0.), 0., (0., 0., 0.), (0., .35), 1.)
+        self.assertFalse(braking_clearance(self.grid, *motion)[-1])
+        self.mark(.02, .30)
+        self.assertTrue(braking_clearance(self.grid, *motion)[-1])
 
     def test_turning_checks_the_arc_instead_of_the_current_heading(self):
         self.mark(1.25, .85)

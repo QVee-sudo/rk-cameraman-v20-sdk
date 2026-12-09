@@ -12,6 +12,8 @@ PACE_LIMITS = {"smoke": (.20, .80), "walking": (1.45, .35), "guided": (1.30, .35
 GUIDED_STOP_HALF_WIDTH_M = .60
 NEAR_STOP_M = .57
 CONTROLLER_SPEED_TOPIC = "/avoidance/controller_speed_limit"
+# Nav2 OccupancyGrid 的 99 是内切膨胀代价，100 是实占格。几何检查从实占格计算自身余量。
+NAV2_LETHAL_COST = 100
 # DWB 足迹最远的前角含 1 cm padding。用外接圆覆盖任意原地转角。
 ROTATION_RADIUS_M = math.hypot(.23, .23)
 ROTATION_HORIZON_S = .50
@@ -69,7 +71,7 @@ def observed_forward_clearance(grid, xy, yaw, lookahead, curvature_rad_m=0., *,
     in_grid = ((indices >= 0) & (indices < grid.costs.shape)).all(axis=-1)
     costs = np.full(in_grid.shape, -1, dtype=grid.costs.dtype)
     costs[in_grid] = grid.costs[tuple(indices[in_grid].T)]
-    blocked = (costs >= 99).any(axis=1) | (costs[:, np.abs(offsets) <= .24] < 0).any(axis=1)
+    blocked = (costs >= NAV2_LETHAL_COST).any(axis=1) | (costs[:, np.abs(offsets) <= .24] < 0).any(axis=1)
     hits = advance[blocked]
     return float(min(lookahead, hits[0]-step if len(hits) else lookahead))
 
@@ -83,7 +85,7 @@ def rotation_is_blocked(grid, xy, yaw, measured_yaw_rate, commanded_yaw_rate):
     if (low < 0).any() or (high > grid.costs.shape).any() or grid.costs[tuple(grid.indices(position))] < 0:
         return True
     region = grid.costs[low[0]:high[0], low[1]:high[1]]
-    occupied = grid.centers(np.argwhere(region >= 99)+low)
+    occupied = grid.centers(np.argwhere(region >= NAV2_LETHAL_COST)+low)
     if (np.linalg.norm(occupied-position, axis=1) <= radius).any():
         return True
     # 原地对正时侧后方可能没有深度观测。未知格只按当前线角运动能扫到的足迹检查。

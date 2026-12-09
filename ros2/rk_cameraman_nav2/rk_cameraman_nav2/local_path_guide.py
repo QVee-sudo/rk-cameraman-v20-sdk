@@ -7,6 +7,8 @@ from scipy.ndimage import distance_transform_edt
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
+from .velocity_safety import NAV2_LETHAL_COST
+
 
 @dataclass(frozen=True)
 class Grid:
@@ -68,7 +70,7 @@ def local_guide(grid, path, position, side=0., lookahead=5., clearance=.34):
     start = int(np.argmin(np.linalg.norm(path-position, axis=1)))
     remaining = sample_path(np.vstack((position, path[start:])), grid.resolution*.50)
     nearby = np.linalg.norm(remaining-position, axis=1) <= lookahead
-    occupied = grid.costs >= 99
+    occupied = grid.costs >= NAV2_LETHAL_COST
     if not occupied.any():
         return "REFERENCE_CLEAR", None
     padding = distance_transform_edt(~occupied)*grid.resolution
