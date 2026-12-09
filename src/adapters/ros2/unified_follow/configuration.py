@@ -1,0 +1,26 @@
+"""One startup profile -> immutable ROS parameters -> reproducible config ID."""
+import hashlib,json,math
+from pathlib import Path
+import yaml
+def load_profile(path,scheme=None):
+ values=yaml.safe_load(Path(path).read_text())['/**']['ros__parameters']
+ if scheme is not None:values['scheme']=scheme
+ return validate(values)
+def validate(v):
+ v=dict(v)
+ if v['scheme'] not in ['rgb_2d','native_depth']:raise ValueError('SCHEME_NOT_CONNECTED')
+ positive=['observation_sim_ms','observation_wall_ms','reference_sim_ms','reference_wall_ms','execution_lease_ms','candidate_timeout_ms','feedback_timeout_ms','state_sim_ms','clock_timeout_ms','guard_period_ms','native_core_hz','rgb_2d_hz','native_vision_hz','max_speed_m_s','max_yaw_rad_s','stop_speed_m_s','stop_yaw_rad_s','stop_confirm_ms']
+ if any(type(v[k]) not in [int,float] or not math.isfinite(v[k]) or v[k]<=0 for k in positive):raise ValueError('POSITIVE_FINITE_PARAMETER')
+ if not v['guard_period_ms']<v['execution_lease_ms']<=150 or not v['candidate_timeout_ms']<=150:raise ValueError('EXECUTION_BUDGET')
+ if not 0<v['max_speed_m_s']<=.2 or not 0<v['max_yaw_rad_s']<=.35:raise ValueError('REGISTERED_LOW_SPEED_PLATFORM')
+ if any(v[k]!=0 for k in ['odometry_delay_ms','imu_delay_ms','vision_delay_ms']):raise ValueError('NORMAL_CHAIN_NO_EXTRA_TRANSPORT_DELAY')
+ if v['scale_metric'] not in ['area','height'] or v['loss_strategy'] not in ['hold','search']:raise ValueError('ALGORITHM_OPTION')
+ if not 0<v['target_height_fraction']<1 or not 0<v['duration_sim_s']<=20:raise ValueError('SCENE_BOUND')
+ if v['scheme']=='rgb_2d' and v['observation_sim_ms']<=1000/v['rgb_2d_hz']:raise ValueError('FRAME_PERIOD_EXCEEDS_FRESHNESS')
+ return v
+def config_id(values):return hashlib.sha256(json.dumps(values,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+def configure_node(node,path,scheme=None):
+ from rcl_interfaces.msg import ParameterDescriptor
+ defaults=load_profile(path,scheme);effective={}
+ for key,value in defaults.items():effective[key]=node.declare_parameter(key,value,ParameterDescriptor(read_only=True,description='P28 startup-only shared profile')).value
+ effective=validate(effective);return effective,config_id(effective)

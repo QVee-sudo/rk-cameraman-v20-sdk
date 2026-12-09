@@ -1,0 +1,24 @@
+uint8 FOLLOW=0
+uint8 REVOKE=1
+uint8 STOP=2
+std_msgs/Header header
+RunContext context
+string request_id
+uint64 sequence
+uint8 action
+builtin_interfaces/Time source_stamp
+builtin_interfaces/Time expires_stamp
+uint64 source_steady_ns
+uint64 issued_steady_ns
+uint64 expires_steady_ns
+string core_session_id
+uint64 core_sequence
+float64 core_issued_at
+nav_msgs/Path path
+# Lossless source yaw representation; must agree geometrically with path.
+float64[] path_xyyaw
+float64 speed_limit_m_s
+bool has_gimbal_target
+float64 gimbal_yaw_rad
+float64 gimbal_pitch_rad
+string reason
