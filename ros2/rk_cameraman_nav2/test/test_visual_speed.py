@@ -18,10 +18,10 @@ def point(x=0., yaw=0.):
     return x, 0., 0., 0., 0., math.sin(yaw/2), math.cos(yaw/2)
 
 
-def forward_path(start, end):
+def forward_path(*points):
     header = Header(frame_id="odom")
     poses = []
-    for x in (start, end):
+    for x in points:
         pose = PoseStamped(header=header)
         pose.pose.position.x = x
         pose.pose.orientation.w = 1.
@@ -30,6 +30,20 @@ def forward_path(start, end):
 
 
 class VisualSpeedTests(unittest.TestCase):
+    def test_external_route_resumes_near_robot_after_many_metres(self):
+        route = forward_path(*(x/4 for x in range(49)))
+        coordinator = SimpleNamespace(
+            guided=True, visual_reference=None, guide_path=route, alignment=None,
+            pose_xy=(7.26, .12), submitted_geometry=(), pending=None, canceling=set(),
+            nav=Mock(), guide_status="REFERENCE_CLEAR", goal_serial=0, accept_goal=Mock(),
+        )
+        AvoidanceCoordinator.reconcile_goal(coordinator, True)
+        submitted = coordinator.nav.send_goal_async.call_args.args[0].path
+        self.assertGreaterEqual(submitted.poses[0].pose.position.x, 6.75)
+        self.assertLessEqual(submitted.poses[0].pose.position.x, 7.26)
+        self.assertEqual(submitted.poses[-1].pose.position.x, 12.)
+        self.assertEqual(len(route.poses), 49)
+
     def test_recovery_heading_looks_forward_on_the_selected_guide(self):
         guide = np.array(((3.8, 0.), (4.2, 0.), (4.2, .8), (7.6, 0.)))
         self.assertGreater(navigation.guide_heading_error(guide, (4.1, 0.), 0.), 1.)

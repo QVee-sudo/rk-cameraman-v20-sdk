@@ -383,6 +383,12 @@ class AvoidanceCoordinator(Node):
                     return
             controller, checker = (("FollowPath", "goal_checker") if self.alignment is None
                                    else ("Align", "alignment_checker"))
+            if self.alignment is None and self.guided and self.visual_reference is None:
+                # DWB 只在已提交路径的开头查找可跟踪点，切回长路径时留少量车后参考。
+                progress, along = project_path(np.asarray(geometry)[:, :2], self.pose_xy)
+                start = max(0, min(len(geometry)-2, np.searchsorted(progress, along-.25, side="right")-1))
+                if start:
+                    path = RosPath(header=path.header, poses=path.poses[start:])
             goal = FollowPath.Goal(path=path, controller_id=controller, goal_checker_id=checker)
             self.submitted_geometry = geometry
             self.submitted_at = now
