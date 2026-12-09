@@ -45,6 +45,7 @@ class NavigationParametersTest(unittest.TestCase):
         self.assertTrue(controller['use_sim_time'])
         self.assertEqual(controller['controller_frequency'], 20.)
         self.assertEqual(controller['speed_limit_topic'], '/avoidance/controller_speed_limit')
+        self.assertEqual(controller['Align']['max_vel_x'], 0.)
         dwb = controller['FollowPath']
         self.assertEqual(dwb['trajectory_generator_name'], 'dwb_plugins::StandardTrajectoryGenerator')
         self.assertEqual((dwb['sim_time'], horizon), (1.7, 1.7))

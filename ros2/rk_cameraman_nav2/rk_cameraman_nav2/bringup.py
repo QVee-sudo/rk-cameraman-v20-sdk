@@ -41,24 +41,23 @@ def write_parameters(template, output, speed, depth_range, reference='external',
     parameters = yaml.safe_load(template.read_text())
     speed, yaw_rate = command_limits('guided', speed)
     controller = parameters['controller_server']['ros__parameters']
-    if reference == 'visual':
-        controller['controller_plugins'].append('Align')
-        controller['goal_checker_plugins'].append('alignment_checker')
-        controller['alignment_checker'] = dict(
-            plugin='nav2_controller::SimpleGoalChecker', xy_goal_tolerance=.11,
-            yaw_goal_tolerance=.06, stateful=False,
-        )
-        # 原地转动使用独立候选集，只采样偏航并检查原足迹绕行范围。
-        controller['Align'] = dict(
-            plugin='dwb_core::DWBLocalPlanner', trajectory_generator_name='dwb_plugins::StandardTrajectoryGenerator',
-            min_vel_x=0., max_vel_x=0., min_vel_y=0., max_vel_y=0., max_vel_theta=yaw_rate,
-            min_speed_xy=0., max_speed_xy=0., min_speed_theta=0.,
-            acc_lim_x=.74, decel_lim_x=-.74, acc_lim_theta=1.5, decel_lim_theta=-1.5,
-            vx_samples=1, vy_samples=1, vtheta_samples=31,
-            sim_time=.35, angular_granularity=.01, xy_goal_tolerance=.11, trans_stopped_velocity=.08,
-            critics=['ObstacleFootprint', 'RotateToGoal'], RotateToGoal={'scale': 20.},
-            publish_evaluation=True, publish_local_plan=True,
-        )
+    controller['controller_plugins'].append('Align')
+    controller['goal_checker_plugins'].append('alignment_checker')
+    controller['alignment_checker'] = dict(
+        plugin='nav2_controller::SimpleGoalChecker', xy_goal_tolerance=.11,
+        yaw_goal_tolerance=.06, stateful=False,
+    )
+    # 原地转动使用独立候选集，只采样偏航并检查原足迹绕行范围。
+    controller['Align'] = dict(
+        plugin='dwb_core::DWBLocalPlanner', trajectory_generator_name='dwb_plugins::StandardTrajectoryGenerator',
+        min_vel_x=0., max_vel_x=0., min_vel_y=0., max_vel_y=0., max_vel_theta=yaw_rate,
+        min_speed_xy=0., max_speed_xy=0., min_speed_theta=0.,
+        acc_lim_x=.74, decel_lim_x=-.74, acc_lim_theta=1.5, decel_lim_theta=-1.5,
+        vx_samples=1, vy_samples=1, vtheta_samples=31,
+        sim_time=.35, angular_granularity=.01, xy_goal_tolerance=.11, trans_stopped_velocity=.08,
+        critics=['ObstacleFootprint', 'RotateToGoal'], RotateToGoal={'scale': 20.},
+        publish_evaluation=True, publish_local_plan=True,
+    )
     planner = controller['FollowPath']
     planner.update(
         max_vel_x=speed, max_speed_xy=speed, max_vel_theta=yaw_rate,

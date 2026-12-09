@@ -34,7 +34,7 @@ from .local_path_guide import Grid, local_guide
 from .motion_command import MOTION_COMMAND_TOPIC, navigation_command
 from .velocity_safety import (CONTROLLER_SPEED_TOPIC, InputTimeouts, PACE_LIMITS, State, Timed,
                              VisualReferenceLease, braking_clearance, command_limits, corridor_guide_clearance_m, filter_velocity,
-                             supported_velocity, visual_velocity_limits)
+                             rotation_is_blocked, supported_velocity, visual_velocity_limits)
 
 
 def ns(stamp):
@@ -72,14 +72,19 @@ def changed_in_front(previous, new, current):
     return bool(np.max(np.min(distances, axis=1)) >= .28)
 
 
-def remaining_path_m(geometry, position):
-    points = np.asarray(geometry)[:, :2]
+def project_path(points, position):
     segments = np.diff(points, axis=0)
     lengths = np.linalg.norm(segments, axis=1)
     delta = position-points[:-1]
     along = np.clip(np.sum(delta*segments, axis=1)/np.maximum(lengths**2, 1e-12), 0., 1.)
     nearest = np.argmin(np.linalg.norm(delta-along[:, None]*segments, axis=1))
-    return (1.-along[nearest])*lengths[nearest] + lengths[nearest+1:].sum()
+    progress = np.r_[0., np.cumsum(lengths)]
+    return progress, progress[nearest]+along[nearest]*lengths[nearest]
+
+
+def remaining_path_m(geometry, position):
+    progress, distance = project_path(np.asarray(geometry)[:, :2], position)
+    return progress[-1]-distance
 
 
 def pose_yaw(pose):
@@ -88,6 +93,16 @@ def pose_yaw(pose):
 
 def heading_change(start, goal):
     return math.remainder(goal-start, math.tau)
+
+
+def guide_heading_error(points, position, yaw):
+    """查看投影点之后的路径，避免朝刚刚经过的路径点对正。"""
+    progress, along = project_path(points, position)
+    if progress[-1]-along < .16:
+        return None
+    ahead = tuple(np.interp(along+.35, progress, axis) for axis in points.T)
+    dx, dy = np.asarray(ahead)-position
+    return heading_change(yaw, math.atan2(dy, dx)) if math.hypot(dx, dy) >= .10 else None
 
 
 def alignment_yaw(geometry):
@@ -136,6 +151,7 @@ class AvoidanceCoordinator(Node):
         self.geometry = self.submitted_geometry = ()
         self.guide_path = self.map = self.pose_xy = None
         self.alignment = None
+        self.recovery_reference = ()
         self.pose_yaw = self.odom_speed = 0.
         self.odom_twist = (0., 0., 0.)
         self.guide_status = "REFERENCE_CLEAR"
@@ -144,6 +160,7 @@ class AvoidanceCoordinator(Node):
         self.guide_mode = None
         self.detour_side = 0.
         self.goal = self.pending = None
+        self.canceling = set()
         self.goal_active = self.goal_reached = self.goal_aborted = False
         self.goal_serial = 0
         self.selected = None
@@ -325,6 +342,10 @@ class AvoidanceCoordinator(Node):
         self.raw_velocity = self.filtered_velocity = (0., 0.)
         self.selected = None
 
+    def cancel_goal(self, handle):
+        self.canceling.add(id(handle))
+        handle.cancel_goal_async()
+
     def reconcile_goal(self, fresh_path, *, speed_limit_m_s=0.):
         path = self.guide_path if self.guided else self.path
         geometry = path_geometry(path) if self.guided and path is not None else self.geometry
@@ -332,11 +353,13 @@ class AvoidanceCoordinator(Node):
             fresh_path = fresh_path and path is not None
         if not fresh_path:
             if self.goal is not None:
-                self.goal.cancel_goal_async()
+                self.goal_serial += 1
+                self.cancel_goal(self.goal)
                 self.goal = None
             self.submitted_geometry = ()
             self.goal_active = self.goal_reached = self.goal_aborted = False
-        elif self.pending is None and geometry != self.submitted_geometry and self.nav.server_is_ready():
+        elif (self.pending is None and not self.canceling and geometry != self.submitted_geometry
+              and self.nav.server_is_ready()):
             now = monotonic()
             if self.guided and self.submitted_geometry and self.guide_mode == self.guide_status:
                 elapsed = now-self.submitted_at
@@ -375,9 +398,11 @@ class AvoidanceCoordinator(Node):
     def accept_goal(self, task, serial):
         handle = task.result()
         self.pending = None
+        if handle.accepted:
+            handle.get_result_async().add_done_callback(lambda task: self.finish_goal(task, serial, handle))
         if serial != self.goal_serial:
             if handle.accepted:
-                handle.cancel_goal_async()
+                self.cancel_goal(handle)
             return
         if not handle.accepted:
             self.submitted_geometry = ()
@@ -385,16 +410,18 @@ class AvoidanceCoordinator(Node):
         if (not self.reference.valid or monotonic()-self.reference.received > self.timeout.reference
                 or self.clock_rewound or not self.submitted_geometry
                 or (self.guided and self.guide_path is None)):
-            handle.cancel_goal_async()
+            self.cancel_goal(handle)
             return
-        if self.visual_reference is not None and not self.goal_active:
+        if not self.goal_active:
             self.clear_commands()
         self.goal = handle
         self.goal_active = True
         self.get_logger().info("Controller Server accepted reference")
-        handle.get_result_async().add_done_callback(lambda task: self.finish_goal(task, serial))
 
-    def finish_goal(self, task, serial):
+    def finish_goal(self, task, serial, handle):
+        self.canceling.discard(id(handle))
+        if self.goal is handle:
+            self.goal = None
         if serial == self.goal_serial:
             self.goal_active = False
             status = task.result().status
@@ -407,6 +434,8 @@ class AvoidanceCoordinator(Node):
             self.guide_status = "MAP_UNAVAILABLE"
             return
         if self.alignment is not None:
+            if self.recovery_reference:
+                return
             centered = math.dist(self.pose_xy, self.geometry[0][:2]) <= .09
             ready = centered and self.odom_speed <= .08
             self.guide_path = self.path if ready else None
@@ -446,11 +475,54 @@ class AvoidanceCoordinator(Node):
             self.guide_path = RosPath(header=header, poses=poses)
         self.publish_guide()
 
+    def update_recovery(self, now, cap):
+        if self.recovery_reference and (not self.geometry or self.goal_reached or (
+                self.geometry != self.recovery_reference
+                and changed_in_front(self.recovery_reference, self.geometry, self.pose_xy))):
+            self.recovery_reference = ()
+            self.switch_alignment(None)
+            return True
+        # 平移受限且接近停稳时，只有明显的路径方向偏差才请求原地对正。
+        if (self.alignment is not None or self.guide_path is None or cap > .20 or self.odom_speed > .06
+                or self.freshness(now, check_commands=False) != State.READY):
+            return False
+        points = np.asarray(path_geometry(self.guide_path))[:, :2]
+        error = guide_heading_error(points, self.pose_xy, self.pose_yaw)
+        if error is None or abs(error) < .45:
+            return False
+        turn_rate = math.copysign(self.velocity_limits[1], error)
+        if rotation_is_blocked(self.map, self.pose_xy, self.pose_yaw, self.odom_twist[2], turn_rate):
+            return False
+        self.recovery_reference = self.geometry
+        self.switch_alignment(self.pose_yaw+error)
+        return True
+
+    def switch_alignment(self, yaw):
+        # 等待旧 action 终态后再发送新目标，让 Controller Server 重置进展计时。
+        self.alignment = yaw
+        self.goal_serial += 1
+        self.reconcile_goal(False)
+        self.clear_commands()
+        self.guide_at = -math.inf
+        self.guide_path = None
+        if yaw is not None:
+            header = Header(stamp=self.clock.clock, frame_id="odom")
+            poses = []
+            for angle in (self.pose_yaw, yaw):
+                pose = PoseStamped(header=header)
+                pose.pose.position.x, pose.pose.position.y = self.pose_xy
+                pose.pose.orientation = Quaternion(z=math.sin(angle*.5), w=math.cos(angle*.5))
+                poses.append(pose)
+            self.guide_path = RosPath(header=header, poses=poses)
+            self.guide_status = "RECOVERY_ALIGNMENT"
+        self.publish_guide()
+
     def publish_guide(self):
         self.guidance_pub.publish(self.guide_path or RosPath(header=Header(stamp=self.clock.clock, frame_id="odom")))
 
-    def freshness(self, now):
-        state = self.timeout.check(now, self.depth, self.odom, self.reference, self.filtered)
+    def freshness(self, now, *, check_commands=True):
+        filtered = self.filtered if check_commands else Timed(now)
+        state = self.timeout.check(now, self.depth, self.odom, self.reference, filtered)
         if not self.is_fresh_stamp(self.depth_stamp, self.timeout.depth):
             return State.DEPTH_STALE
         if self.clock_rewound or not self.is_fresh_stamp(self.odom_stamp, self.timeout.odom):
@@ -467,9 +539,9 @@ class AvoidanceCoordinator(Node):
             return State.DEPTH_INVALID
         if not self.is_fresh_stamp(self.reference_stamp, self.timeout.reference):
             return State.REFERENCE_STALE
-        if now - self.raw.received > self.timeout.command:
+        if check_commands and now - self.raw.received > self.timeout.command:
             return State.COMMAND_STALE
-        if not self.raw.valid:
+        if check_commands and not self.raw.valid:
             return State.COMMAND_INVALID
         # 最新点云可能先于对应的 TF 到达。等待配套 TF 时，可使用
         # 仍在深度时效内的上一组同步数据。
@@ -506,7 +578,15 @@ class AvoidanceCoordinator(Node):
         dynamic_reason = State.READY
         if fresh_path:
             clearance, cap, stop_distance, dynamic_reason = self.dynamic_clearance(now)
+            if self.guided and paired:
+                if not self.recovery_reference:
+                    self.update_guide(now)
+                if lease is None and self.update_recovery(now, cap):
+                    clearance, cap, stop_distance, dynamic_reason = self.dynamic_clearance(now)
             limits = visual_velocity_limits(min(limits[0], cap), self.velocity_limits) or (0., 0.)
+        elif self.recovery_reference:
+            self.recovery_reference = ()
+            self.switch_alignment(None)
         if paired and fresh_path and limits[0] > 0.:
             # Humble 的绝对限速达到底层上限时不会重置先前的较低值，百分比模式可明确写回 100%。
             percent = 100.*(limits[0]/self.velocity_limits[0])
@@ -514,8 +594,6 @@ class AvoidanceCoordinator(Node):
         if self.alignment is not None:
             limits = (0., limits[1])
         if paired or not fresh_path:
-            if self.guided and fresh_path:
-                self.update_guide(now)
             refresh_speed = 0.
             if (dynamic_reason == State.READY and self.odom.valid and self.odom_valid.valid
                     and now-self.odom_valid.received <= self.timeout.odom

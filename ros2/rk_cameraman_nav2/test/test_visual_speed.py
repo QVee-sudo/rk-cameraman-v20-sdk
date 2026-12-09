@@ -3,8 +3,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Path
+import numpy as np
 from std_msgs.msg import Header
 
 from rk_cameraman_nav2 import avoidance_coordinator as navigation
@@ -28,6 +30,50 @@ def forward_path(start, end):
 
 
 class VisualSpeedTests(unittest.TestCase):
+    def test_recovery_heading_looks_forward_on_the_selected_guide(self):
+        guide = np.array(((3.8, 0.), (4.2, 0.), (4.2, .8), (7.6, 0.)))
+        self.assertGreater(navigation.guide_heading_error(guide, (4.1, 0.), 0.), 1.)
+        self.assertAlmostEqual(navigation.guide_heading_error(guide, (4.1, 0.), math.pi/2), -.39,
+                               delta=.04)
+        self.assertIsNone(navigation.guide_heading_error(guide, (7.59, 0.), 0.))
+
+    def test_recovery_requires_fresh_sensors_and_free_rotation(self):
+        path = forward_path(0., 2.)
+        coordinator = SimpleNamespace(
+            recovery_reference=(), alignment=None, guide_path=path, odom_speed=0.,
+            geometry=navigation.path_geometry(path), pose_xy=(0., 0.), pose_yaw=-1.,
+            odom_twist=(0., 0., 0.), velocity_limits=(1., .35), map=object(),
+            freshness=Mock(return_value=State.DEPTH_STALE), switch_alignment=Mock(),
+        )
+        with patch.object(navigation, "rotation_is_blocked", return_value=True) as blocked:
+            self.assertFalse(AvoidanceCoordinator.update_recovery(coordinator, 1., .10))
+            blocked.assert_not_called()
+            coordinator.freshness.return_value = State.READY
+            self.assertFalse(AvoidanceCoordinator.update_recovery(coordinator, 1., .10))
+            coordinator.switch_alignment.assert_not_called()
+            blocked.return_value = False
+            self.assertTrue(AvoidanceCoordinator.update_recovery(coordinator, 1., .10))
+        self.assertEqual(coordinator.recovery_reference, coordinator.geometry)
+        coordinator.switch_alignment.assert_called_once_with(0.)
+
+    def test_controller_switch_waits_for_old_action_result(self):
+        goal = SimpleNamespace(cancel_goal_async=Mock())
+        coordinator = SimpleNamespace(
+            goal=goal, goal_serial=3, guided=True, guide_path=forward_path(0., 2.),
+            pending=None, canceling=set(), alignment=.8, nav=Mock(), guide_status="RECOVERY_ALIGNMENT",
+            accept_goal=Mock(),
+        )
+        coordinator.cancel_goal = lambda handle: AvoidanceCoordinator.cancel_goal(coordinator, handle)
+        AvoidanceCoordinator.reconcile_goal(coordinator, False)
+        goal.cancel_goal_async.assert_called_once()
+        AvoidanceCoordinator.reconcile_goal(coordinator, True)
+        coordinator.nav.send_goal_async.assert_not_called()
+        task = Mock()
+        task.result.return_value.status = GoalStatus.STATUS_CANCELED
+        AvoidanceCoordinator.finish_goal(coordinator, task, 3, goal)
+        AvoidanceCoordinator.reconcile_goal(coordinator, True)
+        self.assertEqual(coordinator.nav.send_goal_async.call_args.args[0].controller_id, "Align")
+
     def test_visual_guide_only_relays_upstream_path(self):
         path = forward_path(0., 2.)
         coordinator = SimpleNamespace(path=path, pose_xy=(0., 0.), map=object(),
@@ -57,7 +103,7 @@ class VisualSpeedTests(unittest.TestCase):
                 coordinator = SimpleNamespace(
                     guided=True, visual_reference=VisualReferenceLease(), alignment=None, nav=nav,
                     submitted_geometry=(point(), point(5.9)), guide_path=forward_path(start, end),
-                    submitted_at=1., guide_mode=mode, guide_status=mode, pending=pending,
+                    submitted_at=1., guide_mode=mode, guide_status=mode, pending=pending, canceling=set(),
                     pose_xy=(start, 0.), dwb_horizon_s=1.7, goal_reached=False, goal_aborted=False,
                     goal_serial=7, accept_goal=Mock(),
                 )
@@ -116,10 +162,11 @@ class VisualSpeedTests(unittest.TestCase):
             guided=True, geometry=(0, 1), submitted_geometry=(0, 1), goal=goal, pending=pending,
             goal_active=True, goal_reached=False, goal_aborted=False, goal_serial=7, clock_rewound=False,
             raw=Timed(1.), filtered=Timed(1.), raw_velocity=(.3, 0.), filtered_velocity=(.3, 0.),
-            publish_motion=publish_motion, alignment=None,
+            publish_motion=publish_motion, alignment=None, canceling=set(),
         )
         coordinator.reconcile_goal = lambda fresh: AvoidanceCoordinator.reconcile_goal(coordinator, fresh)
         coordinator.clear_commands = lambda: AvoidanceCoordinator.clear_commands(coordinator)
+        coordinator.cancel_goal = lambda handle: AvoidanceCoordinator.cancel_goal(coordinator, handle)
         AvoidanceCoordinator.receive_visual_reference(coordinator, 102, speed_m_s=.3)
         AvoidanceCoordinator.receive_visual_reference(coordinator, 101)
         goal.cancel_goal_async.assert_called_once()
