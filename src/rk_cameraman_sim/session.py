@@ -97,7 +97,8 @@ class Simulation(ControlRuntime):
     def stop(self):
         super().stop()
         if self._hil is not None:
-            self._hil.stop_requested = self._command
+            self._hil.stop_requested = replace(self._command, stamp_s=None, source="direct", valid=True,
+                                               safety_stop=None, sequence=None)
 
     @property
     def _torque_caps(self):

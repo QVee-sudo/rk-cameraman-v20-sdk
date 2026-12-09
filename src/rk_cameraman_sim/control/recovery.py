@@ -110,6 +110,7 @@ class FallRecovery:
         controller = self.sim._controller
         # 恢复控制重新建立姿态参考，清除上一次运动的制动轨迹。
         controller.brake.reset()
+        controller.reference.applied = None
         controller.ref.position = controller.position
         controller.ref.yaw_rate = 0.
         controller.previous_speed = None
@@ -235,5 +236,6 @@ class FallRecovery:
         joints = tuple(JointReading(j.name, j.position_rad, j.velocity_rad_s) for j in frame.joints)
         sim._observation = replace(old, time_s=sim.time_s, step_index=frame.step_index, imu=frame.imu, joints=joints,
                                    odometry=odom, base_in_odom=pose, odometry_valid=False, command=NEUTRAL,
-                                   speed_reference_m_s=0., yaw_reference_rad_s=0., guards=sim._state.guards)
+                                   speed_reference_m_s=0., yaw_reference_rad_s=0., guards=sim._state.guards,
+                                   motion_reference=None)
         return sim.observation

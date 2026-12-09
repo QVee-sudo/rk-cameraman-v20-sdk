@@ -6,6 +6,7 @@ import math
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from ..types import MotionSetpoint
 from .braking import BrakeTarget
 from .control_api import BaseState, State
 
@@ -200,29 +201,86 @@ def heading_frame(state: State):
                    tuple(local.apply(base.world_angular_velocity_rad_s)))), yaw, rate
 
 
+class UnifiedMotionReferenceGenerator:
+    """从最后的有效参考续接运动目标，输出纵向、姿态和航向参考。"""
+
+    def __init__(self, dt, brake, trim, turn_limits):
+        self.ref = MotionReference(dt)
+        self.brake, self.trim = brake, trim
+        self.acceleration = 0.
+        self.applied = None
+        if turn_limits:
+            self.ref.yaw_rate_limit = turn_limits.rate_rad_s
+            self.ref.yaw_acceleration_limit = turn_limits.acceleration_rad_s2
+
+    def advance(self, forward, yaw_rate, observation, straight, supported, rate, wheel_budget,
+                residual, rapid_stop, equilibrium_pitch):
+        anchor = self.brake.prepare(
+            self.ref, forward, observation, straight, stopping=not (forward or yaw_rate),
+            supported=supported, yaw_rate=rate, applied=self.applied,
+            wheel_budget=wheel_budget, traction_residual=residual, turn_request=yaw_rate,
+            rapid_stop=rapid_stop,
+        )
+        if anchor is not None:
+            self.ref = replace(self.ref, position=anchor.position, speed=anchor.speed)
+            self.acceleration = 0.
+        acceleration = self.ref.update(forward, yaw_rate)
+        previous_acceleration = self.acceleration
+        self.acceleration += (1-math.exp(-self.ref.dt/.12))*(acceleration-self.acceleration)
+        lean, drive_torque = self.trim*self.acceleration
+        target = self.brake.target(self.ref.dt)
+        if target is None:
+            target = BrakeTarget(self.ref.position, self.ref.speed, lean, 0., drive_torque)
+        else:
+            gain, coupling, a_pitch, b_pitch = self.brake.coefficients
+            acceleration = gain*target.pitch+coupling*(a_pitch*target.pitch+b_pitch*target.torque)
+        self.applied = target
+        setpoint = MotionSetpoint(target.position, target.speed, acceleration, equilibrium_pitch+target.pitch,
+                                  target.pitch_rate, target.torque, self.ref.yaw, self.ref.yaw_rate)
+        return target, previous_acceleration, setpoint
+
+
 class MotionController:
     """将经过整形的参考量以前馈方式送入已有的中间腿姿控制器。"""
 
     def __init__(self, policy, postures, wheel_cap, dt, gimbal_pitch_kd, trim, turn_limits=None, *, brake):
         self.policy, self.postures, self.wheel_cap = policy, postures, wheel_cap
-        self.ref = MotionReference(dt)
         self.turn_limits = turn_limits
-        self.brake = brake
-        if turn_limits:
-            self.ref.yaw_rate_limit = turn_limits.rate_rad_s
-            self.ref.yaw_acceleration_limit = turn_limits.acceleration_rad_s2
+        self.reference = UnifiedMotionReferenceGenerator(dt, brake, trim, turn_limits)
         self.gimbal_pitch_kd = gimbal_pitch_kd
         self.position = 0.
         self.previous_speed = None
         self.trim = trim
-        self.acceleration = 0.
         self.stop_pitch_rate = 0.
         self.stop_release_weight = 0.
         self.gimbal_setpoints = [0., 0.]
         self.roll_hip_offset_deg = 0.
-        self._applied_reference = None
         self._previous_base_velocity = None
         self.traction_residual = 0.
+
+    @property
+    def brake(self):
+        return self.reference.brake
+
+    @property
+    def ref(self):
+        return self.reference.ref
+
+    @ref.setter
+    def ref(self, reference):
+        self.reference.ref = reference
+
+    @property
+    def acceleration(self):
+        return self.reference.acceleration
+
+    @acceleration.setter
+    def acceleration(self, acceleration):
+        self.reference.acceleration = acceleration
+
+    @property
+    def _applied_reference(self):
+        return self.reference.applied
 
     def _update_traction_residual(self, state, yaw, attitude):
         velocity = np.asarray(state.base.world_linear_velocity_m_s)
@@ -235,26 +293,7 @@ class MotionController:
             self.traction_residual += -math.expm1(-self.ref.dt/.035)*(residual-self.traction_residual)
         self._previous_base_velocity = velocity
 
-    def _advance_reference(self, forward, yaw_rate, observation, straight, supported, rate, wheel_budget):
-        anchor = self.brake.prepare(
-            self.ref, forward, observation, straight, stopping=not (forward or yaw_rate),
-            supported=supported, yaw_rate=rate, applied=self._applied_reference,
-            wheel_budget=wheel_budget, traction_residual=self.traction_residual,
-        )
-        if anchor is not None:
-            self.ref = replace(self.ref, position=anchor.position, speed=anchor.speed)
-            self.acceleration = 0.
-        acceleration = self.ref.update(forward, yaw_rate)
-        previous_acceleration = self.acceleration
-        self.acceleration += (1-math.exp(-self.ref.dt/.12))*(acceleration-self.acceleration)
-        lean, drive_torque = self.trim*self.acceleration
-        target = self.brake.target(self.ref.dt)
-        if target is None:
-            target = BrakeTarget(self.ref.position, self.ref.speed, lean, 0., drive_torque)
-        self._applied_reference = target
-        return target, previous_acceleration
-
-    def command(self, state, forward, yaw_rate, hip_deg, *, level_roll=False, gimbal=(0., 0.)):
+    def command(self, state, forward, yaw_rate, hip_deg, *, level_roll=False, gimbal=(0., 0.), rapid_stop=True):
         local, yaw, rate = heading_frame(state)
         heading, target_pitch = self.postures.T
         hip_deg = max(heading[0], min(hip_deg, heading[-1]))
@@ -303,8 +342,9 @@ class MotionController:
         yaw_error = math.remainder(self.ref.yaw-yaw, math.tau)
         differential = .40*yaw_error + yaw_rate_gain*(self.ref.yaw_rate-rate)
         wheel_budget = self.wheel_cap-abs(clip(differential, .22))
-        target, previous_acceleration = self._advance_reference(
+        target, previous_acceleration, setpoint = self.reference.advance(
             forward, yaw_rate, observation, straight, supported, rate, wheel_budget,
+            self.traction_residual, rapid_stop, self.policy.theta_eq,
         )
         position_ref, speed_ref, lean, pitch_rate_ref, drive_torque = target
         error = observation.copy()
@@ -339,6 +379,8 @@ class MotionController:
                             left_hip_target=float(hips["left"]), right_hip_target=float(hips["right"]),
                             gimbal_yaw_ref_rad=self.gimbal_setpoints[0], gimbal_pitch_ref_rad=self.gimbal_setpoints[1],
                             pitch_error=float(observation[2]), pitch_feedforward=float(lean),
+                            motion_setpoint=setpoint, acceleration_ref=setpoint.acceleration_m_s2,
+                            pitch_rate_ref=setpoint.pitch_rate_rad_s, brake_feedforward_nm=setpoint.wheel_torque_ff_nm,
                             wheel_common=float(common), differential=float(differential),
                             brake_state=self.brake.state, brake_reason=self.brake.reason,
                             brake_wheel_budget_nm=wheel_budget,

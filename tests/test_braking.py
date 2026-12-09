@@ -6,6 +6,44 @@ from rk_cameraman_sim.control.braking import BrakeTarget
 
 
 class BrakingTests(unittest.TestCase):
+    def test_rejoin_uses_current_brake_reference_and_releases_shallow_pitch_early(self):
+        with Simulation("track") as sim:
+            controller = sim._controller
+            brake = controller.brake
+            applied = BrakeTarget(2., 2.8, -.03, -.08, .12)
+            brake._plan = brake._enhanced_plan(applied)
+            brake._plan.sample(.025)
+            applied = brake._plan.sample()
+            brake.prepare(controller.ref, 2.8, (2., 2.8, -.03, -.08), True,
+                          stopping=False, supported=True, yaw_rate=0., applied=applied,
+                          wheel_budget=2.42, traction_residual=0.)
+            self.assertLess(brake._plan.duration, .90)
+            for new, old in zip(brake._plan.sample(), applied):
+                self.assertAlmostEqual(new, old, places=12)
+
+    def test_nonzero_brake_reaches_the_requested_speed_with_neutral_pitch(self):
+        with Simulation("track") as sim:
+            brake = sim._controller.brake
+            applied = BrakeTarget(2., 3., 0., 0., 0.)
+            for goal in (2., 1.):
+                with self.subTest(goal=goal):
+                    plan = brake._moving_plan(applied, goal, (2., 3., 0., 0.), 2.42)
+                    self.assertEqual(plan.sample(), applied)
+                    end = plan.sample(plan.duration)
+                    self.assertAlmostEqual(end.speed, goal, places=12)
+                    self.assertAlmostEqual(end.pitch, 0., places=12)
+                    self.assertAlmostEqual(end.pitch_rate, 0., places=12)
+
+    def test_brake_rejoin_preserves_reference_and_reaches_new_target(self):
+        with Simulation("track") as sim:
+            brake = sim._controller.brake
+            applied = BrakeTarget(2., 2.2, -.14, 0., .28)
+            plan = brake._rejoin_plan(applied, 2., (2., 2.2, -.14, 0.), 2.42)
+            self.assertIsNotNone(plan)
+            for new, old in zip(plan.sample(), applied):
+                self.assertAlmostEqual(new, old, places=12)
+            self.assertAlmostEqual(plan.sample(plan.duration).speed, 2., places=12)
+
     def test_enhanced_plan_inherits_applied_reference(self):
         with Simulation("track") as sim:
             applied = BrakeTarget(2., 2.8, -.08, -.03, .19)

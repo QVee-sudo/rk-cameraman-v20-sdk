@@ -12,6 +12,7 @@ from .balance import MidLegBalance
 from .braking import AutomaticBrake
 from .four_bar import load_legs
 from .motion import MotionController, WHEELS, acceleration_trim, clip, heading_frame, heading_kinematics
+from .motion_commands import MotionCommands
 from .recovery import FallRecovery
 from .sensor_state import SensorOdometry
 from ..types import JointReading, MotionCommand, Observation, Odometry, Pose
@@ -80,7 +81,7 @@ class ControlRuntime:
             setattr(self._controller.ref, field, value)
         self._cycle = 0
         self._command = MotionCommand()
-        self.stop()
+        self._motion_commands = MotionCommands(self._timeout_ticks/self.control_hz)
         if self._recovery is not None:
             self._recovery.reset()
         self._observation = self._observe({})
@@ -104,12 +105,16 @@ class ControlRuntime:
                        for joint in self._sensor_state.joints)
         return Observation(self._state.step_index, self.time_s, odometry, base_in_odom, self._sensor_state.imu,
                            joints, self._command, reference.get("speed_ref", 0.),
-                           reference.get("yaw_rate_ref", 0.), self._state.guards)
+                           reference.get("yaw_rate_ref", 0.), self._state.guards,
+                           motion_reference=reference.get("motion_setpoint"))
 
     def _control_step(self, command, *, release_neutral=True):
+        self._selected_command, accepted = self._motion_commands.update(command, self.time_s)
         if self._recovery is not None:
-            return (yield from self._recovery.step(command, release_neutral=release_neutral))
-        return (yield from self._step_motion(command))
+            neutral = accepted and command.valid and not (command.speed_m_s or command.yaw_rate_rad_s)
+            return (yield from self._recovery.step(self._selected_command if accepted else None,
+                                                   release_neutral=release_neutral and neutral))
+        return (yield from self._step_motion(self._selected_command))
 
     def _advance(self, torque):
         # 调用方先施加该力矩并更新传感器帧，再进入下一轮控制。
@@ -124,15 +129,14 @@ class ControlRuntime:
         return replace(command, gimbal_yaw_rad=setpoints[0], gimbal_pitch_rad=setpoints[1])
 
     def _step_motion(self, command):
-        if command is not None:
-            self._command, self._last_command = command, self._cycle
-        elif self._cycle-self._last_command >= self._timeout_ticks:
-            self.stop()
+        self._command = self._selected_command if command is None else command
         feedback = self._sensor_state if self.feedback == "sensor" else self._state
         cmd = self._command
+        stop = cmd.safety_stop
         torque, reference = self._controller.command(feedback, cmd.speed_m_s, cmd.yaw_rate_rad_s, cmd.hip_deg,
                                                      level_roll=cmd.level_roll,
-                                                     gimbal=(cmd.gimbal_yaw_rad, cmd.gimbal_pitch_rad))
+                                                     gimbal=(cmd.gimbal_yaw_rad, cmd.gimbal_pitch_rad),
+                                                     rapid_stop=stop is None or not stop.active or stop.rapid)
         yield from self._advance(torque)
         self._sample()
         self._observation = self._observe(reference)
@@ -140,5 +144,5 @@ class ControlRuntime:
 
     def stop(self):
         """请求受控制动，仿真在后续步进中执行。"""
-        self._command = replace(self._command, speed_m_s=0., yaw_rate_rad_s=0.)
-        self._last_command = self._cycle
+        self._motion_commands.stop(self.time_s)
+        self._command, _ = self._motion_commands.update(None, self.time_s)

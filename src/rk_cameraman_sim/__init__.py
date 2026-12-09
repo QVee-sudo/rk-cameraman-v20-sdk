@@ -1,7 +1,7 @@
 """RK-Cameraman V20 仿真 SDK。"""
 from typing import TYPE_CHECKING
 
-from .types import CameraFrame, MotionCommand, Observation, Odometry, TargetObservation, Truth
+from .types import CameraFrame, MotionCommand, MotionSetpoint, Observation, Odometry, SafetyStop, TargetObservation, Truth
 
 if TYPE_CHECKING:
     from .session import Simulation
@@ -15,5 +15,6 @@ def __getattr__(name):
 
 
 __all__ = (
-    "CameraFrame", "MotionCommand", "Observation", "Odometry", "Simulation", "TargetObservation", "Truth",
+    "CameraFrame", "MotionCommand", "MotionSetpoint", "Observation", "Odometry", "SafetyStop", "Simulation",
+    "TargetObservation", "Truth",
 )

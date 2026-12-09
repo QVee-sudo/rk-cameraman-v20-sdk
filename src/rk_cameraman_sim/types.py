@@ -8,6 +8,21 @@ from .control.control_api import ImuState, State
 
 
 @dataclass(frozen=True)
+class SafetyStop:
+    """由指令来源置位或解除的安全停车。None 表示没有安全状态更新。"""
+
+    active: bool
+    reason: str = ""
+    rapid: bool = True
+
+    def __post_init__(self):
+        if type(self.active) is not bool or type(self.rapid) is not bool or not isinstance(self.reason, str):
+            raise ValueError("Invalid safety stop status")
+        if self.active and not self.reason.strip():
+            raise ValueError("An active safety stop requires a reason")
+
+
+@dataclass(frozen=True)
 class MotionCommand:
     speed_m_s: float = 0.
     yaw_rate_rad_s: float = 0.
@@ -15,11 +30,39 @@ class MotionCommand:
     level_roll: bool = False
     gimbal_yaw_rad: float = 0.
     gimbal_pitch_rad: float = 0.
+    stamp_s: float | None = None
+    source: str = "direct"
+    valid: bool = True
+    safety_stop: SafetyStop | None = None
+    sequence: int | None = None
 
     def __post_init__(self):
         if not all(map(math.isfinite, (self.speed_m_s, self.yaw_rate_rad_s, self.hip_deg,
                                        self.gimbal_yaw_rad, self.gimbal_pitch_rad))):
             raise ValueError("Motion command must be finite")
+        if self.stamp_s is not None and (not math.isfinite(self.stamp_s) or self.stamp_s < 0.):
+            raise ValueError("Motion command timestamp must be finite and nonnegative")
+        if not isinstance(self.source, str) or not self.source.strip() or type(self.valid) is not bool:
+            raise ValueError("Invalid motion command source or validity")
+        if self.safety_stop is not None:
+            if not isinstance(self.safety_stop, SafetyStop) or self.stamp_s is None:
+                raise ValueError("Safety stop updates require a status and a timestamp")
+        if self.sequence is not None and (self.stamp_s is None or type(self.sequence) is not int or self.sequence < 0):
+            raise ValueError("A command sequence requires a timestamp and a nonnegative integer")
+
+
+@dataclass(frozen=True)
+class MotionSetpoint:
+    """当前控制拍使用的完整参考，纵向位置沿行驶方向积分。"""
+
+    position_m: float
+    speed_m_s: float
+    acceleration_m_s2: float
+    pitch_rad: float
+    pitch_rate_rad_s: float
+    wheel_torque_ff_nm: float
+    heading_rad: float
+    yaw_rate_rad_s: float
 
 
 @dataclass(frozen=True)
@@ -59,6 +102,7 @@ class Observation:
     yaw_reference_rad_s: float
     guards: tuple[str, ...]
     odometry_valid: bool = True
+    motion_reference: MotionSetpoint | None = None
 
 
 @dataclass(frozen=True)
