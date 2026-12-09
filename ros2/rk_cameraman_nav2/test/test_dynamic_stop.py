@@ -5,7 +5,7 @@ import numpy as np
 
 from rk_cameraman_nav2.local_path_guide import Grid
 from rk_cameraman_nav2.velocity_safety import (
-    State, braking_clearance, dynamic_front_stop_m, filter_velocity, observed_forward_clearance, speed_for_clearance,
+    State, braking_clearance, braking_distance_m, filter_velocity, observed_forward_clearance, speed_for_clearance,
 )
 
 
@@ -18,8 +18,8 @@ class DynamicStopTests(unittest.TestCase):
 
     def test_speed_cap_inverts_the_rated_braking_table(self):
         for speed in (.40, 1., 1.3, 1.45, 2., 3.):
-            self.assertAlmostEqual(speed_for_clearance(dynamic_front_stop_m(speed)), speed)
-        self.assertLess(dynamic_front_stop_m(.50), 1.60)
+            self.assertAlmostEqual(speed_for_clearance(braking_distance_m(speed)), speed)
+        self.assertLess(braking_distance_m(.50), 1.60)
         self.assertEqual(speed_for_clearance(.55), 0.)
         self.assertEqual(speed_for_clearance(math.nan), 0.)
 
@@ -67,7 +67,7 @@ class DynamicStopTests(unittest.TestCase):
         self.mark(1.20, 0.)
         result = braking_clearance(self.grid, (0., 0.), 0., (.75, 0., 0.), (0., 0.), .80,
                                    alignment=True)
-        self.assertAlmostEqual(result[2], dynamic_front_stop_m(.75))
+        self.assertAlmostEqual(result[2], braking_distance_m(.75))
         self.assertTrue(result[-1])
 
     def test_zero_command_still_checks_measured_rotation(self):
@@ -101,9 +101,9 @@ class DynamicStopTests(unittest.TestCase):
 
     def test_curved_guard_rejects_an_older_filtered_command_with_another_curvature(self):
         raw = (1.30, .35)
-        self.assertEqual(filter_velocity(State.READY, (1.30, 0.), raw, raw, match_raw=True), (0., 0.))
-        self.assertEqual(filter_velocity(State.READY, raw, raw, raw, match_raw=True), raw)
-        self.assertEqual(filter_velocity(State.READY, (0., 0.), raw, raw, match_raw=True), (0., 0.))
+        self.assertEqual(filter_velocity(State.READY, (1.30, 0.), raw, raw), (0., 0.))
+        self.assertEqual(filter_velocity(State.READY, raw, raw, raw), raw)
+        self.assertEqual(filter_velocity(State.READY, (0., 0.), raw, raw), (0., 0.))
 
     def test_unknown_cells_reduce_the_braking_speed_on_the_arc(self):
         self.grid.costs[:, 126:] = -1

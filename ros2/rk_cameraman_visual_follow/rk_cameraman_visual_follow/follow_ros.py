@@ -18,6 +18,7 @@ from std_msgs.msg import Header
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from rk_cameraman_nav2.local_path_guide import Grid
+from rk_cameraman_nav2.velocity_safety import corridor_guide_clearance_m
 
 from .follow_intent import FollowIntentController
 from .follow_planner import FollowPlanner
@@ -48,9 +49,9 @@ def publish_reference(path_pub, limit_pub, stamp, poses, cap):
 
 
 class VisualReference:
-    def __init__(self, node, settings, path_settings, stream, *, navigation_speed_m_s, guide_clearance=.34):
+    def __init__(self, node, settings, path_settings, stream, *, navigation_speed_m_s):
         self.controller = FollowIntentController(settings)
-        self.planner = FollowPlanner(path_settings, clearance=guide_clearance)
+        self.planner = FollowPlanner(path_settings, clearance=corridor_guide_clearance_m(navigation_speed_m_s))
         self.navigation_speed_m_s = navigation_speed_m_s
         self.buffer = Buffer(cache_time=Duration(seconds=1.))
         self.listener = TransformListener(self.buffer, node)

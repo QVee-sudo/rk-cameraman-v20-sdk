@@ -12,7 +12,6 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
-from rk_cameraman_nav2.velocity_safety import corridor_guide_clearance_m
 from rk_cameraman_visual_follow.follow_intent import MAX_VISUAL_SPEED_M_S
 
 
@@ -49,7 +48,6 @@ def setup(context):
         "scene": get("scene"),
         "reference": "visual",
         "max_speed": str(nav_speed),
-        "dynamic_stop": get("dynamic_stop"),
         "diagnostic_candidates": get("diagnostic_candidates"),
         "person_route": route,
         "manual_person": get("manual_person"),
@@ -67,9 +65,6 @@ def setup(context):
         "--navigation-speed", str(nav_speed), "--target-height-fraction", str(target_height),
         "--scale-metric", get("scale_metric"), "--loss-strategy", get("loss_strategy"),
     ]
-    if get("scene") == "follow-box":
-        clearance = corridor_guide_clearance_m(nav_speed, dynamic_stop=get("dynamic_stop") == "true")
-        follow_args.extend(["--guide-clearance", str(clearance)])
     if manual:
         follow_args.extend(["--single-person-reacquire", "--scale-rate-gain", "1.5"])
     follow = Node(package=PACKAGE, executable="visual_gimbal_tracker", output="log", arguments=follow_args)
@@ -113,8 +108,6 @@ def generate_launch_description():
         DeclareLaunchArgument("record_bag", default_value="false", choices=("false", "true")),
         DeclareLaunchArgument("max_speed", default_value="", description="导航速度上限，遥控默认 1.45 m/s"),
         DeclareLaunchArgument("follow_speed", default_value="", description="视觉期望上限，可试到 3.5 m/s"),
-        DeclareLaunchArgument("dynamic_stop", default_value="false", choices=("false", "true"),
-                              description="本地仿真按速度与转向检查制动净空"),
         DeclareLaunchArgument("diagnostic_candidates", default_value="false", choices=("false", "true"),
                               description="记录高速档的 DWB 候选"),
         DeclareLaunchArgument("target_height_fraction", default_value="", description="人物框高度占比，遥控默认 0.50"),

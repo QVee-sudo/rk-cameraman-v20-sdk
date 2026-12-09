@@ -17,41 +17,36 @@ ROTATION_RADIUS_M = math.hypot(.23, .23)
 ROTATION_HORIZON_S = .50
 STOPPED_SPEED_M_S = .02
 # 来自弯道制动测试，已计入延迟、前悬和安全余量。
-_STOP_ENVELOPE = ((1., 1.60), (1.30, 2.10), (1.45, 2.40), (2., 4.10), (3., 8.00))
+_STOP_ENVELOPE = ((0., NEAR_STOP_M), (1., 1.60), (1.30, 2.10), (1.45, 2.40), (2., 4.10), (3., 8.00))
 
 
 def command_limits(pace, speed=None):
     return PACE_LIMITS[pace] if speed is None else (speed, PACE_LIMITS[pace][1])
 
 
-def front_stop_m(speed):
+def braking_distance_m(speed):
     for (v0, d0), (v1, d1) in zip(_STOP_ENVELOPE, _STOP_ENVELOPE[1:]):
         if speed <= v1:
             return d0 + (d1-d0)*(speed-v0)/(v1-v0)
     return _STOP_ENVELOPE[-1][1]
 
 
-def dynamic_front_stop_m(speed):
-    return NEAR_STOP_M + (1.60-NEAR_STOP_M)*speed if speed < 1. else front_stop_m(speed)
-
-
 def speed_for_clearance(clearance):
     if not math.isfinite(clearance) or clearance <= NEAR_STOP_M:
         return 0.
-    samples = ((0., NEAR_STOP_M), *_STOP_ENVELOPE)
-    for (v0, d0), (v1, d1) in zip(samples, samples[1:]):
+    for (v0, d0), (v1, d1) in zip(_STOP_ENVELOPE, _STOP_ENVELOPE[1:]):
         if clearance <= d1:
             return v0 + (v1-v0)*(clearance-d0)/(d1-d0)
-    return samples[-1][0]
+    return _STOP_ENVELOPE[-1][0]
 
 
-def braking_half_width_m(max_speed, *, dynamic_stop=True):
+def braking_half_width_m(max_speed):
     # 低速使用足迹外接圆加约 5 cm 余量。较快工况沿用原制动走廊的宽度。
-    return .38 if dynamic_stop and max_speed <= 1. else GUIDED_STOP_HALF_WIDTH_M
+    return .38 if max_speed <= 1. else GUIDED_STOP_HALF_WIDTH_M
 
 
-def corridor_guide_clearance_m(max_speed, *, dynamic_stop):
-    return braking_half_width_m(max_speed, dynamic_stop=dynamic_stop) + .12
+def corridor_guide_clearance_m(max_speed):
+    return braking_half_width_m(max_speed) + .12
 
 
 def observed_forward_clearance(grid, xy, yaw, lookahead, curvature_rad_m=0., *,
@@ -116,7 +111,7 @@ def braking_clearance(grid, xy, yaw, odom_twist, command, max_speed, *, alignmen
         return None, 0., 0., True
     # 即使新指令没有前进，已在运动的车也需要保留原运动方向的制动空间。
     if measured_speed > STOPPED_SPEED_M_S:
-        measured_reach = dynamic_front_stop_m(measured_speed)
+        measured_reach = braking_distance_m(measured_speed)
         direction = yaw + math.atan2(vy, vx)
         curvature = measured_yaw_rate/measured_speed
         # V3 制动时偏航可先于纵向速度衰减。同时覆盖当前曲率、偏航衰减和直线残余运动。
@@ -131,12 +126,12 @@ def braking_clearance(grid, xy, yaw, odom_twist, command, max_speed, *, alignmen
         return None, max_speed, 0., False
 
     curvature = yaw_rate/speed if speed > 0. else 0.
-    lookahead = dynamic_front_stop_m(max_speed)+2.*grid.resolution
-    command_reach = dynamic_front_stop_m(speed)
+    lookahead = braking_distance_m(max_speed)+2.*grid.resolution
+    command_reach = braking_distance_m(speed)
     clearance = observed_forward_clearance(
         grid, xy, yaw, lookahead, curvature, half_width=half_width, turning_distance=command_reach-NEAR_STOP_M)
     cap = math.floor(speed_for_clearance(clearance)*20.+1e-6)/20.
-    return clearance, min(max_speed, cap), dynamic_front_stop_m(max(measured_speed, speed)), cap == 0.
+    return clearance, min(max_speed, cap), braking_distance_m(max(measured_speed, speed)), cap == 0.
 
 
 class State(str, Enum):
@@ -230,15 +225,8 @@ def supported_velocity(command, limits=PACE_LIMITS["smoke"]):
     return 0. <= speed <= max_speed + 1e-6 and abs(yaw_rate) <= max_yaw_rate + 1e-6
 
 
-def filter_velocity(state, filtered, raw, limits=PACE_LIMITS["smoke"], *, match_raw=False):
-    if state != State.READY or not all(supported_velocity(command, limits) for command in (filtered, raw)):
-        return 0., 0.
-    # 动态制动只校验了当前原始指令。原生 STOP 只会原样通过或置零。
-    if match_raw and filtered != raw:
-        return 0., 0.
-    # 碰撞监控输出和原始指令可能乱序到达。旧输出仅可压低当前指令，
-    # 新的停车指令和当前行驶方向优先。
-    for safe, requested in zip(filtered, raw):
-        if safe * requested < 0. or abs(safe) > abs(requested) + 1e-6:
-            return 0., 0.
-    return filtered
+def filter_velocity(state, filtered, raw, limits=PACE_LIMITS["smoke"]):
+    # 制动净空按当前原始指令计算。过滤后的有效运动须使用同一组线角速度。
+    if state == State.READY and filtered == raw and supported_velocity(raw, limits):
+        return raw
+    return 0., 0.

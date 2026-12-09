@@ -44,6 +44,7 @@ class NavigationParametersTest(unittest.TestCase):
         controller = parameters['controller_server']['ros__parameters']
         self.assertTrue(controller['use_sim_time'])
         self.assertEqual(controller['controller_frequency'], 20.)
+        self.assertEqual(controller['speed_limit_topic'], '/avoidance/controller_speed_limit')
         dwb = controller['FollowPath']
         self.assertEqual(dwb['trajectory_generator_name'], 'dwb_plugins::StandardTrajectoryGenerator')
         self.assertEqual((dwb['sim_time'], horizon), (1.7, 1.7))
@@ -58,29 +59,29 @@ class NavigationParametersTest(unittest.TestCase):
         self.assertEqual(monitor['cmd_vel_in_topic'], '/avoidance/cmd_vel_raw')
         self.assertEqual(monitor['cmd_vel_out_topic'], '/avoidance/cmd_vel_filtered')
         self.assertEqual(monitor['front_stop']['action_type'], 'stop')
-        extent, resolution, granularity, evaluation, prune, stop = expected
+        extent, resolution, granularity, evaluation, prune = expected
         self.assertEqual((costmap['width'], costmap['height'], costmap['resolution']), (extent, extent, resolution))
         self.assertEqual((dwb['linear_granularity'], dwb['publish_evaluation']), (granularity, evaluation))
         self.assertEqual(dwb['forward_prune_distance'], prune)
-        self.assertEqual(monitor['front_stop']['points'], [stop, .60, stop, -.60, -.20, -.60, -.20, .60])
+        self.assertEqual(monitor['front_stop']['points'], [.57, .60, .57, -.60, -.20, -.60, -.20, .60])
 
     def test_default_guided_parameters(self):
-        self.check_parameters(1.30, 4.50, (10, .05, .025, True, 3.01, 2.10))
+        self.check_parameters(1.30, 4.50, (10, .05, .025, True, 3.01))
 
-    def test_high_speed_keeps_existing_costmap_and_stop_geometry(self):
-        self.check_parameters(2.00, 6.00, (13, .10, .05, False, 4.20, 4.10))
+    def test_high_speed_increases_depth_coverage_with_the_same_near_stop(self):
+        self.check_parameters(2.00, 6.00, (13, .10, .05, False, 4.20))
 
 
-    def test_visual_align_and_dynamic_stop_keep_v3_configuration(self):
+    def test_visual_align_uses_the_same_default_braking_rule(self):
         from rk_cameraman_nav2.bringup import navigation_limits, write_parameters
 
         self.assertEqual(navigation_limits(".65", "", reference="visual"), (.65, 4.5))
         template = NAV_PACKAGE/'config'/'nav2_params.yaml'
         with TemporaryDirectory() as folder:
             generated, _ = write_parameters(template, Path(folder), 3., 9.5, "visual",
-                                            dynamic_stop=True, diagnostic_candidates=True)
+                                            diagnostic_candidates=True)
             config = yaml.safe_load(Path(generated).read_text())
-            write_parameters(template, Path(folder), .80, 4.5, "visual", dynamic_stop=True)
+            write_parameters(template, Path(folder), .80, 4.5, "visual")
             slow = yaml.safe_load(Path(generated).read_text())
         controller = config['controller_server']['ros__parameters']
         self.assertEqual(controller['speed_limit_topic'], '/avoidance/controller_speed_limit')
@@ -94,6 +95,16 @@ class NavigationParametersTest(unittest.TestCase):
 
 
 class NavigationPackageTest(unittest.TestCase):
+    def test_public_launches_have_no_braking_profile_arguments(self):
+        visual = NAV_PACKAGE.parent/'rk_cameraman_visual_follow'/'launch'/'visual_follow.launch.py'
+        standalone = NAV_PACKAGE/'launch'/'navigation_launch.py'
+        simulation = NAV_PACKAGE.parent/SIM_PACKAGE/'launch'/LAUNCH_FILE
+        for launch_file in (visual, standalone, simulation):
+            with self.subTest(launch_file=launch_file.name):
+                description = run_path(str(launch_file))['generate_launch_description']()
+                arguments = {argument.name for argument in description.get_launch_arguments()}
+                self.assertFalse(arguments & {'dynamic_stop', 'stop_corridor_clearance'})
+
     def test_navigation_does_not_depend_on_simulation(self):
         manifest = ElementTree.parse(NAV_PACKAGE/'package.xml').getroot()
         dependencies = {element.text.strip() for element in manifest if element.tag.endswith('depend')}
@@ -129,7 +140,7 @@ class NavigationPackageTest(unittest.TestCase):
                 context = LaunchContext()
                 overrides = {'scene': 'follow-open', 'reference': 'visual', 'max_speed': '2.0',
                              'manual_person': 'true', 'viewer': 'true', 'rviz_software': 'true',
-                             'dynamic_stop': 'false', 'diagnostic_candidates': 'true',
+                             'diagnostic_candidates': 'true',
                              'hil': 'loopback', 'duration': '1.0'}
                 context.launch_configurations.update(overrides)
                 actions = include.execute(context)
@@ -139,6 +150,7 @@ class NavigationPackageTest(unittest.TestCase):
                 self.assertEqual(Path(include.launch_description_source.location), installed_launch)
                 arguments = {arg.name: arg for arg in actions[-1].get_launch_arguments()}
                 self.assertTrue(overrides.keys() <= arguments.keys())
+                self.assertNotIn('dynamic_stop', arguments)
                 self.assertEqual(float(perform_substitutions(LaunchContext(), arguments['max_speed'].default_value)), 1.30)
                 for key, value in overrides.items():
                     self.assertEqual(context.launch_configurations[key], value)

@@ -3,6 +3,7 @@ controller_server:
     use_sim_time: true
     controller_frequency: 20.0
     odom_topic: /odom
+    speed_limit_topic: /avoidance/controller_speed_limit
     min_x_velocity_threshold: 0.002
     min_y_velocity_threshold: 0.002
     min_theta_velocity_threshold: 0.002
@@ -119,8 +120,8 @@ collision_monitor:
       type: polygon
       action_type: stop
       max_points: 0
-      # 包含实测的 0.1043 m 制动位移、反应阶段位移和车头偏航扫掠范围。
-      points: [0.57, 0.35, 0.57, -0.35, 0.0, -0.35, 0.0, 0.35]
+      # 近距硬停区。随速度和角速度变化的制动净空由协调器检查。
+      points: [0.57, 0.38, 0.57, -0.38, -0.20, -0.38, -0.20, 0.38]
       visualize: true
       polygon_pub_topic: /avoidance/stop_polygon
     depth:

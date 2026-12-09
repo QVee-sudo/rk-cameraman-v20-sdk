@@ -32,9 +32,6 @@ def _setup(context):
     scene = value('scene')
     reference = value('reference')
     speed, depth_range = navigation_limits(value('max_speed'), value('depth_range'), reference=reference)
-    dynamic_stop = value('dynamic_stop') == 'true'
-    if dynamic_stop and value('hil'):
-        raise ValueError('动态净空制动目前只用于本地仿真')
     duration = float(value('duration'))
     if not math.isfinite(duration) or duration < 0.:
         raise ValueError('duration must be a nonnegative number')
@@ -75,9 +72,8 @@ def _setup(context):
     bridge = Node(package='rk_cameraman_sim_bridge', executable='mujoco_bridge',
                   arguments=bridge_args, output='log')
     processes = navigation_nodes(
-        output, speed, depth_range, reference=reference, dynamic_stop=dynamic_stop,
+        output, speed, depth_range, reference=reference,
         diagnostic_candidates=value('diagnostic_candidates') == 'true',
-        stop_corridor_clearance=scene in ('box', 'follow-box'),
     )
     actions = [
         SetEnvironmentVariable('ROS_DOMAIN_ID', domain),
@@ -109,8 +105,6 @@ def generate_launch_description():
         DeclareLaunchArgument('reference', default_value='external', choices=('fixed', 'external', 'visual')),
         DeclareLaunchArgument('max_speed', default_value='1.30', description='Forward speed limit in m/s'),
         DeclareLaunchArgument('depth_range', default_value='', description='Override depth cutoff in metres'),
-        DeclareLaunchArgument('dynamic_stop', default_value='false', choices=BOOLEAN_CHOICES,
-                              description='本地仿真的动态净空限速与停车'),
         DeclareLaunchArgument('diagnostic_candidates', default_value='false', choices=BOOLEAN_CHOICES,
                               description='保留高速 DWB 候选评估'),
         DeclareLaunchArgument('hil', default_value='', description='HIL YAML profile or loopback'),

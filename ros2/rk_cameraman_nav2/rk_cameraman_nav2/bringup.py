@@ -11,7 +11,7 @@ from launch.events import Shutdown
 from launch_ros.actions import Node
 import yaml
 
-from .velocity_safety import CONTROLLER_SPEED_TOPIC, NEAR_STOP_M, braking_half_width_m, command_limits, front_stop_m
+from .velocity_safety import NEAR_STOP_M, braking_distance_m, braking_half_width_m, command_limits
 
 
 PACKAGE = 'rk_cameraman_nav2'
@@ -22,7 +22,7 @@ def navigation_limits(speed_arg, depth_arg, *, reference='external'):
     min_speed = .2 if reference == 'visual' else 1.
     if not min_speed <= speed <= 3.:
         raise ValueError(f'max_speed must be within {min_speed:g} to 3 m/s')
-    stop = front_stop_m(max(1., speed))
+    stop = braking_distance_m(max(1., speed))
     depth_range = float(depth_arg) if depth_arg else max(4.5, stop + 1.5)
     if not max(2.5, stop + .30) <= depth_range <= 12.:
         raise ValueError('depth_range must cover the stop region and be at most 12 m')
@@ -37,13 +37,10 @@ def log_directory(value):
     return path
 
 
-def write_parameters(template, output, speed, depth_range, reference='external', *,
-                       dynamic_stop=False, diagnostic_candidates=False):
+def write_parameters(template, output, speed, depth_range, reference='external', *, diagnostic_candidates=False):
     parameters = yaml.safe_load(template.read_text())
     speed, yaw_rate = command_limits('guided', speed)
     controller = parameters['controller_server']['ros__parameters']
-    if reference == 'visual' or dynamic_stop:
-        controller['speed_limit_topic'] = CONTROLLER_SPEED_TOPIC
     if reference == 'visual':
         controller['controller_plugins'].append('Align')
         controller['goal_checker_plugins'].append('alignment_checker')
@@ -77,28 +74,22 @@ def write_parameters(template, output, speed, depth_range, reference='external',
     observations = costmap['obstacles']
     observations['marking']['obstacle_max_range'] = depth_range
     observations['clearing']['raytrace_max_range'] = depth_range
-    stop = NEAR_STOP_M if dynamic_stop else round(front_stop_m(max(1., speed)), 3)
-    half = braking_half_width_m(speed, dynamic_stop=dynamic_stop)
+    half = braking_half_width_m(speed)
     parameters['collision_monitor']['ros__parameters']['front_stop']['points'] = [
-        stop, half, stop, -half, -.20, -half, -.20, half,
+        NEAR_STOP_M, half, NEAR_STOP_M, -half, -.20, -half, -.20, half,
     ]
     path = output / 'nav2_params.yaml'
     path.write_text(yaml.safe_dump(parameters, sort_keys=False))
     return str(path), planner['sim_time']
 
 
-def navigation_nodes(output, speed, depth_range, *, reference='external', dynamic_stop=False,
-                     diagnostic_candidates=False, stop_corridor_clearance=False):
+def navigation_nodes(output, speed, depth_range, *, reference='external', diagnostic_candidates=False):
     template = get_package_share_path(PACKAGE) / 'config/nav2_params.yaml'
     path, horizon = write_parameters(template, output, speed, depth_range, reference,
-                                     dynamic_stop=dynamic_stop, diagnostic_candidates=diagnostic_candidates)
+                                     diagnostic_candidates=diagnostic_candidates)
     parameters = [path]
     args = ['--reference', reference, '--pace', 'guided', '--nav-speed', str(speed),
             '--dwb-horizon', str(horizon), '--log', str(output / 'commands.csv')]
-    if stop_corridor_clearance:
-        args.append('--stop-corridor-clearance')
-    if dynamic_stop:
-        args.append('--dynamic-stop')
     return [
         Node(package=PACKAGE, executable='avoidance_coordinator', arguments=args, output='log'),
         Node(package='nav2_controller', executable='controller_server', parameters=parameters, output='log',

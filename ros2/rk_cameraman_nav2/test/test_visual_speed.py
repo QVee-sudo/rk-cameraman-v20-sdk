@@ -144,7 +144,7 @@ class VisualSpeedTests(unittest.TestCase):
             self.assertIsNone(alignment_yaw(geometry))
 
     def test_alignment_final_velocity_is_zero_translation_and_never_uses_stale_wrong_turn(self):
-        state = SimpleNamespace(goal_active=True, pose_yaw=.2, alignment=.55, dynamic_stop=False,
+        state = SimpleNamespace(goal_active=True, pose_yaw=.2, alignment=.55,
                                 filtered_velocity=(0., .30), raw_velocity=(0., .30))
         safety = AvoidanceCoordinator.safe_velocity
         self.assertEqual(safety(state, State.READY, (0., .35)), (0., .30))

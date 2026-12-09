@@ -107,11 +107,7 @@ class AvoidanceCoordinator(Node):
         self.dwb_horizon_s = args.dwb_horizon
         self.visual_reference = VisualReferenceLease() if args.reference == "visual" else None
         self.guided = args.pace == "guided"
-        self.dynamic_stop = args.dynamic_stop
-        # 交互路径可能在箱体侧面更新，绕行时要为完整的前向停车走廊
-        # 留出空间，覆盖 DWB 车体轮廓以外的制动区域。
-        self.guide_clearance = (corridor_guide_clearance_m(self.velocity_limits[0], dynamic_stop=self.dynamic_stop)
-                                if args.stop_corridor_clearance else .34)
+        self.guide_clearance = corridor_guide_clearance_m(self.velocity_limits[0])
         self.fixed_segments = 134 if args.pace != "smoke" else 25
         self.clock = ClockMessage()
         self.clock_rewound = False
@@ -170,8 +166,7 @@ class AvoidanceCoordinator(Node):
         self.create_subscription(PointCloud2, "/avoidance/depth/obstacles", self.receive_obstacles,
                                  qos_profile_sensor_data)
         self.create_subscription(RosPath, "/avoidance/reference_path", self.receive_path, 1)
-        if self.visual_reference is not None or self.dynamic_stop:
-            self.speed_limit_pub = self.create_publisher(SpeedLimit, CONTROLLER_SPEED_TOPIC, 1)
+        self.speed_limit_pub = self.create_publisher(SpeedLimit, CONTROLLER_SPEED_TOPIC, 1)
         if self.visual_reference is not None:
             self.create_subscription(SpeedLimit, "/avoidance/reference_speed_limit", self.receive_speed_limit, 1)
         self.create_subscription(Twist, "/avoidance/cmd_vel_raw", self.receive_raw, 1)
@@ -180,8 +175,8 @@ class AvoidanceCoordinator(Node):
         self.create_subscription(LocalPlanEvaluation, "/evaluation", self.receive_evaluation, 2)
         if self.guided:
             self.guidance_pub = self.create_publisher(RosPath, "/avoidance/guided_path", 1)
-            qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
-            self.create_subscription(OccupancyGrid, "/local_costmap/costmap", self.receive_map, qos)
+        qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.create_subscription(OccupancyGrid, "/local_costmap/costmap", self.receive_map, qos)
         self.steady_clock = Clock(clock_type=ClockType.STEADY_TIME)
         self.create_timer(1/20, self.tick, clock=self.steady_clock)
         if args.reference == "fixed":
@@ -509,10 +504,10 @@ class AvoidanceCoordinator(Node):
         speed_limit = limits[0] if lease is not None and paired and fresh_path else ""
         clearance = cap = stop_distance = ""
         dynamic_reason = State.READY
-        if self.dynamic_stop and fresh_path:
+        if fresh_path:
             clearance, cap, stop_distance, dynamic_reason = self.dynamic_clearance(now)
             limits = visual_velocity_limits(min(limits[0], cap), self.velocity_limits) or (0., 0.)
-        if paired and fresh_path and (lease is not None or self.dynamic_stop) and limits[0] > 0.:
+        if paired and fresh_path and limits[0] > 0.:
             # Humble 的绝对限速达到底层上限时不会重置先前的较低值，百分比模式可明确写回 100%。
             percent = 100.*(limits[0]/self.velocity_limits[0])
             self.speed_limit_pub.publish(SpeedLimit(header=self.path.header, percentage=True, speed_limit=percent))
@@ -533,7 +528,7 @@ class AvoidanceCoordinator(Node):
                 signal = dynamic_reason
             elif not paired:
                 signal = State.REFERENCE_LIMIT_PENDING
-            elif (lease is not None or self.dynamic_stop) and not supported_velocity(self.raw_velocity, limits):
+            elif not supported_velocity(self.raw_velocity, limits):
                 signal = State.REFERENCE_LIMIT_EXCEEDED
         final = self.safe_velocity(signal, limits)
         reason = signal.value
@@ -573,8 +568,7 @@ class AvoidanceCoordinator(Node):
                       trajectory_valid=str(valid).lower(), candidates=candidates, guidance=self.guide_status)
         if lease is not None:
             fields["visual_speed_limit_m_s"] = speed_limit
-        if self.dynamic_stop:
-            fields.update(clearance_m=clearance, dynamic_speed_limit_m_s=cap, dynamic_stop_m=stop_distance)
+        fields.update(clearance_m=clearance, dynamic_speed_limit_m_s=cap, dynamic_stop_m=stop_distance)
         self.diagnostic_pub.publish(DiagnosticArray(header=header, status=[DiagnosticStatus(
             level=DiagnosticStatus.OK if state == "EXECUTING" else DiagnosticStatus.WARN,
             name="v20/avoidance", message=reason, hardware_id="mujoco",
@@ -587,8 +581,7 @@ class AvoidanceCoordinator(Node):
                            *self.raw_velocity, *self.filtered_velocity, *final, self.depth_stamp/1e9,
                            self.reference_stamp/1e9, candidates, (monotonic()-now)*1e3, self.guide_status,
                            now-self.depth.received, now-self.obstacles.received, self.obstacles_stamp/1e9,
-                           speed_limit, self.odom_speed, clearance, cap, stop_distance,
-                           dynamic_reason.value if self.dynamic_stop else ""))
+                           speed_limit, self.odom_speed, clearance, cap, stop_distance, dynamic_reason.value))
         self.log_file.flush()
 
     def publish_motion(self, velocity, reason):
@@ -603,8 +596,7 @@ class AvoidanceCoordinator(Node):
     def safe_velocity(self, signal, limits):
         if not self.goal_active:
             return 0., 0.
-        velocity = filter_velocity(signal, self.filtered_velocity, self.raw_velocity, limits,
-                                   match_raw=self.dynamic_stop)
+        velocity = filter_velocity(signal, self.filtered_velocity, self.raw_velocity, limits)
         if self.alignment is None:
             return velocity
         error = heading_change(self.pose_yaw, self.alignment)
@@ -619,8 +611,6 @@ def main():
     parser.add_argument("--pace", choices=PACE_LIMITS, default="smoke")
     parser.add_argument("--nav-speed", type=float)
     parser.add_argument("--dwb-horizon", type=float, default=1.7)
-    parser.add_argument("--dynamic-stop", action="store_true")
-    parser.add_argument("--stop-corridor-clearance", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args(remove_ros_args()[1:])
     if not math.isfinite(args.dwb_horizon) or args.dwb_horizon <= 0.:

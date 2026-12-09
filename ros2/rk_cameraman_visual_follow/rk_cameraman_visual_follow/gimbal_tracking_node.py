@@ -203,14 +203,12 @@ def main():
     parser.add_argument("--scale-metric", choices=("area", "height"), default="area", help="视觉控制尺度")
     parser.add_argument("--scale-rate-gain", type=float, default=0., help="视觉尺度变化率到前进速度的反馈增益")
     parser.add_argument("--navigation-speed", type=float, default=1.30, help="导航配置的速度上限，m/s")
-    parser.add_argument("--guide-clearance", type=float, default=.34, help="局部绕行最小净空，m")
     parser.add_argument("--single-person-reacquire", action="store_true", help="允许单人仿真确认唯一新 ID 后重锁")
     parser.add_argument("--loss-strategy", choices=("hold", "search"), default="hold", help="云台失锁策略")
     args = parser.parse_args(remove_ros_args()[1:])
     if args.follow_log and (args.observe_only or not .2 <= args.navigation_speed <= 3.
                             or not 0. < args.follow_speed <= MAX_VISUAL_SPEED_M_S
                             or not 0. < args.target_height_fraction < 1.
-                            or not 0. < args.guide_clearance < math.inf
                             or not 0. <= args.scale_rate_gain < math.inf):
         parser.error("F2 需要启用云台、有效的画高占比、0 < follow-speed <= 3.5 m/s，导航上限为 0.2–3 m/s")
     detector = PersonTracker(args.model.expanduser(), args.tracker_root.expanduser(),
@@ -241,7 +239,7 @@ def main():
 
             def reference_factory(node):
                 return VisualReference(node, settings, path_settings, follow_log,
-                                       navigation_speed_m_s=args.navigation_speed, guide_clearance=args.guide_clearance)
+                                       navigation_speed_m_s=args.navigation_speed)
 
         rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
         try:
