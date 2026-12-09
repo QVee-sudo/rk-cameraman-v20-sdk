@@ -32,10 +32,9 @@ from tf2_ros import Buffer, TransformListener
 
 from .local_path_guide import Grid, local_guide
 from .motion_command import MOTION_COMMAND_TOPIC, navigation_command
-from .velocity_safety import (CONTROLLER_SPEED_TOPIC, GUIDED_STOP_HALF_WIDTH_M, InputTimeouts, PACE_LIMITS, State, Timed,
-                             VisualReferenceLease, command_limits, dynamic_front_stop_m, filter_velocity,
-                             observed_forward_clearance, speed_for_clearance, supported_velocity,
-                             visual_velocity_limits)
+from .velocity_safety import (CONTROLLER_SPEED_TOPIC, InputTimeouts, PACE_LIMITS, State, Timed,
+                             VisualReferenceLease, braking_clearance, command_limits, corridor_guide_clearance_m, filter_velocity,
+                             supported_velocity, visual_velocity_limits)
 
 
 def ns(stamp):
@@ -111,7 +110,8 @@ class AvoidanceCoordinator(Node):
         self.dynamic_stop = args.dynamic_stop
         # 交互路径可能在箱体侧面更新，绕行时要为完整的前向停车走廊
         # 留出空间，覆盖 DWB 车体轮廓以外的制动区域。
-        self.guide_clearance = GUIDED_STOP_HALF_WIDTH_M + .12 if args.stop_corridor_clearance else .34
+        self.guide_clearance = (corridor_guide_clearance_m(self.velocity_limits[0], dynamic_stop=self.dynamic_stop)
+                                if args.stop_corridor_clearance else .34)
         self.fixed_segments = 134 if args.pace != "smoke" else 25
         self.clock = ClockMessage()
         self.clock_rewound = False
@@ -141,6 +141,7 @@ class AvoidanceCoordinator(Node):
         self.guide_path = self.map = self.pose_xy = None
         self.alignment = None
         self.pose_yaw = self.odom_speed = 0.
+        self.odom_twist = (0., 0., 0.)
         self.guide_status = "REFERENCE_CLEAR"
         self.guide_at = self.map_at = self.submitted_at = -math.inf
         self.map_stamp = 0
@@ -207,7 +208,9 @@ class AvoidanceCoordinator(Node):
             if self.odom.valid:
                 self.pose_xy = (p.x, p.y)
                 self.pose_yaw = 2*math.atan2(q.z, q.w)
-                self.odom_speed = math.hypot(msg.twist.twist.linear.x, msg.twist.twist.linear.y)
+                twist = msg.twist.twist
+                self.odom_twist = (twist.linear.x, twist.linear.y, twist.angular.z)
+                self.odom_speed = math.hypot(*self.odom_twist[:2])
 
     def receive_map(self, msg):
         if msg.header.frame_id == "odom" and msg.info.resolution > 0.:
@@ -486,12 +489,12 @@ class AvoidanceCoordinator(Node):
     def dynamic_clearance(self, now):
         if (self.map is None or self.pose_xy is None or not self.odom.valid
                 or now-self.map_at > .60 or not self.is_fresh_stamp(self.map_stamp, .60)):
-            return None, 0., State.DYNAMIC_MAP_UNAVAILABLE
-        horizon = dynamic_front_stop_m(self.velocity_limits[0])+2*self.map.resolution
-        clearance = observed_forward_clearance(self.map, self.pose_xy, self.pose_yaw, horizon)
-        cap = math.floor(speed_for_clearance(clearance)*20+1e-6)/20
-        stop = cap == 0. or clearance <= dynamic_front_stop_m(self.odom_speed)
-        return clearance, cap, State.DYNAMIC_CLEARANCE_STOP if stop else State.READY
+            return None, 0., None, State.DYNAMIC_MAP_UNAVAILABLE
+        command = self.raw_velocity if self.raw.valid and now-self.raw.received <= self.timeout.command else (0., 0.)
+        clearance, cap, reach, stop = braking_clearance(
+            self.map, self.pose_xy, self.pose_yaw, self.odom_twist, command, self.velocity_limits[0],
+            alignment=self.alignment is not None)
+        return clearance, cap, reach, State.DYNAMIC_CLEARANCE_STOP if stop else State.READY
 
     def tick(self):
         now = monotonic()
@@ -506,9 +509,8 @@ class AvoidanceCoordinator(Node):
         speed_limit = limits[0] if lease is not None and paired and fresh_path else ""
         clearance = cap = stop_distance = ""
         dynamic_reason = State.READY
-        if self.dynamic_stop and fresh_path and paired and self.alignment is None:
-            clearance, cap, dynamic_reason = self.dynamic_clearance(now)
-            stop_distance = dynamic_front_stop_m(max(self.odom_speed, self.raw_velocity[0]))
+        if self.dynamic_stop and fresh_path:
+            clearance, cap, stop_distance, dynamic_reason = self.dynamic_clearance(now)
             limits = visual_velocity_limits(min(limits[0], cap), self.velocity_limits) or (0., 0.)
         if paired and fresh_path and (lease is not None or self.dynamic_stop) and limits[0] > 0.:
             # Humble 的绝对限速达到底层上限时不会重置先前的较低值，百分比模式可明确写回 100%。
@@ -601,7 +603,8 @@ class AvoidanceCoordinator(Node):
     def safe_velocity(self, signal, limits):
         if not self.goal_active:
             return 0., 0.
-        velocity = filter_velocity(signal, self.filtered_velocity, self.raw_velocity, limits)
+        velocity = filter_velocity(signal, self.filtered_velocity, self.raw_velocity, limits,
+                                   match_raw=self.dynamic_stop)
         if self.alignment is None:
             return velocity
         error = heading_change(self.pose_yaw, self.alignment)

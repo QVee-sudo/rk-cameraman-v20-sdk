@@ -97,7 +97,7 @@ ros2 launch rk_cameraman_visual_follow visual_follow.launch.py \
 
 按住移动键时，MuJoCo 窗口在人物头顶显示蓝色箭头，遥控面板同步标出世界坐标方向。默认观察视角与面板同向，W 朝上、A 朝左。组合键显示合成方向，松开移动键或按空格后箭头消失。
 
-开阔地提速试验可在上述命令中加 `person_speed:=1.30 max_speed:=3.0 follow_speed:=3.0 dynamic_stop:=true`，再用滑条让人物提速。`dynamic_stop` 是本地仿真试验参数，按固定深度相机生成的滚动代价地图估算前方净空，默认关闭。3.0 m/s 是底盘指令上限，3.50 m/s 是人物遥控上限。
+开阔地提速试验可在上述命令中加 `person_speed:=1.30 max_speed:=3.0 follow_speed:=3.0 dynamic_stop:=true`，再用滑条让人物提速。`dynamic_stop` 使用固定深度相机生成的滚动地图，检查直行或转弯时的制动净空，默认关闭。3.0 m/s 是底盘指令上限，3.50 m/s 是人物遥控上限。 [停车区与时效裁决](../rk_cameraman_nav2/README.md#轨迹契约)
 
 需要对照视觉追速趋势时可指定 `follow_speed:=3.5`。`follow.csv` 保留原始视觉期望，发布给导航的速度和参考路径仍按 `max_speed` 计算。3.0 m/s 导航上限和制动净空继续生效。
 

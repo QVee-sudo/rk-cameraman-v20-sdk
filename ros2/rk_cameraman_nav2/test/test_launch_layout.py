@@ -80,6 +80,8 @@ class NavigationParametersTest(unittest.TestCase):
             generated, _ = write_parameters(template, Path(folder), 3., 9.5, "visual",
                                             dynamic_stop=True, diagnostic_candidates=True)
             config = yaml.safe_load(Path(generated).read_text())
+            write_parameters(template, Path(folder), .80, 4.5, "visual", dynamic_stop=True)
+            slow = yaml.safe_load(Path(generated).read_text())
         controller = config['controller_server']['ros__parameters']
         self.assertEqual(controller['speed_limit_topic'], '/avoidance/controller_speed_limit')
         self.assertIn('Align', controller['controller_plugins'])
@@ -87,6 +89,8 @@ class NavigationParametersTest(unittest.TestCase):
         self.assertTrue(controller['FollowPath']['publish_evaluation'])
         monitor = config['collision_monitor']['ros__parameters']
         self.assertEqual(monitor['front_stop']['points'][:2], [.57, .60])
+        slow_monitor = slow['collision_monitor']['ros__parameters']
+        self.assertEqual(slow_monitor['front_stop']['points'][:2], [.57, .38])
 
 
 class NavigationPackageTest(unittest.TestCase):

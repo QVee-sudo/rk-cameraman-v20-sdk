@@ -12,6 +12,10 @@ PACE_LIMITS = {"smoke": (.20, .80), "walking": (1.45, .35), "guided": (1.30, .35
 GUIDED_STOP_HALF_WIDTH_M = .60
 NEAR_STOP_M = .57
 CONTROLLER_SPEED_TOPIC = "/avoidance/controller_speed_limit"
+# DWB 足迹最远的前角含 1 cm padding。用外接圆覆盖任意原地转角。
+ROTATION_RADIUS_M = math.hypot(.23, .23)
+ROTATION_HORIZON_S = .50
+STOPPED_SPEED_M_S = .02
 # 来自弯道制动测试，已计入延迟、前悬和安全余量。
 _STOP_ENVELOPE = ((1., 1.60), (1.30, 2.10), (1.45, 2.40), (2., 4.10), (3., 8.00))
 
@@ -41,15 +45,31 @@ def speed_for_clearance(clearance):
     return samples[-1][0]
 
 
-def observed_forward_clearance(grid, xy, yaw, lookahead):
+def braking_half_width_m(max_speed, *, dynamic_stop=True):
+    # 低速使用足迹外接圆加约 5 cm 余量。较快工况沿用原制动走廊的宽度。
+    return .38 if dynamic_stop and max_speed <= 1. else GUIDED_STOP_HALF_WIDTH_M
+
+
+def corridor_guide_clearance_m(max_speed, *, dynamic_stop):
+    return braking_half_width_m(max_speed, dynamic_stop=dynamic_stop) + .12
+
+
+def observed_forward_clearance(grid, xy, yaw, lookahead, curvature_rad_m=0., *,
+                               half_width=GUIDED_STOP_HALF_WIDTH_M, turning_distance=math.inf):
+    """沿弧线及末端制动余量检查占用或中心视野缺失。"""
     # 横向 .24 m 覆盖车体与已有 costmap padding，障碍检查仍覆盖完整停车区宽度。
     step = grid.resolution*.45
     advance = np.arange(.23, lookahead+step, step)
-    offsets = np.linspace(-GUIDED_STOP_HALF_WIDTH_M, GUIDED_STOP_HALF_WIDTH_M,
-                          2*math.ceil(GUIDED_STOP_HALF_WIDTH_M/step)+1)
-    head = np.array((math.cos(yaw), math.sin(yaw)))
-    side = np.array((-head[1], head[0]))
-    positions = np.asarray(xy) + advance[:, None, None]*head + offsets[:, None]*side
+    offsets = np.linspace(-half_width, half_width, 2*math.ceil(half_width/step)+1)
+    arc = np.minimum(advance, turning_distance)
+    turn = curvature_rad_m*arc
+    mid = yaw + .5*turn
+    chord = arc*np.sinc(turn/(2.*math.pi))
+    centers = np.asarray(xy) + chord[:, None]*np.column_stack((np.cos(mid), np.sin(mid)))
+    # 表中的近距余量属于末端净空，不能继续套入低速大曲率外推。
+    centers += (advance-arc)[:, None]*np.column_stack((np.cos(yaw+turn), np.sin(yaw+turn)))
+    side = np.column_stack((-np.sin(yaw+turn), np.cos(yaw+turn)))
+    positions = centers[:, None, :] + offsets[None, :, None]*side[:, None, :]
     indices = grid.indices(positions)
     in_grid = ((indices >= 0) & (indices < grid.costs.shape)).all(axis=-1)
     costs = np.full(in_grid.shape, -1, dtype=grid.costs.dtype)
@@ -57,6 +77,66 @@ def observed_forward_clearance(grid, xy, yaw, lookahead):
     blocked = (costs >= 99).any(axis=1) | (costs[:, np.abs(offsets) <= .24] < 0).any(axis=1)
     hits = advance[blocked]
     return float(min(lookahead, hits[0]-step if len(hits) else lookahead))
+
+
+def rotation_is_blocked(grid, xy, yaw, measured_yaw_rate, commanded_yaw_rate):
+    # 栅格单元角可能先于中心进入扫掠圆，多检查半格对角。
+    radius = ROTATION_RADIUS_M + grid.resolution/math.sqrt(2.)
+    position = np.asarray(xy)
+    low = grid.indices(position-radius)
+    high = grid.indices(position+radius)+1
+    if (low < 0).any() or (high > grid.costs.shape).any() or grid.costs[tuple(grid.indices(position))] < 0:
+        return True
+    region = grid.costs[low[0]:high[0], low[1]:high[1]]
+    occupied = grid.centers(np.argwhere(region >= 99)+low)
+    if (np.linalg.norm(occupied-position, axis=1) <= radius).any():
+        return True
+    # 原地对正时侧后方可能没有深度观测。未知格只按当前线角运动能扫到的足迹检查。
+    unknown = grid.centers(np.argwhere(region < 0)+low)-position
+    rates = (0., measured_yaw_rate, commanded_yaw_rate)
+    left = max(-math.pi, ROTATION_HORIZON_S*min(rates))
+    right = min(math.pi, ROTATION_HORIZON_S*max(rates))
+    samples = math.ceil((right-left)*ROTATION_RADIUS_M/grid.resolution)+2
+    angles = yaw + np.linspace(left, right, samples)
+    angles_sin, angles_cos = np.sin(angles), np.cos(angles)
+    x = unknown[:, 0, None]*angles_cos + unknown[:, 1, None]*angles_sin
+    y = -unknown[:, 0, None]*angles_sin + unknown[:, 1, None]*angles_cos
+    return bool(((x >= -.19) & (x <= .23) & (np.abs(y) <= .23)).any())
+
+
+def braking_clearance(grid, xy, yaw, odom_twist, command, max_speed, *, alignment=False):
+    """检查候选速度及残余实速。返回净空、候选限速、所需前视和停车判定。"""
+    vx, vy, measured_yaw_rate = odom_twist
+    measured_speed = math.hypot(vx, vy)
+    speed, yaw_rate = command
+    half_width = braking_half_width_m(max(max_speed, measured_speed))
+    turning_in_place = alignment or (speed == 0. and abs(yaw_rate) > .025)
+    if (turning_in_place or abs(measured_yaw_rate) > .025) and rotation_is_blocked(
+            grid, xy, yaw, measured_yaw_rate, yaw_rate):
+        return None, 0., 0., True
+    # 即使新指令没有前进，已在运动的车也需要保留原运动方向的制动空间。
+    if measured_speed > STOPPED_SPEED_M_S:
+        measured_reach = dynamic_front_stop_m(measured_speed)
+        direction = yaw + math.atan2(vy, vx)
+        curvature = measured_yaw_rate/measured_speed
+        # V3 制动时偏航可先于纵向速度衰减。同时覆盖当前曲率、偏航衰减和直线残余运动。
+        curves = (0., .5*curvature, curvature) if abs(curvature) > 1e-6 else (0.,)
+        measured_clearance = min(observed_forward_clearance(
+            grid, xy, direction, measured_reach+grid.resolution, curve,
+            half_width=half_width, turning_distance=measured_reach-NEAR_STOP_M) for curve in curves)
+        if measured_clearance <= measured_reach:
+            return measured_clearance, 0., measured_reach, True
+
+    if turning_in_place:
+        return None, max_speed, 0., False
+
+    curvature = yaw_rate/speed if speed > 0. else 0.
+    lookahead = dynamic_front_stop_m(max_speed)+2.*grid.resolution
+    command_reach = dynamic_front_stop_m(speed)
+    clearance = observed_forward_clearance(
+        grid, xy, yaw, lookahead, curvature, half_width=half_width, turning_distance=command_reach-NEAR_STOP_M)
+    cap = math.floor(speed_for_clearance(clearance)*20.+1e-6)/20.
+    return clearance, min(max_speed, cap), dynamic_front_stop_m(max(measured_speed, speed)), cap == 0.
 
 
 class State(str, Enum):
@@ -150,8 +230,11 @@ def supported_velocity(command, limits=PACE_LIMITS["smoke"]):
     return 0. <= speed <= max_speed + 1e-6 and abs(yaw_rate) <= max_yaw_rate + 1e-6
 
 
-def filter_velocity(state, filtered, raw, limits=PACE_LIMITS["smoke"]):
+def filter_velocity(state, filtered, raw, limits=PACE_LIMITS["smoke"], *, match_raw=False):
     if state != State.READY or not all(supported_velocity(command, limits) for command in (filtered, raw)):
+        return 0., 0.
+    # 动态制动只校验了当前原始指令。原生 STOP 只会原样通过或置零。
+    if match_raw and filtered != raw:
         return 0., 0.
     # 碰撞监控输出和原始指令可能乱序到达。旧输出仅可压低当前指令，
     # 新的停车指令和当前行驶方向优先。

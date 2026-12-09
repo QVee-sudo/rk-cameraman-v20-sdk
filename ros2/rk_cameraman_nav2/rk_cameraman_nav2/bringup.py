@@ -11,9 +11,7 @@ from launch.events import Shutdown
 from launch_ros.actions import Node
 import yaml
 
-from .velocity_safety import (
-    CONTROLLER_SPEED_TOPIC, GUIDED_STOP_HALF_WIDTH_M, NEAR_STOP_M, command_limits, front_stop_m,
-)
+from .velocity_safety import CONTROLLER_SPEED_TOPIC, NEAR_STOP_M, braking_half_width_m, command_limits, front_stop_m
 
 
 PACKAGE = 'rk_cameraman_nav2'
@@ -80,7 +78,7 @@ def write_parameters(template, output, speed, depth_range, reference='external',
     observations['marking']['obstacle_max_range'] = depth_range
     observations['clearing']['raytrace_max_range'] = depth_range
     stop = NEAR_STOP_M if dynamic_stop else round(front_stop_m(max(1., speed)), 3)
-    half = GUIDED_STOP_HALF_WIDTH_M
+    half = braking_half_width_m(speed, dynamic_stop=dynamic_stop)
     parameters['collision_monitor']['ros__parameters']['front_stop']['points'] = [
         stop, half, stop, -half, -.20, -half, -.20, half,
     ]
