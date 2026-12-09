@@ -61,10 +61,10 @@ with Simulation(world="follow_room", command_timeout_s=0.5) as sim:
 | 接口 | 约定 |
 | --- | --- |
 | `Simulation(world=..., feedback=..., command_timeout_s=...)` | 默认 `flat`、传感器反馈和 0.5 s 仿真时间超时。World 也可以是自定义 MJCF 路径。 |
-| `step(command=None)` | 每次推进一个 120 Hz 控制周期，内部 8 个 960 Hz 物理子步。新指令刷新超时，省略指令时沿用上次请求，超时后请求零线速度和零转速。 |
+| `step(command=None)` | 每次推进一个 120 Hz 控制周期，内部 8 个 960 Hz 物理子步。新鲜有效指令刷新超时，省略指令时沿用上次请求，超时后请求零线速度和零转速。 |
 | `stop()` | 请求成形停车，保留腿姿和云台目标。调用后继续步进，车辆才会实际减速。 |
 | `reset()` | 清零仿真时间、指令与估计器，恢复场景和姿态，并返回初始观测。 |
-| `observation` | 最新完整观测，含同拍仿真时间、步号、二维里程计、三维估计位姿、IMU、关节位置与速度，以及底盘参考速度和保护事件。 |
+| `observation` | 最新完整观测，含同拍仿真时间、步号、二维里程计、三维估计位姿、IMU、关节位置与速度、`motion_reference` 和保护事件。 |
 | `read_rgbd()` | 读取云台虚拟相机 `follow_rgbd` 的 RGB、合成米制深度、内外参和帧时间。首次调用创建渲染器，采样上限为 15 Hz。若该 World 没有 `follow_rgbd`，返回 `None`。 |
 | `truth()` | 评测用物理真值、轮轴中心、人物位置、间距和接触。默认控制器使用传感器反馈。Oracle 反馈需要显式选择。 |
 | `ideal_target()` | 跟拍房间的理想相机观测，经过视锥和静态房间遮挡检查。目标不可观测时返回 `None`。 |
@@ -81,7 +81,7 @@ with Simulation(world="follow_room", command_timeout_s=0.5) as sim:
 
 制动过程中比较 IMU 和轮腿里程计的纵向加速度。出现明显不一致时退出加强制动，当前停车保持抓地受限状态。该信号用于识别速度反馈可信度下降。MuJoCo 额定平地约 3.0 m/s 的稳定直行快停为 2.84 m、2.56 s。摩擦系数 0.20 的仿真压力试验仍可失稳。实机的识别阈值、可用力矩与停车距离需独立验证。
 
-[共享制动实现](../src/rk_cameraman_sim/control/braking.py) · [键盘指令](../src/rk_cameraman_sim/viewer.py)
+[V3 运动参考和安全接口](motion-reference.md) · [共享制动实现](../src/rk_cameraman_sim/control/braking.py) · [键盘指令](../src/rk_cameraman_sim/viewer.py)
 
 ## 从外部代码接入
 

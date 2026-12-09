@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "controller": "V20 V3",
+  "control_revision": "33b6b12",
+  "conditions": {
+    "backend": "MuJoCo 3.3.7",
+    "world": "track",
+    "feedback": "IMU and encoders",
+    "hip_deg": 45,
+    "nominal_contact_friction": 0.65,
+    "physics_hz": 960,
+    "control_hz": 120,
+    "tested_linear_rate_m_s": [0.0, 3.0],
+    "tested_yaw_rate_at_3_m_s_rad_s": 0.35
+  },
+  "dwb": {
+    "frequency_hz": 20,
+    "sim_time_s": 1.7,
+    "acc_lim_x_m_s2": 0.74,
+    "decel_lim_x_m_s2": -0.74,
+    "acc_lim_theta_rad_s2": 1.5,
+    "decel_lim_theta_rad_s2": -1.5
+  },
+  "linear_steps": {
+    "columns": ["start_m_s", "goal_m_s", "actual_t90_s", "joint_settle_s"],
+    "rows": [
+      [0.0, 1.0, 1.425, 1.475],
+      [0.0, 2.0, 2.700, 2.767],
+      [0.0, 3.0, 3.950, 4.100],
+      [3.0, 2.0, 1.000, 1.000],
+      [3.0, 1.0, 1.342, 1.833]
+    ],
+    "settle_definition": "True speed and yaw rate stay within max(0.025 m/s, 5% of speed goal) and 0.03 rad/s for 0.50 s."
+  },
+  "safety_stop_reference": {
+    "stable_straight_initial_speed_m_s": 3.0,
+    "measured_stop_distance_m": 2.838,
+    "measured_settle_time_s": 2.558,
+    "stability_duration_s": 0.5,
+    "settled_linear_speed_tolerance_m_s": 0.025,
+    "known_out_of_envelope_friction": 0.20
+  },
+  "offline_longitudinal_fit": {
+    "use": "Descriptive fit for held targets. Keep installed DWB parameters for online sampling.",
+    "rising_rate_m_s2": 0.75,
+    "falling_rate_m_s2": 1.725,
+    "rising_delay_s": 0.275,
+    "falling_delay_s": 0.300,
+    "holdout_windows": 8,
+    "holdout_horizon_s": 1.7,
+    "native_xy_rmse_m": 0.3005,
+    "descriptive_fit_xy_rmse_m": 0.0482,
+    "historical_raw_dwb_periods": 416,
+    "historical_raw_native_velocity_rmse_m_s": 0.05320,
+    "historical_raw_rate_only_fit_velocity_rmse_m_s": 0.05714
+  }
+}
