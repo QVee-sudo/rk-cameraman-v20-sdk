@@ -44,6 +44,15 @@ class FollowOpenTests(unittest.TestCase):
         self.assertAlmostEqual(abs(data.geom("map_SightScreen").xmat[3]), 1.)
         self.assertEqual(mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "room_wall_left"), -1)
 
+    def test_box_fixture_adds_box_to_open_follow_world(self):
+        with TemporaryDirectory() as directory:
+            world = ET.parse(make_world("follow_room", "follow-box", directory)).find("worldbody")
+        box = world.find("./geom[@name='navigation_box']")
+        self.assertEqual(box.get("pos"), "5.5 0 .30")
+        self.assertEqual(box.get("group"), "5")
+        self.assertIsNotNone(world.find("./body[@name='follow_person']"))
+        self.assertIsNone(world.find("./geom[@name='room_wall_left']"))
+
     def test_route_is_float_triplets_with_a_monotonic_clock_from_zero(self):
         with TemporaryDirectory() as directory:
             path = Path(directory)/"route.json"

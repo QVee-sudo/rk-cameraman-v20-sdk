@@ -415,6 +415,12 @@ class AvoidanceCoordinator(Node):
             self.guide_status = "VISUAL_ALIGNMENT" if ready else "ALIGNMENT_WAIT_STOP"
             self.publish_guide()
             return
+        if self.visual_reference is not None:
+            # 视觉规划器已完成局部路径选择。协调器保留地图门控和最终速度裁决。
+            self.guide_path = self.path
+            self.guide_status = "REFERENCE_CLEAR"
+            self.publish_guide()
+            return
         if now-self.guide_at < .20:
             return
         self.guide_at = now

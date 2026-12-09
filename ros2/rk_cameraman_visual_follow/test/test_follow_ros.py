@@ -1,12 +1,25 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+import numpy as np
 from builtin_interfaces.msg import Time
 
+from rk_cameraman_nav2.local_path_guide import Grid
 from rk_cameraman_visual_follow.follow_intent import FollowIntent, FollowIntentController, FollowMode
+from rk_cameraman_visual_follow.follow_planner import FollowPlanner
 from rk_cameraman_visual_follow.follow_ros import ReferenceFrame, VisualReference, publish_reference
-from rk_cameraman_visual_follow.reference_path import ReferencePathSettings
+
+
+def make_reference(controller, speed):
+    reference = VisualReference.__new__(VisualReference)
+    reference.controller = controller
+    reference.planner = FollowPlanner()
+    reference.navigation_speed_m_s = speed
+    grid = Grid(np.zeros((60, 100), dtype=np.int16), (-3., -3.), .2)
+    reference.grid_at = Mock(return_value=grid)
+    reference.path_pub, reference.limit_pub, reference.log, reference.stream = (Mock() for _ in range(4))
+    return reference
 
 
 class FollowWireTests(unittest.TestCase):
@@ -30,11 +43,7 @@ class FollowWireTests(unittest.TestCase):
         limit_pub.publish.assert_not_called()
 
     def test_small_forward_variations_do_not_change_the_wire_limit(self):
-        reference = VisualReference.__new__(VisualReference)
-        reference.controller = Mock()
-        reference.path_settings = ReferencePathSettings()
-        reference.navigation_speed_m_s = 1.45
-        reference.path_pub, reference.limit_pub, reference.log, reference.stream = (Mock() for _ in range(4))
+        reference = make_reference(Mock(), 1.45)
         image = SimpleNamespace(header=SimpleNamespace(stamp=Time(sec=3)), width=320, height=240)
         frame = ReferenceFrame((0., 0., 0.), (190., 190., 160., 120.), None)
         target = SimpleNamespace(track_id=1, xyxy=(125., 40., 180., 140.))
@@ -45,13 +54,8 @@ class FollowWireTests(unittest.TestCase):
         self.assertEqual(reference.path_pub.publish.call_args.args[0].poses, [])
 
     def test_alignment_pairs_stationary_geometry_with_positive_system_limit(self):
-        reference = VisualReference.__new__(VisualReference)
-        reference.controller = Mock()
+        reference = make_reference(Mock(), .70)
         reference.controller.update.return_value = FollowIntent(FollowMode.TURN_ONLY, 0., .35, .30)
-        reference.path_settings = ReferencePathSettings()
-        reference.navigation_speed_m_s = .70
-        reference.path_pub, reference.limit_pub = Mock(), Mock()
-        reference.log, reference.stream = Mock(), Mock()
         time = Time(sec=3)
         image = SimpleNamespace(header=SimpleNamespace(stamp=time), width=320, height=240)
         target = SimpleNamespace(track_id=1, xyxy=(125., 40., 180., 140.))
@@ -71,11 +75,7 @@ class FollowWireTests(unittest.TestCase):
         reference.limit_pub.publish.assert_not_called()
 
     def test_search_and_unconfirmed_target_revoke_reference_and_recovery_reanchors(self):
-        reference = VisualReference.__new__(VisualReference)
-        reference.controller = FollowIntentController()
-        reference.path_settings = ReferencePathSettings()
-        reference.navigation_speed_m_s = 1.30
-        reference.path_pub, reference.limit_pub, reference.log, reference.stream = (Mock() for _ in range(4))
+        reference = make_reference(FollowIntentController(), 1.30)
         frame = ReferenceFrame((0., 0., 0.), (190., 190., 160., 120.), None, True)
         target = SimpleNamespace(track_id=1, xyxy=(145., 90., 170., 135.))
 
@@ -93,3 +93,27 @@ class FollowWireTests(unittest.TestCase):
         self.assertFalse(update(5, target, "TRACKING"))
         self.assertTrue(update(6, target, "TRACKING"))
         self.assertEqual(reference.limit_pub.publish.call_count, 2)
+
+    def test_costmap_must_be_fresh_and_no_newer_than_image(self):
+        reference = VisualReference.__new__(VisualReference)
+        reference.maps = {700_000_000: (4.3, "stale"), 800_000_000: (4.8, "current"),
+                          1_200_000_000: (4.9, "future")}
+        with patch("rk_cameraman_visual_follow.follow_ros.monotonic", return_value=5.):
+            self.assertEqual(reference.grid_at(Time(sec=1)), "current")
+            self.assertIsNone(reference.grid_at(Time(nanosec=750_000_000)))
+            self.assertIsNone(reference.grid_at(Time(sec=2)))
+
+    def test_missing_map_revokes_a_tracked_targets_path(self):
+        reference = make_reference(Mock(), .70)
+        reference.controller.update.return_value = FollowIntent(FollowMode.FOLLOW, .4)
+        image = SimpleNamespace(header=SimpleNamespace(stamp=Time(sec=3)), width=320, height=240)
+        frame = ReferenceFrame((0., 0., 0.), (190., 190., 160., 120.), None)
+        target = SimpleNamespace(track_id=1, xyxy=(125., 40., 180., 140.))
+        reference.update(image, target, (0., 0.), frame, True)
+        self.assertTrue(reference.path_pub.publish.call_args.args[0].poses)
+        reference.grid_at.return_value = None
+        image.header.stamp = Time(sec=4)
+        reference.update(image, target, (0., 0.), frame, True)
+        self.assertEqual(reference.path_pub.publish.call_args.args[0].poses, [])
+        self.assertEqual(reference.limit_pub.publish.call_count, 1)
+        self.assertEqual(reference.log.writerow.call_args.args[0][-1], "MAP_UNAVAILABLE")

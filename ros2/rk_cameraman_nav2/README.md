@@ -1,18 +1,21 @@
 # V20 ROS 2 跟拍轨迹联调
 
-算法节点发布参考路径。V20 根据固定深度、里程计和局部代价地图绕开障碍，再由 DWB、Collision Monitor 和指令时效检查生成最终底盘速度。
+算法节点发布参考路径。固定路径和 Mock 模式由导航包做局部绕行。视觉模式由视觉跟随包结合滚动代价地图选路。两种模式共用 DWB、Collision Monitor 和协调器。
 
 ```mermaid
 flowchart LR
     RGB["云台 RGB"] --> App["上层跟拍算法"]
     Odom["估计里程计与 TF"] --> App
-    App -->|"nav_msgs/Path"| Guide["局部引导与 DWB"]
+    App -->|"路径与限速"| Intake["协调器提交 FollowPath"]
     Depth["机身固定深度"] --> Map["滚动代价地图"]
     Odom --> Map
-    Map --> Guide
-    Guide --> Monitor["Collision Monitor 与时效检查"]
+    Map --> App
+    Map --> DWB["Nav2 DWB"]
+    Intake --> DWB
+    DWB --> Monitor["Collision Monitor"]
     Depth --> Monitor
-    Monitor -->|"/avoidance/motion_command"| Control["V20 底盘控制"]
+    Monitor --> Gate["协调器检查时效并裁决"]
+    Gate -->|"/avoidance/motion_command"| Control["V20 底盘控制"]
 ```
 
 ## 安装与启动
@@ -65,7 +68,7 @@ ros2 run rk_cameraman_nav2 reference_path_publisher --goal-x 12
 | `/avoidance/motion_command` | `rk_cameraman_interfaces/MotionCommand` | 发给底盘的最终裁决。线速度 m/s、角速度 rad/s，附仿真时戳、发布顺序、来源、有效性、停车等级及原因 |
 | `/cmd_vel` | `geometry_msgs/Twist` | 最终速度的兼容输出，供录包和上层订阅反馈 |
 
-用 `reference:=visual` 启用路径与视觉限速配对模式。上游同时向 `/avoidance/reference_speed_limit` 发布 `nav2_msgs/SpeedLimit`。两条消息共用同一个递增的 `odom` 头部时戳，限速为正值 m/s，`percentage=false`。空路径表示停止，包括跟随丢失。缺少同拍限速、限速失效或超时也进入停止状态。
+用 `reference:=visual` 接收视觉规划器已选好的局部路径。协调器校验滚动地图时效后原样提交路径。上游同时向 `/avoidance/reference_speed_limit` 发布 `nav2_msgs/SpeedLimit`。两条消息共用同一个递增的 `odom` 头部时戳，限速为正值 m/s，`percentage=false`。失锁、地图过期或规划无解时发送空路径请求停车。缺少同拍限速、限速失效或超时也进入停止状态。
 
 原地对正在当前轮轴中心发送两个同位置的平面位姿，第一个是现有朝向，第二个是期望朝向，配套正限速取系统前进上限以保留偏航速度范围。车速降到 0.08 m/s 以内后，DWB 的 `Align` 候选只采样偏航，碰撞过滤和最终指令时效仍生效。安全监督器在对正期间将线速度保持为零。DWB 对足迹扫掠的未知区仍按不可通行处理。
 
@@ -75,7 +78,9 @@ ros2 run rk_cameraman_nav2 reference_path_publisher --goal-x 12
 
 导航启动时，仿真桥只接收裁决消息。独立启动仿真桥可用 `--command-source twist` 接收手动速度。导航裁决端在常规停车和原地旋转时可明确解除自身的安全停车。路径和限速未配对、速度超过当前净空上限时执行受控停车。净空不足、碰撞监控介入或感知失效时发出快速停车。输入缺失、倒序或超时后桥保持零速，已激活的安全停车等待同一裁决端发送新鲜的解除消息。
 
-高速视觉跟随时，如果已提交路径的剩余长度接近 DWB 的预测距离，协调器可以提前提交已通过局部引导的新路径。提前换路仍要求同拍限速和有效里程计，最低间隔为 0.20 s。绕障和原地对正沿用原有换路规则。
+高速视觉跟随时，如果已提交路径的剩余长度接近 DWB 的预测距离，协调器可以提前提交新路径。提前换路仍要求同拍限速和有效里程计，最低间隔为 0.20 s。原地对正单独使用偏航控制器。
+
+Collision Monitor 使用深度回波拦截当前速度。协调器另行检查深度与障碍点云、TF、里程计、路径和指令的时效，控制最终下发的速度及停车等级。点云中断时，滚动地图中的历史障碍仍可留存，协调器按输入过期停车。
 
 发布参考路径时使用 Reliable。深度和 RGB 示例接收端可使用 Best Effort，代价地图订阅可使用 Transient Local 获取最新快照。
 

@@ -34,7 +34,8 @@ def setup(context):
     if manual and route:
         raise ValueError("人物遥控和脚本路线只能选择一种")
     if not manual and not route:
-        route = str(share/"config/open_follow_route.json")
+        route_name = "box_follow_route.json" if get("scene") == "follow-box" else "open_follow_route.json"
+        route = str(share/"config"/route_name)
     nav_speed = float(get("max_speed") or ("1.45" if manual else ".65"))
     vision_speed = float(get("follow_speed") or (str(nav_speed) if manual else ".60"))
     if not .2 <= nav_speed <= 3. or not 0. < vision_speed <= MAX_VISUAL_SPEED_M_S:
@@ -65,6 +66,8 @@ def setup(context):
         "--navigation-speed", str(nav_speed), "--target-height-fraction", str(target_height),
         "--scale-metric", get("scale_metric"), "--loss-strategy", get("loss_strategy"),
     ]
+    if get("scene") == "follow-box":
+        follow_args.append("--stop-corridor-clearance")
     if manual:
         follow_args.extend(["--single-person-reacquire", "--scale-rate-gain", "1.5"])
     follow = Node(package=PACKAGE, executable="visual_gimbal_tracker", output="log", arguments=follow_args)
@@ -74,7 +77,7 @@ def setup(context):
             raise RuntimeError(f"视觉跟踪进程异常退出，退出码 {event.returncode}")
         return []
 
-    actions = [LogInfo(msg=f"F2 验收输出目录 {output}"), simulation,
+    actions = [LogInfo(msg=f"视觉跟随输出目录 {output}"), simulation,
                RegisterEventHandler(OnProcessExit(target_action=follow, on_exit=on_exit)), follow]
     if manual:
         panel = Node(package=PACKAGE, executable="person_teleop", output="log",
@@ -101,7 +104,8 @@ def generate_launch_description():
         DeclareLaunchArgument("model", description="现有 YOLOv6n ONNX 文件"),
         DeclareLaunchArgument("tracker_root", description="SparseTrack 运行时目录"),
         DeclareLaunchArgument("person_route", default_value="", description="覆盖人物路线的 JSON"),
-        DeclareLaunchArgument("scene", default_value="follow-open", choices=("follow-open", "follow-sight")),
+        DeclareLaunchArgument("scene", default_value="follow-open",
+                              choices=("follow-open", "follow-sight", "follow-box")),
         DeclareLaunchArgument("manual_person", default_value="false", choices=("false", "true")),
         DeclareLaunchArgument("person_speed", default_value=".50", description="人物遥控初始速度，m/s"),
         DeclareLaunchArgument("record_bag", default_value="false", choices=("false", "true")),

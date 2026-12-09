@@ -41,7 +41,7 @@ from rk_cameraman_nav2.velocity_safety import InputTimeouts, PACE_LIMITS, comman
 GIMBAL_FRAME = "gimbal_rgb_optical"
 GIMBAL_JOINTS = ("gimbal_yaw_joint", "gimbal_pitch_joint")
 GIMBAL_COMMAND_MAX_AGE_NS = 350_000_000
-MANUAL_SCENES = ("follow-open", "follow-sight")
+MANUAL_SCENES = ("follow-open", "follow-sight", "follow-box")
 
 
 def read_person_route(path):
@@ -85,13 +85,13 @@ def make_world(world, scene, directory):
     ET.SubElement(base, "camera", name="navigation_depth",
                   pos=" ".join(map(str, CAMERA_POSITION)), xyaxes=" ".join(map(str, xyaxes)),
                   fovy=str(FOV_Y_DEG))
-    if scene == "box":
+    if scene in ("box", "follow-box"):
         ET.SubElement(worldbody, "geom", name="navigation_box", type="box", group="5",
                       pos="5.5 0 .30", size=".25 .30 .30", rgba=".75 .42 .20 1")
     elif scene == "wall":
         ET.SubElement(worldbody, "geom", name="navigation_wall", type="box", group="5",
                       pos="6 0 .35", size=".05 1 .35", rgba=".75 .42 .20 1")
-    elif scene in MANUAL_SCENES:
+    if scene in MANUAL_SCENES:
         for geom in worldbody.findall("geom"):
             if geom.get("name", "").startswith("room_"):
                 worldbody.remove(geom)
@@ -358,7 +358,7 @@ def main():
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args(remove_ros_args()[1:])
     if args.manual_person and args.scene not in MANUAL_SCENES:
-        parser.error("--manual-person 仅支持 follow-open 或 follow-sight")
+        parser.error("--manual-person 仅支持 follow-open、follow-sight 或 follow-box")
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     stopping = False
 

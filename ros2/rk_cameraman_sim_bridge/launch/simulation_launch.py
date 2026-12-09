@@ -19,7 +19,7 @@ from rk_cameraman_nav2.bringup import (
     log_directory, navigation_limits, navigation_nodes, rviz_node, shutdown_on_exit,
 )
 
-MANUAL_SCENES = ('follow-open', 'follow-sight')
+MANUAL_SCENES = ('follow-open', 'follow-sight', 'follow-box')
 FOLLOW_SCENES = ('follow-room', *MANUAL_SCENES)
 SCENES = ('flat', 'box', 'wall', *FOLLOW_SCENES)
 BOOLEAN_CHOICES = ('false', 'true')
@@ -63,7 +63,7 @@ def _setup(context):
     manual_person = value('manual_person') == 'true'
     if manual_person:
         if scene not in MANUAL_SCENES or value('person_route'):
-            raise ValueError('人物遥控仅支持未指定脚本路线的 follow-open 或 follow-sight')
+            raise ValueError('人物遥控须使用未指定脚本路线的 follow-open、follow-sight 或 follow-box')
         bridge_args.append('--manual-person')
     if value('person_route'):
         bridge_args.extend(['--person-route', value('person_route')])
@@ -76,7 +76,8 @@ def _setup(context):
                   arguments=bridge_args, output='log')
     processes = navigation_nodes(
         output, speed, depth_range, reference=reference, dynamic_stop=dynamic_stop,
-        diagnostic_candidates=value('diagnostic_candidates') == 'true', stop_corridor_clearance=scene == 'box',
+        diagnostic_candidates=value('diagnostic_candidates') == 'true',
+        stop_corridor_clearance=scene in ('box', 'follow-box'),
     )
     actions = [
         SetEnvironmentVariable('ROS_DOMAIN_ID', domain),

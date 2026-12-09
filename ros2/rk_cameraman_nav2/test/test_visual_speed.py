@@ -28,6 +28,20 @@ def forward_path(start, end):
 
 
 class VisualSpeedTests(unittest.TestCase):
+    def test_visual_guide_only_relays_upstream_path(self):
+        path = forward_path(0., 2.)
+        coordinator = SimpleNamespace(path=path, pose_xy=(0., 0.), map=object(),
+                                      map_at=1., alignment=None, visual_reference=VisualReferenceLease(),
+                                      publish_guide=Mock())
+        with patch.object(navigation, "local_guide") as guide:
+            AvoidanceCoordinator.update_guide(coordinator, 1.1)
+        guide.assert_not_called()
+        self.assertIs(coordinator.guide_path, path)
+        coordinator.publish_guide.assert_called_once()
+        AvoidanceCoordinator.update_guide(coordinator, 1.7)
+        self.assertIsNone(coordinator.guide_path)
+        self.assertEqual(coordinator.guide_status, "MAP_UNAVAILABLE")
+
     def test_high_speed_refresh_only_when_new_clear_path_restores_preview(self):
         for start, end, cap, elapsed, mode, pending, expected in (
             (1., 6.9, 2.99, .25, "REFERENCE_CLEAR", None, True),

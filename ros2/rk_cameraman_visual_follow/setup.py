@@ -15,7 +15,7 @@ setup(
         ("share/ament_index/resource_index/packages", [f"resource/{package_name}"]),
         (f"share/{package_name}", ["package.xml"]),
         (f"share/{package_name}/launch", ["launch/visual_follow.launch.py", "launch/record_acceptance.launch.py"]),
-        (f"share/{package_name}/config", ["config/open_follow_route.json"]),
+        (f"share/{package_name}/config", ["config/open_follow_route.json", "config/box_follow_route.json"]),
         (f"share/{package_name}/rviz", ["rviz/visual_follow.rviz"]),
     ],
     install_requires=["setuptools"],
