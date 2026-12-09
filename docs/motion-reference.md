@@ -40,7 +40,7 @@ with Simulation("track") as sim:
 
 ## ROS 2 与 DWB
 
-集成启动入口使用 `/avoidance/motion_command`，类型为 `rk_cameraman_interfaces/msg/MotionCommand`。协调器将最终速度目标、来源、裁决、发送时刻和序号写在同一个消息中。`/cmd_vel` 仍发布兼容的数值输出。独立遥控桥可显式选用 Twist 入口。导航入口由安全裁决者独占运动消息发布权。
+集成启动入口使用 `/avoidance/motion_command`，类型为 `rk_cameraman_interfaces/msg/MotionCommand`。协调器将最终速度目标、来源、裁决、发送时刻和序号写在同一个消息中。默认导航启动配置只由协调器发布这一话题。`/cmd_vel` 提供兼容的数值输出，独立遥控桥可显式选用 Twist 入口。
 
 DWB 保持 20 Hz、纵向参数 `+0.74/−0.74 m/s²` 和 1.7 s 预测时域。加减速参数用于估计候选和前向积分。底盘实际制动会受到俯仰建立、前馈、转向和滑移影响。评估动态响应时，分别使用普通恒目标模型、连续 20 Hz 重放和独立的安全停车包络。离线标定的纵向延迟模型改善了恒指令预测，直接替换为拟合斜率会使逐拍回放误差增大。 [已测能力模型](motion-response-model.json) · [ROS 2 启动与话题](../ros2/rk_cameraman_nav2/README.md)
 
