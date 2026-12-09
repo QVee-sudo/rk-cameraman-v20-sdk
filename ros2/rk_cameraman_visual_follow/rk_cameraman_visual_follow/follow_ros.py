@@ -20,7 +20,7 @@ from tf2_ros import Buffer, TransformException, TransformListener
 from rk_cameraman_nav2.local_path_guide import Grid
 from rk_cameraman_nav2.velocity_safety import corridor_guide_clearance_m
 
-from .follow_intent import FollowIntentController
+from .follow_intent import FollowIntentController, FollowMode
 from .follow_planner import FollowPlanner
 
 
@@ -53,6 +53,7 @@ class VisualReference:
         self.controller = FollowIntentController(settings)
         self.planner = FollowPlanner(path_settings, clearance=corridor_guide_clearance_m(navigation_speed_m_s))
         self.navigation_speed_m_s = navigation_speed_m_s
+        self.held_speed_cap = 0.
         self.buffer = Buffer(cache_time=Duration(seconds=1.))
         self.listener = TransformListener(self.buffer, node)
         self.intrinsics = {}
@@ -81,6 +82,7 @@ class VisualReference:
     def reset(self):
         self.controller.reset()
         self.planner.reset()
+        self.held_speed_cap = 0.
         self.intrinsics.clear()
         self.poses.clear()
         self.maps.clear()
@@ -141,6 +143,14 @@ class VisualReference:
     def update(self, image, target, angles, frame, frame_fresh, *, bearing_rad=None, target_status=""):
         stamp = image.header.stamp
         time_s = stamp.sec+stamp.nanosec/1e9
+        grid = self.grid_at(stamp) if frame_fresh and frame is not None else None
+        previous_cap, self.held_speed_cap = self.held_speed_cap, 0.
+        if target_status == "COASTING" and target is None and previous_cap > 0. and grid is not None:
+            # 保留上一条真实观测的路径和限速，不刷新时戳或积分。连续失锁仍在下一拍撤销。
+            self.log.writerow((time_s, "FOLLOW", "SHORT_GAP", "", "", "", "", *angles, previous_cap, 0.,
+                               0., 0, None, None, None, None, target_status, "REFERENCE_HELD"))
+            self.stream.flush()
+            return
         if frame_fresh and frame is not None:
             intent = self.controller.update(time_s, target.xyxy if target else None, (image.width, image.height),
                                             bearing_rad, gimbal_yaw_rad=angles[0])
@@ -150,7 +160,7 @@ class VisualReference:
                 ratio = self.navigation_speed_m_s/intent.speed_m_s
                 nav_intent = replace(intent, speed_m_s=self.navigation_speed_m_s,
                                      yaw_rate_rad_s=ratio*intent.yaw_rate_rad_s)
-            guidance, path = self.planner.plan(frame.pose, nav_intent, self.grid_at(stamp))
+            guidance, path = self.planner.plan(frame.pose, nav_intent, grid)
             # 向下量化到 cm/s，防止满速时微小视线变化反复让上一拍 DWB 指令越限。
             speed_cap = math.floor(nav_intent.speed_m_s*100.+1e-9)/100. if path else 0.
             # 原地对正没有线速度。导航凭静止路径限制采样，正限速保留偏航权限。
@@ -158,6 +168,9 @@ class VisualReference:
                 speed_cap = self.navigation_speed_m_s
             if speed_cap == 0.:
                 path = ()
+            if (guidance == "REFERENCE_CLEAR" and target is not None and intent.mode == FollowMode.FOLLOW
+                    and bearing_rad is not None and abs(bearing_rad) <= self.controller.settings.alignment_margin_rad):
+                self.held_speed_cap = speed_cap
             metrics = (intent.mode.value, intent.reason, target.track_id if target else "",
                        intent.height_fraction, intent.filtered_height_fraction, intent.bearing_rad, *angles,
                        intent.speed_m_s, intent.yaw_rate_rad_s)

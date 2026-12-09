@@ -40,7 +40,7 @@ class TrackingTimeTests(unittest.TestCase):
         self.node.servo.update.assert_called_once_with(.2, None, (2, 2), (.1, .0))
 
     def test_f2_scan_requires_same_frame_stationary_odometry(self):
-        self.node.reference = Mock()
+        self.node.reference = Mock(held_speed_cap=0.)
         self.node.status = Mock()
         self.node.detector.target.status = "CONFIRMING"
         for still in (False, True):
@@ -53,12 +53,12 @@ class TrackingTimeTests(unittest.TestCase):
             self.assertEqual(self.node.reference.update.call_args.kwargs["target_status"], "CONFIRMING")
 
     def test_f2_stale_inference_cannot_replace_confirmed_identity(self):
-        self.node.reference = Mock()
+        self.node.reference = Mock(held_speed_cap=0.)
         self.node.reference.frame_at.return_value = SimpleNamespace(base_is_still=True)
         self.node.status = Mock()
         self.node.detector.target.track_id = 3
 
-        def observe(_rgb, *, frame):
+        def observe(_rgb, *, frame, allow_coast):
             self.node.detector.target.track_id = 4
             return SimpleNamespace(track_id=4)
 
@@ -71,7 +71,7 @@ class TrackingTimeTests(unittest.TestCase):
         self.assertIsNone(self.node.reference.update.call_args.args[1])
 
     def test_f2_associates_with_same_frame_calibration_and_stops_without_it(self):
-        self.node.reference = Mock()
+        self.node.reference = Mock(held_speed_cap=0.)
         self.node.status = Mock()
         self.node.detector.target.status = "LOST"
         camera = SimpleNamespace(base_is_still=False)

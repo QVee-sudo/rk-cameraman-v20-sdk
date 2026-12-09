@@ -48,23 +48,45 @@ class TargetLock:
         self._confirmation = self._last_observed = self.candidate_id = None
         self.candidate_frames = self._bridge_frames = 0
 
-    def select(self, tracks, boxes=(), scores=()):
+    def select(self, tracks, boxes=(), scores=(), *, allow_coast=False):
         if self.confirm_recovered and self._recovering:
             return self._confirm(tracks, scores)
+        if self.status == "COASTING":
+            same = next((item for item in tracks if item.track_id == self.track_id), None)
+            if same is None or same.confidence < .60 or not self._continuous(same, self._last_observed):
+                self.interrupt()
+                return self._confirm(tracks, scores)
         tracked = self._select_track(tracks)
         if tracked is not None:
             self._last_observed = tracked
             self._bridge_frames = 0
             self.status = "TRACKING"
             return tracked
-        bridged = self._bridge(tracks, boxes, scores)
-        if bridged is not None:
+        candidate = self._bridge_candidate(tracks, boxes, scores)
+        if candidate is not None and self._bridge_frames < 3:
+            self._bridge_frames += 1
+            self._last_observed = candidate
             self.status = "TRACKING"
-        elif self.confirm_recovered and self.track_id is not None:
+            return candidate
+        if (self.confirm_recovered and allow_coast and self.status == "TRACKING"
+                and self._last_observed is not None and self._last_observed.confidence >= .60
+                and (candidate is not None or (len(tracks) == 0 and len(boxes) == 0))):
+            # 只允许一拍短缺观测，不向外发送上一拍的人员框。
+            self.status = "COASTING"
+            return None
+        if self.confirm_recovered and self.track_id is not None:
             self.interrupt()
         else:
+            self._last_observed = None
             self.status = "LOST" if self.track_id is not None else "UNLOCKED"
-        return bridged
+        return None
+
+    @staticmethod
+    def _continuous(candidate, previous):
+        height = candidate.xyxy[3]-candidate.xyxy[1]
+        last_height = previous.xyxy[3]-previous.xyxy[1]
+        return (.70*last_height <= height <= last_height/.70
+                and math.dist(candidate.center, previous.center) <= .45*min(height, last_height))
 
     def _confirm(self, tracks, scores):
         candidate = tracks[0] if len(tracks) == 1 else None
@@ -74,12 +96,8 @@ class TargetLock:
             self.interrupt()
             return None
         previous = self._confirmation
-        continuous = False
-        if previous is not None and previous.track_id == candidate.track_id:
-            height = candidate.xyxy[3]-candidate.xyxy[1]
-            prior_height = previous.xyxy[3]-previous.xyxy[1]
-            continuous = (.70*prior_height <= height <= prior_height/.70
-                          and math.dist(candidate.center, previous.center) <= .45*min(height, prior_height))
+        continuous = (previous is not None and previous.track_id == candidate.track_id
+                      and self._continuous(candidate, previous))
         self._confirmation = candidate
         self.candidate_frames = self.candidate_frames+1 if continuous else 1
         self.status = "CONFIRMING"
@@ -92,27 +110,19 @@ class TargetLock:
         self.status = "TRACKING"
         return candidate
 
-    def _bridge(self, tracks, boxes, scores):
-        previous, self._last_observed = self._last_observed, None
+    def _bridge_candidate(self, tracks, boxes, scores):
+        previous = self._last_observed
         if (not self.single_person_reacquire or previous is None or len(tracks) > 1
-                or len(boxes) != 1 or len(scores) != 1 or self._bridge_frames >= 3):
+                or len(boxes) != 1 or len(scores) != 1):
             return None
         box = tuple(map(float, boxes[0]))
         confidence = float(scores[0])
-        height = box[3]-box[1]
-        old_height = previous.xyxy[3]-previous.xyxy[1]
         if not all(map(math.isfinite, (*box, confidence))) or confidence < .70 or box[0] >= box[2]:
-            return None
-        if not .70*old_height <= height <= old_height/.70:
             return None
         observed = TrackedPerson(previous.track_id, confidence, box)
         # 单人仿真中用当前唯一高置信框覆盖短时关联中断。
         # 按相邻框高度约束位移，人物转向导致框宽变化时也可保持连续。
-        if math.dist(observed.center, previous.center) > .45*min(height, old_height):
-            return None
-        self._bridge_frames += 1
-        self._last_observed = observed
-        return observed
+        return observed if self._continuous(observed, previous) else None
 
     def _select_track(self, tracks):
         if self.track_id is None and len(tracks) == 1:
@@ -222,10 +232,10 @@ class PersonTracker:
         compensated_centers = np.column_stack((cx-fx*bearing, cy-fy*elevation))
         return boxes+np.tile(compensated_centers-centers, (1, 2))
 
-    def update(self, rgb, *, frame=None):
+    def update(self, rgb, *, frame=None, allow_coast=False):
         boxes, scores = detect_people(self.cv2, self.net, rgb)
         if frame is not None:
-            return self._update_compensated(boxes, scores, frame)
+            return self._update_compensated(boxes, scores, frame, allow_coast=allow_coast)
         active = self.tracker.update(boxes, scores)
         height, width = rgb.shape[:2]
         tracks = []
@@ -236,7 +246,7 @@ class PersonTracker:
                     tracks.append(TrackedPerson(int(track.track_id), float(track.score), tuple(map(float, box))))
         return self.target.select(tracks, boxes, scores)
 
-    def _update_compensated(self, boxes, scores, frame):
+    def _update_compensated(self, boxes, scores, frame, *, allow_coast=False):
         association = self._compensate_rotation(boxes, frame)
         active = self.tracker.update(association, scores)
         matches = {}
@@ -253,7 +263,7 @@ class PersonTracker:
                 matches.setdefault(nearest[0], []).append(track)
         tracks = [TrackedPerson(int(matched[0].track_id), float(scores[index]), tuple(association[index]))
                   for index, matched in matches.items() if len(matched) == 1]
-        target = self.target.select(tracks, association, scores)
+        target = self.target.select(tracks, association, scores, allow_coast=allow_coast)
         if target is None:
             return None
         # 对外使用真正的本帧检测框，视觉尺度和云台误差均在原始图像坐标系计算。

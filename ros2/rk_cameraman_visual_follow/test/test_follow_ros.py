@@ -16,6 +16,7 @@ def make_reference(controller, speed):
     reference.controller = controller
     reference.planner = FollowPlanner()
     reference.navigation_speed_m_s = speed
+    reference.held_speed_cap = 0.
     grid = Grid(np.zeros((60, 100), dtype=np.int16), (-3., -3.), .2)
     reference.grid_at = Mock(return_value=grid)
     reference.path_pub, reference.limit_pub, reference.log, reference.stream = (Mock() for _ in range(4))
@@ -23,6 +24,37 @@ def make_reference(controller, speed):
 
 
 class FollowWireTests(unittest.TestCase):
+    def test_short_gap_holds_previous_wire_timestamp_and_consecutive_loss_stops(self):
+        reference = make_reference(FollowIntentController(), 1.30)
+        pose = ReferenceFrame((0., 0., 0.), (190., 190., 160., 120.), None)
+        person = SimpleNamespace(track_id=1, confidence=.90, xyxy=(143., 82., 173., 120.))
+
+        def frame(tick, target, status):
+            image = SimpleNamespace(header=SimpleNamespace(stamp=Time(nanosec=tick*200_000_000)),
+                                    width=320, height=240)
+            reference.update(image, target, (0., 0.), pose, True,
+                             bearing_rad=0. if target else None, target_status=status)
+        frame(1, person, "TRACKING")
+        frame(2, person, "TRACKING")
+        stamp = reference.path_pub.publish.call_args.args[0].header.stamp
+        count = reference.path_pub.publish.call_count
+        self.assertTrue(reference.path_pub.publish.call_args.args[0].poses)
+        frame(3, None, "COASTING")
+        self.assertEqual(reference.path_pub.publish.call_count, count)
+        self.assertEqual(reference.limit_pub.publish.call_args.args[0].header.stamp, stamp)
+        frame(4, None, "LOST")
+        self.assertEqual(reference.path_pub.publish.call_args.args[0].poses, [])
+
+    def test_short_gap_revokes_if_map_is_unavailable(self):
+        reference = make_reference(FollowIntentController(), 1.30)
+        reference.held_speed_cap = 1.
+        reference.grid_at.return_value = None
+        pose = ReferenceFrame((0., 0., 0.), (190., 190., 160., 120.), None)
+        image = SimpleNamespace(header=SimpleNamespace(stamp=Time(sec=3)), width=320, height=240)
+        reference.update(image, None, (0., 0.), pose, True, target_status="COASTING")
+        self.assertFalse(reference.path_pub.publish.call_args.args[0].poses)
+        self.assertEqual(reference.held_speed_cap, 0.)
+
     def test_positive_reference_pairs_path_with_absolute_speed(self):
         path_pub, limit_pub = Mock(), Mock()
         stamp = Time(sec=3, nanosec=42)

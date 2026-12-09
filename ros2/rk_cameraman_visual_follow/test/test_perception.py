@@ -10,6 +10,38 @@ from rk_cameraman_visual_follow.perception import PersonTracker, TargetLock, Tra
 
 
 class TargetLockTests(unittest.TestCase):
+    def test_short_missing_frame_preserves_id_but_a_second_miss_requires_confirmation(self):
+        person = TrackedPerson(4, .91, (80., 20., 160., 180.))
+        target = TargetLock(confirm_recovered=True)
+        self.assertEqual(target.select([person]), person)
+        self.assertIsNone(target.select([], allow_coast=True))
+        self.assertEqual(target.status, "COASTING")
+        self.assertEqual(target.select([person]), person)
+        self.assertIsNone(target.select([], allow_coast=True))
+        self.assertIsNone(target.select([], allow_coast=True))
+        self.assertEqual(target.status, "LOST")
+        self.assertIsNone(target.select([person]))
+        self.assertEqual(target.status, "CONFIRMING")
+
+    def test_coast_does_not_accept_a_different_visible_target(self):
+        person = TrackedPerson(4, .91, (80., 20., 160., 180.))
+        other = TrackedPerson(6, .91, (220., 20., 300., 180.))
+        target = TargetLock(single_person_reacquire=True, confirm_recovered=True)
+        self.assertEqual(target.select([person]), person)
+        self.assertIsNone(target.select([other], [other.xyxy], [.91], allow_coast=True))
+        self.assertEqual(target.status, "LOST")
+        self.assertEqual(target.track_id, 4)
+
+    def test_a_short_track_gap_with_a_consistent_raw_box_preserves_only_the_lease(self):
+        person = TrackedPerson(4, .91, (80., 20., 160., 180.))
+        target = TargetLock(single_person_reacquire=True, confirm_recovered=True)
+        target.select([person])
+        for _ in range(3):
+            self.assertEqual(target.select([], [person.xyxy], [.91]), person)
+        self.assertIsNone(target.select([], [person.xyxy], [.91], allow_coast=True))
+        self.assertEqual(target.status, "COASTING")
+        self.assertEqual(target.select([person]), person)
+
     def test_requires_one_candidate_then_keeps_original_id_across_loss(self):
         original = TrackedPerson(4, .91, (80., 20., 160., 180.))
         other = TrackedPerson(7, .94, (20., 30., 70., 155.))

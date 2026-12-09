@@ -125,7 +125,7 @@ class VisualGimbalTracker(Node):
         angles = self.joint_frames[key]
         confirmed_id = self.detector.target.track_id if self.reference is not None else None
         if frame is not None:
-            target = self.detector.update(rgb, frame=frame)
+            target = self.detector.update(rgb, frame=frame, allow_coast=self.reference.held_speed_cap > 0.)
         elif self.reference is None:
             target = self.detector.update(rgb)
         else:
@@ -142,8 +142,9 @@ class VisualGimbalTracker(Node):
             else:
                 if target is not None and frame is not None:
                     bearing = bearing_from_box(target.xyxy, frame.intrinsics, frame.base_from_optical)
+                search = self.detector.target.status != "COASTING" and bool(frame and frame.base_is_still)
                 result = self.servo.update(key/NANOSECONDS, center, (image.width, image.height), angles,
-                                           target_bearing_rad=bearing, search_allowed=bool(frame and frame.base_is_still))
+                                           target_bearing_rad=bearing, search_allowed=search)
             if not self.observe_only:
                 msg = JointTrajectory(joint_names=list(JOINTS))
                 msg.header.stamp = image.header.stamp
