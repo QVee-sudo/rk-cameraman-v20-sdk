@@ -1,5 +1,5 @@
 """从二维人物框和底盘系视线计算跟随意图。"""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 import math
 
@@ -11,6 +11,9 @@ MAX_VISUAL_SPEED_M_S = 3.5
 TURN_LOOKAHEAD_S = .30
 MAX_BEARING_LEAD_RAD = .15
 GIMBAL_NEAR_STOP_RAD = .32
+HOLD_ALIGN_ENTER_RAD = .12
+HOLD_ALIGN_EXIT_RAD = .07
+HOLD_ALIGN_OUTWARD_RAD_S = .25
 
 
 def bearing_from_box(box_xyxy, intrinsics, base_from_optical):
@@ -68,6 +71,9 @@ class FollowIntentSettings:
     alignment_margin_rad: float = .24
     align_release_rad: float = .14
     scale_metric: str = "area"
+    loss_grace_s: float = 0.
+    confirmation_frames: int = 2
+    early_alignment: bool = False
 
     def __post_init__(self):
         positive = (self.size_gain_m_s, self.max_speed_m_s, self.filter_tau_s,
@@ -83,6 +89,8 @@ class FollowIntentSettings:
                 or not 0. <= self.bearing_deadband_rad < self.turn_only_rad < math.pi/2
                 or not 0. <= self.bearing_hysteresis_rad < self.turn_only_rad-self.bearing_deadband_rad
                 or not self.bearing_deadband_rad < self.align_release_rad < self.alignment_margin_rad < math.pi/2
+                or not 0. <= self.loss_grace_s <= .20
+                or type(self.confirmation_frames) is not int or self.confirmation_frames < 2
                 or self.scale_metric not in ("area", "height")):
             raise ValueError("视觉尺度、滤波或速度参数无效")
 
@@ -96,6 +104,7 @@ class FollowIntentController:
 
     def reset(self):
         self._time_s = None
+        self._last_valid_s = None
         self._raw_bearing = None
         self._valid_frames = 0
         self._size_integral = 0.
@@ -111,13 +120,18 @@ class FollowIntentController:
         """bearing_rad 为已补偿的前半平面底盘视线角，左正右负。"""
         if not math.isfinite(time_s) or time_s < 0.:
             raise ValueError("视觉帧时间无效")
-        if box_xyxy is None:
-            return self._stop(time_s, "TARGET_LOST")
+        settings = self.settings
         if self._time_s is not None:
             if time_s < self._time_s or time_s-self._time_s > .60:
                 self.reset()
-            elif time_s == self._time_s:
+            elif time_s == self._time_s and box_xyxy is not None:
                 return self._last
+        if box_xyxy is None:
+            if (self._valid_frames >= settings.confirmation_frames and self._last_valid_s is not None
+                    and 0. < time_s-self._last_valid_s <= settings.loss_grace_s+1e-9):
+                # 适配器仅保留尚未过期的上一条参考，不给失效观测续期。
+                return replace(self._last, reason="TARGET_GAP")
+            return self._stop(time_s, "TARGET_LOST")
 
         width, height = image_size
         left, top, right, bottom = box_xyxy
@@ -125,10 +139,20 @@ class FollowIntentController:
         if (not all(map(math.isfinite, values))
                 or not 0. <= left < right <= width or not 0. <= top < bottom <= height):
             return self._stop(time_s, "INVALID_IMAGE_GEOMETRY")
-        settings = self.settings
         using_area = settings.scale_metric == "area"
-        if top < 1. or bottom > height-1. or (using_area and (left < 1. or right > width-1.)):
+        horizontal_clip = left < 1. or right > width-1.
+        if top < 1. or bottom > height-1. or (using_area and horizontal_clip):
             # 边缘裁切缩小可见面积，避免将截断误判为目标远离。
+            if (settings.early_alignment and horizontal_clip and self._valid_frames >= settings.confirmation_frames
+                    and bearing_rad is not None and settings.alignment_margin_rad <= abs(bearing_rad) < math.pi/2):
+                steer = math.copysign(min(settings.max_yaw_rate_rad_s, settings.yaw_gain_s_inv*abs(bearing_rad)),
+                                      bearing_rad)
+                self._time_s = self._last_valid_s = time_s
+                self._raw_bearing = bearing_rad
+                self._size_integral = 0.
+                self._last = FollowIntent(FollowMode.TURN_ONLY, yaw_rate_rad_s=steer,
+                                          bearing_rad=bearing_rad, reason="BOX_CLIPPED_ALIGNMENT")
+                return self._last
             return self._stop(time_s, "BOX_CLIPPED")
         if bearing_rad is None or not -math.pi/2 < bearing_rad < math.pi/2:
             return self._stop(time_s, "INVALID_BEARING")
@@ -157,13 +181,13 @@ class FollowIntentController:
             filtered_control_height = filtered_height
             previous_control_scale = previous.filtered_height_fraction
             filtered_control_scale = filtered_height
-        self._time_s = time_s
+        self._time_s = self._last_valid_s = time_s
         previous_raw, self._raw_bearing = self._raw_bearing, raw_bearing
-        self._valid_frames = min(self._valid_frames+1, 2)
+        self._valid_frames = min(self._valid_frames+1, settings.confirmation_frames)
 
         speed = yaw_rate = 0.
         mode, reason = FollowMode.STOP, "ACQUIRING"
-        if self._valid_frames >= 2:
+        if self._valid_frames >= settings.confirmation_frames:
             turn_threshold = settings.turn_only_rad
             if previous.mode == FollowMode.TURN_ONLY:
                 turn_threshold = min(settings.align_release_rad, turn_threshold-settings.bearing_hysteresis_rad)
@@ -173,19 +197,38 @@ class FollowIntentController:
             # 有行进空间时先走弧线。云台余量很小且视线偏离较大时才请求原地对正。
             gimbal_exhausted = (near_gimbal_limit and abs(gimbal_yaw_rad) >= GIMBAL_NEAR_STOP_RAD
                                 and abs(raw_bearing) >= .8*settings.turn_only_rad)
-            at_follow_scale = (filtered_control_height >= settings.target_height_fraction
-                               and abs(bearing) >= settings.alignment_margin_rad)
             steering_bearing = bearing
-            outward = (raw_bearing-previous_raw)/dt
+            outward = (raw_bearing-previous_raw)/dt if previous_raw is not None else 0.
+            lead = max(-MAX_BEARING_LEAD_RAD, min(MAX_BEARING_LEAD_RAD, outward*TURN_LOOKAHEAD_S))
             if raw_bearing*bearing > 0. and outward*raw_bearing > 0.:
                 # 横移中的目标在下一帧会继续偏向侧面。只在同侧外移时加有限提前量。
-                lead = min(MAX_BEARING_LEAD_RAD, abs(outward)*TURN_LOOKAHEAD_S)
-                steering_bearing = math.copysign(abs(raw_bearing)+lead, raw_bearing)
+                steering_bearing = raw_bearing+lead
+            predicted_bearing = raw_bearing+lead
+            parked_for_scale = previous.reason in ("SCALE_HOLD", "SCALE_APPROACH_STOP")
+            holding_turn = (previous.reason == "VISIBLE_HOLD_ALIGNMENT" and
+                            previous.bearing_rad*predicted_bearing > 0. and
+                            abs(predicted_bearing) >= HOLD_ALIGN_EXIT_RAD)
+            outward_at_hold = (parked_for_scale and abs(outward) >= HOLD_ALIGN_OUTWARD_RAD_S
+                               and outward*predicted_bearing > 0.
+                               and abs(predicted_bearing) >= HOLD_ALIGN_ENTER_RAD)
+            hold_align = (settings.early_alignment and control_height >= .90*settings.target_height_fraction
+                          and (outward_at_hold or holding_turn))
+            near_edge = (settings.early_alignment and abs((left+right)*.5/width-.5) >= .30
+                         and abs(raw_bearing) >= settings.alignment_margin_rad)
+            at_follow_scale = (filtered_control_height >= settings.target_height_fraction
+                               and (abs(bearing) >= settings.alignment_margin_rad or near_edge))
+            if hold_align:
+                bearing = steering_bearing = predicted_bearing
+            elif near_edge and at_follow_scale:
+                # 停在构图尺度附近时，角度跟踪可先于平移参考恢复。
+                bearing = steering_bearing
             yaw_error = math.copysign(max(0., abs(steering_bearing)-settings.bearing_deadband_rad), steering_bearing)
             steer = math.copysign(min(settings.max_yaw_rate_rad_s, settings.yaw_gain_s_inv*abs(yaw_error)), yaw_error)
-            growth = math.log(filtered_control_scale/previous_control_scale)/dt
+            growth = math.log(filtered_control_scale/previous_control_scale)/dt if previous_control_scale else 0.
             approach = previous.speed_m_s > .45 or previous.reason == "SCALE_APPROACH_STOP"
-            if abs(bearing) >= turn_threshold or gimbal_exhausted or at_follow_scale:
+            if hold_align:
+                mode, yaw_rate, reason = FollowMode.TURN_ONLY, steer, "VISIBLE_HOLD_ALIGNMENT"
+            elif abs(bearing) >= turn_threshold or gimbal_exhausted or at_follow_scale:
                 mode, yaw_rate = FollowMode.TURN_ONLY, steer
                 reason = "GIMBAL_YAW_MARGIN" if near_gimbal_limit else "ALIGNMENT_REQUIRED"
             elif (approach and growth > .14

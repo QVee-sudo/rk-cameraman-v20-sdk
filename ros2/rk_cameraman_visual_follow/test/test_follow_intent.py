@@ -31,6 +31,51 @@ def observe_side(controller, time_s, camera_angle, gimbal_yaw, height=.50):
 
 
 class FollowIntentTests(unittest.TestCase):
+    def test_short_gap_does_not_accelerate_and_sustained_loss_requires_three_new_frames(self):
+        tracker = FollowIntentController(FollowIntentSettings(max_speed_m_s=2., loss_grace_s=.20,
+                                                              confirmation_frames=3))
+        self.assertIs(observe(tracker, 0., .28).mode, FollowMode.STOP)
+        self.assertIs(observe(tracker, .1, .28).mode, FollowMode.STOP)
+        following = observe(tracker, .2, .27)
+        self.assertGreater(following.speed_m_s, 0.)
+        gap = tracker.update(.3, None)
+        self.assertEqual(gap.reason, "TARGET_GAP")
+        self.assertLessEqual(gap.speed_m_s, following.speed_m_s)
+        self.assertIs(tracker.update(.41, None).mode, FollowMode.STOP)
+        self.assertIs(observe(tracker, .5, .20).mode, FollowMode.STOP)
+        self.assertIs(observe(tracker, .6, .20).mode, FollowMode.STOP)
+        self.assertIs(observe(tracker, .7, .20).mode, FollowMode.FOLLOW)
+
+    def test_clipped_frame_aligns_a_confirmed_target_without_estimated_range(self):
+        tracker = FollowIntentController(FollowIntentSettings(early_alignment=True))
+        observe(tracker, .1)
+        observe(tracker, .2)
+        clipped = tracker.update(.3, (290., 25., 320., 175.), IMAGE, -.65, gimbal_yaw_rad=-.1)
+        self.assertIs(clipped.mode, FollowMode.TURN_ONLY)
+        self.assertEqual(clipped.speed_m_s, 0.)
+        self.assertLess(clipped.yaw_rate_rad_s, 0.)
+        self.assertIsNone(clipped.area_scale)
+        self.assertIs(tracker.update(.4, None).mode, FollowMode.STOP)
+
+    def test_person_at_hold_scale_can_turn_before_the_axis_hits_its_yaw_limit(self):
+        tracker = FollowIntentController(FollowIntentSettings(early_alignment=True))
+        observe(tracker, .1, .53)
+        observe(tracker, .2, .53)
+        side = observe(tracker, .3, .53, u=266.)
+        self.assertIs(side.mode, FollowMode.TURN_ONLY)
+        self.assertLess(side.yaw_rate_rad_s, 0.)
+        self.assertEqual(side.speed_m_s, 0.)
+
+    def test_parked_base_anticipates_an_outward_target_while_it_is_well_inside_the_image(self):
+        tracker = FollowIntentController(FollowIntentSettings(early_alignment=True))
+        observe(tracker, .1, .53)
+        observe(tracker, .2, .53)
+        side = observe(tracker, .3, .53, u=180.)
+        self.assertIs(side.mode, FollowMode.TURN_ONLY)
+        self.assertEqual(side.reason, "VISIBLE_HOLD_ALIGNMENT")
+        self.assertEqual(side.speed_m_s, 0.)
+        self.assertGreater(abs(side.bearing_rad), .10)
+
     def test_area_is_primary_and_height_remains_available_for_comparison(self):
         area = FollowIntentController(FollowIntentSettings(max_speed_m_s=1.3))
         height = FollowIntentController(FollowIntentSettings(max_speed_m_s=1.3, scale_metric="height"))
