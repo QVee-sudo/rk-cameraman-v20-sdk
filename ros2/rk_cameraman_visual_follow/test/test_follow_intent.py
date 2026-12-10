@@ -76,6 +76,21 @@ class FollowIntentTests(unittest.TestCase):
         self.assertEqual(side.speed_m_s, 0.)
         self.assertGreater(abs(side.bearing_rad), .10)
 
+    def test_parked_base_anticipates_target_crossing_its_centerline(self):
+        tracker = FollowIntentController(FollowIntentSettings(early_alignment=True, confirmation_frames=3))
+        for stamp, bearing in ((.0, -.12), (.1, -.12), (.2, -.13)):
+            self.assertIs(tracker.update(stamp, box(.53), IMAGE, bearing).mode, FollowMode.STOP)
+        for stamp, bearing in ((.333, -.034), (.40, -.008)):
+            crossed = tracker.update(stamp, box(.53), IMAGE, bearing)
+            self.assertEqual(crossed.reason, "VISIBLE_HOLD_ALIGNMENT")
+            self.assertGreater(crossed.yaw_rate_rad_s, 0.)
+            self.assertEqual(crossed.speed_m_s, 0.)
+
+    def test_parked_base_ignores_small_bearing_jitter(self):
+        tracker = FollowIntentController(FollowIntentSettings(early_alignment=True, confirmation_frames=3))
+        for frame, bearing in enumerate((0., .01, -.01, .01, -.01, .01)):
+            self.assertIs(tracker.update(.1*frame, box(.53), IMAGE, bearing).mode, FollowMode.STOP)
+
     def test_area_is_primary_and_height_remains_available_for_comparison(self):
         area = FollowIntentController(FollowIntentSettings(max_speed_m_s=1.3))
         height = FollowIntentController(FollowIntentSettings(max_speed_m_s=1.3, scale_metric="height"))
