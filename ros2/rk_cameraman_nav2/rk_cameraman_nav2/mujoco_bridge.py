@@ -18,6 +18,7 @@ from geometry_msgs.msg import PoseStamped, Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
+from .navigation_qos import pointcloud_qos
 from rclpy.signals import SignalHandlerOptions
 from rclpy.utilities import remove_ros_args
 from rosgraph_msgs.msg import Clock
@@ -146,8 +147,8 @@ class MuJoCoBridge(Node):
         self.clock_pub = self.create_publisher(Clock, "/clock", 10)
         self.odom_pub = self.create_publisher(Odometry, "/odom", 5)
         self.valid_pub = self.create_publisher(Bool, "/avoidance/odometry_valid", 1)
-        self.return_pub = self.create_publisher(PointCloud2, "/avoidance/depth/returns", qos_profile_sensor_data)
-        self.obstacle_pub = self.create_publisher(PointCloud2, "/avoidance/depth/obstacles", qos_profile_sensor_data)
+        self.return_pub = self.create_publisher(PointCloud2, "/avoidance/depth/returns", pointcloud_qos(getattr(sim,"navigation_reliable",False)))
+        self.obstacle_pub = self.create_publisher(PointCloud2, "/avoidance/depth/obstacles", pointcloud_qos(getattr(sim,"navigation_reliable",False)))
         self.image_pub = self.create_publisher(Image, "/base_depth/image", qos_profile_sensor_data)
         self.camera_info = self.create_publisher(CameraInfo, "/base_depth/camera_info", qos_profile_sensor_data)
         if gimbal_rgb:
@@ -224,7 +225,8 @@ class MuJoCoBridge(Node):
         footprint = transform(header, "base_footprint", (odometry.x_m, odometry.y_m, 0.), yaw)
         base = transform(Header(stamp=header.stamp, frame_id="base_footprint"), "base_link",
                          (0., 0., observation.base_in_odom.position_m[2]), yaw.inv() * orientation)
-        self.tf.sendTransform([footprint, base])
+        self.last_base_tf=[footprint,base]
+        self.tf.sendTransform(self.last_base_tf)
         msg = Odometry(header=header, child_frame_id="base_footprint")
         msg.pose.pose.position.x, msg.pose.pose.position.y = odometry.x_m, odometry.y_m
         msg.pose.pose.orientation = footprint.transform.rotation
@@ -239,8 +241,9 @@ class MuJoCoBridge(Node):
         depth = self.depth.render() if frame is None else frame
         image, returns, obstacles = self.depth.project(depth, observation)
         header = Header(stamp=stamp(observation.time_s), frame_id=DEPTH_FRAME)
-        self.obstacle_pub.publish(point_cloud(header, obstacles))
-        self.return_pub.publish(point_cloud(header, returns))
+        self.last_depth_messages=(point_cloud(header,returns),point_cloud(header,obstacles))
+        self.obstacle_pub.publish(self.last_depth_messages[1])
+        self.return_pub.publish(self.last_depth_messages[0])
         if self.image_pub.get_subscription_count():
             self.image_pub.publish(Image(header=header, height=HEIGHT, width=WIDTH, encoding="32FC1",
                                          is_bigendian=0, step=4*WIDTH, data=image.astype("<f4").tobytes()))

@@ -2,6 +2,12 @@
   ros__parameters:
     profile_id: ros-time-follow-v1
     reference_handoff: true
+    lockstep_execution: true
+    navigation_reliable: true
+    navigation_camera: config/navigation_camera/sim_near_field.json
+    render_near_m: 0.03
+    render_far_m: 100.0
+    planner_init_timeout_s: 60.0
     timing_mode: ros_time
     max_model_samples: 200
     scheme: native_depth

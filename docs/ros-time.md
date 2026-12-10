@@ -40,4 +40,6 @@ python -B tests/runtime-input/unified_follow_test.py
 
 原 `server_lockstep.yaml` 和未指定新模式时的双时钟策略保留。当前暂停配置仅用于功能仿真；真实设备需要独立的运行时停止保护，不能直接套用。
 
+参考交接和逐步处理确认以独立的 `ros_time_follow.yaml`配置启用，见[处理接口](ros-processing.md)。该配置不包含模型预热；旧默认profile、点云QoS和类型化消息定义保留，诊断回执与配置变化需成对部署。新的无预热组合尚待Linux ROS整链复验。
+
 官方概念：[ROS Clock and Time](https://design.ros2.org/articles/clock_and_time.html)。

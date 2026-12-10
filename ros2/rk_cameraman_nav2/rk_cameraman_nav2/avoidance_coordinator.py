@@ -3,6 +3,8 @@
 import argparse
 from collections import deque
 import csv
+import json
+from .navigation_qos import pointcloud_qos
 import math
 import numpy as np
 from pathlib import Path
@@ -105,6 +107,8 @@ class AvoidanceCoordinator(Node):
         if self.use_ros_time:
             from rclpy.parameter import Parameter
             self.set_parameters([Parameter('use_sim_time',value=True)])
+        self.lockstep_navigation=getattr(args,'lockstep_execution',False)
+        points_qos=pointcloud_qos(getattr(args,'navigation_reliable',False))
         self.reference_handoff = getattr(args, 'reference_handoff', False)
         self.timeout = InputTimeouts()
         self.velocity_limits = command_limits(args.pace, getattr(args, "nav_speed", None))
@@ -164,9 +168,9 @@ class AvoidanceCoordinator(Node):
         self.create_subscription(ClockMessage, "/clock", self.receive_clock, qos_profile_sensor_data)
         self.create_subscription(Odometry, "/odom", self.receive_odom, qos_profile_sensor_data)
         self.create_subscription(Bool, "/avoidance/odometry_valid", self.receive_odom_valid, 1)
-        self.create_subscription(PointCloud2, "/avoidance/depth/returns", self.receive_depth, qos_profile_sensor_data)
+        self.create_subscription(PointCloud2, "/avoidance/depth/returns", self.receive_depth, points_qos)
         self.create_subscription(PointCloud2, "/avoidance/depth/obstacles", self.receive_obstacles,
-                                 qos_profile_sensor_data)
+                                 points_qos)
         self.create_subscription(RosPath, "/avoidance/reference_path", self.receive_path, 1)
         if self.visual_reference is not None or self.dynamic_stop:
             self.speed_limit_pub = self.create_publisher(SpeedLimit, CONTROLLER_SPEED_TOPIC, 1)
@@ -192,6 +196,7 @@ class AvoidanceCoordinator(Node):
     def receive_clock(self, message):
         self.clock_rewound |= ns(message.clock) < ns(self.clock.clock)
         self.clock = message
+        if self.lockstep_navigation:self.tick()
 
     def is_fresh_stamp(self, value, duration):
         age = (ns(self.clock.clock) - value) / 1e9
@@ -251,11 +256,13 @@ class AvoidanceCoordinator(Node):
         self.raw_velocity = velocity_pair(msg)
         self.raw = Timed(self.policy_now(), supported_velocity(self.raw_velocity, self.velocity_limits))
         self.raw_received_runtime_ns=__import__("time").monotonic_ns();self.raw_received_ros_ns=ns(self.clock.clock)
+        if self.lockstep_navigation:self.tick()
 
     def receive_filtered(self, msg):
         self.filtered_velocity = velocity_pair(msg)
         self.filtered = Timed(self.policy_now(), supported_velocity(self.filtered_velocity, self.velocity_limits))
         self.filtered_received_runtime_ns=__import__("time").monotonic_ns();self.filtered_received_ros_ns=ns(self.clock.clock)
+        if self.lockstep_navigation:self.tick()
 
     def publish_fixed(self):
         if ns(self.clock.clock) <= 0:
@@ -324,6 +331,7 @@ class AvoidanceCoordinator(Node):
             self.reference_stamp = lease.stamp
             self.reference = Timed(lease.received)
             self.path, self.geometry, self.alignment = path, geometry, alignment
+            if self.lockstep_navigation:self.guide_at=-math.inf
 
     def clear_commands(self):
         self.raw = Timed()
@@ -389,6 +397,7 @@ class AvoidanceCoordinator(Node):
         if getattr(self,'feedback_goal_serial',None)!=serial:
             self.feedback_goal_serial=serial;self.feedback_goal_source_stamp=source_stamp
             self.feedback_first_runtime_ns=__import__('time').monotonic_ns()
+        if self.lockstep_navigation:self.tick()
 
     def accept_goal(self, task, serial, source_stamp=None):
         handle = task.result()
@@ -410,6 +419,7 @@ class AvoidanceCoordinator(Node):
         self.goal = handle
         self.goal_active = True
         if source_stamp is not None:self.active_goal_serial=serial;self.active_goal_source_stamp=source_stamp
+        if self.lockstep_navigation:self.tick()
         self.get_logger().info("Controller Server accepted reference")
         handle.get_result_async().add_done_callback(lambda task: self.finish_goal(task, serial))
 
@@ -423,6 +433,7 @@ class AvoidanceCoordinator(Node):
             status = task.result().status
             self.goal_reached = status == GoalStatus.STATUS_SUCCEEDED
             self.goal_aborted = status == GoalStatus.STATUS_ABORTED
+        if self.lockstep_navigation:self.tick()
 
     def update_guide(self, now):
         if self.path is None or self.pose_xy is None or self.map is None or now-self.map_at > .60:
@@ -586,7 +597,12 @@ class AvoidanceCoordinator(Node):
         candidates = -1
         if self.evaluation and self.is_fresh_stamp(ns(self.evaluation.header.stamp), self.timeout.command):
             candidates = len(self.evaluation.twists)
-        fields = dict(state=state, reason=reason, reference_stamp_ns=self.reference_stamp,
+        sensor_tf=False;tf_debug=[]
+        if self.lockstep_navigation and self.depth_stamp==self.obstacles_stamp and self.depth.valid and self.obstacles.valid:
+            for frame in {self.depth_frame,self.obstacles_frame}:
+                tf_debug.append(self.tf_buffer.can_transform('odom',frame,Time(nanoseconds=self.depth_stamp),return_debug_tuple=True))
+            sensor_tf=all(x[0] for x in tf_debug)
+        fields = dict(depth_stamp_ns=self.depth_stamp,obstacles_stamp_ns=self.obstacles_stamp,sensor_tf_ready=sensor_tf,tf_debug=json.dumps(tf_debug),state=state, reason=reason, reference_stamp_ns=self.reference_stamp,
                       trajectory_valid=str(valid).lower(), candidates=candidates, guidance=self.guide_status)
         if lease is not None:
             fields["visual_speed_limit_m_s"] = speed_limit

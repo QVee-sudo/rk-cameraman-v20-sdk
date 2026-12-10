@@ -21,11 +21,15 @@ python -B examples/unified_follow/run.py --sdk "$PWD" \
 | `--scenario` | `normal`、`app-crash`、`guard-crash` | 故障选项强制终止角色；守卫崩溃完整当前链待验 |
 | `--sdk` | SDK源码根目录 | 使用本仓库时为`$PWD` |
 | `--out` | 新运行目录 | 默认14秒仿真，10秒请求停止 |
+| `--config` | 共同profile路径 | 不指定时仍用`ros_time.yaml`；新交接/处理确认示例用`ros_time_follow.yaml` |
+| `--navigation-camera` | 导航相机JSON | 显式覆盖仿真安装；省略时使用profile指定的配置或原安装 |
 
 本分支有限演示使用[`ros_time.yaml`](../../config/follow_runtime/ros_time.yaml)，业务期限和定时器使用 ROS Time；单调运行时钟负责进程监控与性能统计，见[ROS Time说明](../../docs/ros-time.md)。现有消息的`sim`字段名和ROS参数`use_sim_time`保持兼容。
 
 演示采用锁步推理，等待选中帧的模型结果时不推进物理及`/clock`。这是一项独立的仿真调度选择，不证明实时性能。本分支不包含模型预热功能。原双时钟配置`server_lockstep.yaml`保留。
 
 二维仅指目标生成不读主体深度，导航仍用深度避障，两方案共用YOLO/STARK。
+
+目标交接与逐步处理确认按明确profile启用：在命令中增加 `--config config/follow_runtime/ros_time_follow.yaml`。该配置会同时启用两端RELIABLE点云，旧默认QoS不变。相机、交接和处理契约分别见[导航输入](../../docs/navigation-inputs.md)、[参考交接](../../docs/reference-handoff.md)、[处理确认](../../docs/ros-processing.md)。本分支不包含初始化前移，新的无预热组合尚待Linux ROS整链复验，不能直接沿用历史实验速度结论。
 
 `ros2/unified_follow.launch.py`要求SDK、原Nav2和模型已运行，不是完整bringup。限制见[工程TODO](../../docs/unified-follow-backlog.md)。

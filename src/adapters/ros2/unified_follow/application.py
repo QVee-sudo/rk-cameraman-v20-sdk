@@ -18,6 +18,7 @@ from geometry import depth_measurement
 from reference_gate import effective_reference
 from native_path import native_forecast_path
 from clock_policy import uses_ros_time,age_valid,business_timer,observation_fresh
+from processing_inputs import native_step_ready,result_ready,processed_input_ros
 from rk_cameraman_visual_follow.follow_intent import FollowIntentController,FollowIntentSettings,FollowMode,bearing_from_box
 from rk_cameraman_visual_follow.reference_path import build_reference_path,ReferencePathSettings
 from rk_cameraman_visual_follow.servo import GimbalServo
@@ -28,11 +29,12 @@ def state_dto(m):
  return dict(time=nanos(m.header.stamp)/1e9,self=dict(camera=camera,speed=abs(v.x),velocity=dict(x=-world_vy,y=0.,z=world_vx)),odometry=dict(x=pos.x,y=pos.y,yaw=yaw,speed=v.x),odometryValid=m.valid,guards=list(m.guards),imu=dict(acceleration=[getattr(m.imu.linear_acceleration,a) for a in ['x','y','z']],gyro=[getattr(m.imu.angular_velocity,a) for a in ['x','y','z']]),joints=dict(zip(m.joints.name,m.joints.position)))
 class Planner:
  def __init__(self,out,ctx,cfg):
+  self.init_timeout=cfg.get('planner_init_timeout_s',5.)
   self.log=(out/'planner.stderr').open('xb');self.process=subprocess.Popen([os.environ.get('CAMERAMAN_NODE','/opt/node-v22.16.0-linux-x64/bin/node'),str(Path(__file__).with_name('planner.mjs'))],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=self.log,env=dict(os.environ,CAMERAMAN_SIM_MAX_SPEED=str(cfg['max_speed_m_s'])))
   self.request(dict(op='init',context=dict(sessionId=ctx['session'],epoch=ctx['epoch']),delays=dict(odometry=0,imu=0,vision=0)))
  def request(self,row):
   self.process.stdin.write((json.dumps(row,allow_nan=False)+'\n').encode());self.process.stdin.flush()
-  if not select.select([self.process.stdout],[],[],5 if row['op']=='init' else .5)[0]:raise TimeoutError('CORE_RESPONSE_BUDGET')
+  if not select.select([self.process.stdout],[],[],self.init_timeout if row['op']=='init' else .5)[0]:raise TimeoutError('CORE_RESPONSE_BUDGET')
   raw=self.process.stdout.readline(1024*1024);reply=json.loads(raw)
   if not reply.get('ok'):raise ValueError(reply)
   return reply
@@ -44,6 +46,7 @@ class Planner:
 class FollowApplication(Node):
  def __init__(self,args):
   super().__init__('follow_application');self.cfg,cid=configure_node(self,args.config,args.scheme);self.ctx=json.loads(args.context.read_text());assert cid==self.ctx['config'];self.out=args.out;self.scheme=args.scheme;self.sim=0;self.seq=0;self.last=None;self.last_signature=None;self.cache={};self.state=None;self.messages=[];self.feedback=None;self.frame=None;self.pending=None;self.future=None;self.last_capture_sim=-1;self.model_index=0;self.last_core_sim=-1;self.stopped=False;self.dropped=0;self.native_last=None
+  self.input_receipts=(self.out/'APP-INPUT-RECEIPTS.jsonl').open('x')
   (self.out/'public/rgb').mkdir(parents=True,exist_ok=True);self.log=(self.out/'REFERENCES.jsonl').open('x');self.vision_log=(self.out/'VISION.jsonl').open('x');self.core_log=(self.out/'CORE.jsonl').open('x');self.pool=concurrent.futures.ThreadPoolExecutor(max_workers=1)
   self.model_done=self.create_guard_condition(self.tick) if uses_ros_time(self.cfg) else None
   self.planner=Planner(self.out,self.ctx,self.cfg) if self.scheme=='native_depth' else None
@@ -52,16 +55,21 @@ class FollowApplication(Node):
   self.refs=self.create_publisher(MotionReference,'/follow/reference',8);self.status=self.create_publisher(DiagnosticArray,'/follow/status',8)
   self.create_subscription(RosClock,'/clock',self.clock_message,10);self.create_subscription(StateSample,'/follow/state',self.state_message,32);self.create_subscription(CaptureSample,'/follow/capture',self.capture,2);self.create_subscription(ExecutionFeedback,'/follow/execution_feedback',self.feedback_message,16);self.create_subscription(ExecutionFeedback,'/follow/sdk_feedback',self.feedback_message,16)
   business_timer(self,1/self.cfg['native_core_hz'],self.tick,self.cfg);(self.out/'APPLICATION-CONFIG.json').write_text(json.dumps(dict(id=cid,values=self.cfg,context=self.ctx,perception='Frozen P26 YOLO/STARK public input for BOTH goal backends; teammate SparseTrack runtime NOT_EXECUTED')));(self.out/'APPLICATION-READY.json').write_text(json.dumps(dict(context=self.ctx,pid=os.getpid())))
+ def trace_input(self,kind,value,sequence=None):
+  self.input_receipts.write(json.dumps(dict(kind=kind,receivedROS=value,sequence=sequence,callbackSteadyNs=time.monotonic_ns(),cachedClockROS=self.sim,cachedStateROS=nanos(self.state.header.stamp) if self.state else -1,processedROS=self.last_core_sim))+'\n')
  def clock_message(self,msg):
-  value=nanos(msg.clock)
+  value=nanos(msg.clock);self.trace_input('clock',value)
   if value<self.sim:self.stop('CLOCK_REWIND_NEW_CONTEXT_REQUIRED')
   self.sim=value
+  if self.cfg.get('lockstep_execution',False) and self.state and nanos(self.state.header.stamp)==self.sim:self.tick()
  def state_message(self,m):
+  self.trace_input('state',nanos(m.header.stamp),m.sequence)
   if context_dict(m.context)!=self.ctx:return
   if self.state and m.sequence<=self.state.sequence:return
   self.state=m
   if self.scheme=='native_depth':
    dto=state_dto(m);sampled=nanos(m.header.stamp)//1_000_000;self.messages.extend([dict(channelId='odometry',seq=m.sequence,sampledAtMs=sampled,payload=dto),dict(channelId='imu',seq=m.sequence,sampledAtMs=sampled,payload=dto['imu'])]);self.messages=self.messages[-128:]
+  if self.cfg.get('lockstep_execution',False) and nanos(m.header.stamp)==self.sim:self.tick()
  def feedback_message(self,m):
   if context_dict(m.context)==self.ctx and (self.feedback is None or (nanos(m.header.stamp)>=nanos(self.feedback.header.stamp) if uses_ros_time(self.cfg) else m.steady_ns>=self.feedback.steady_ns)):self.feedback=m
  def capture(self,m):
@@ -117,6 +125,7 @@ class FollowApplication(Node):
   self.view=dict(state=intent.mode.value,reason=intent.reason,scheme=self.scheme)
  def native_tick(self):
   if self.sim==self.last_core_sim:return
+  if self.cfg.get('lockstep_execution',False) and not native_step_ready(self.sim,nanos(self.state.header.stamp) if self.state else None,self.cfg['native_core_hz']):return
   self.last_core_sim=self.sim;now_ms=self.sim//1_000_000;messages=[m for m in self.messages if m['sampledAtMs']<=now_ms];self.messages=[m for m in self.messages if m['sampledAtMs']>now_ms];feedback=None;f=self.feedback
   if f and (age_valid(self.sim,nanos(f.header.stamp),ns(self.cfg['feedback_timeout_ms'])) if uses_ros_time(self.cfg) else 0<=time.monotonic_ns()-f.steady_ns<=ns(self.cfg['feedback_timeout_ms'])) and f.core_session_id:
    feedback=dict(sessionId=f.core_session_id,sequence=f.core_sequence,issuedAt=f.core_issued_at if f.status=='EXECUTING' else None,timestamp=nanos(f.header.stamp)/1e9,status='limited' if f.status in ['EXECUTING','STOPPING','STOPPED'] else 'unknown',phase='following' if f.status=='EXECUTING' else 'stopped' if f.status=='STOPPED' else 'braking',proof=None)
@@ -135,7 +144,7 @@ class FollowApplication(Node):
   elif self.last and self.last['action']==0:self.stop(reply['reason'],terminal=reply['state']=='HOLD')
  def tick(self):
   if self.sim>=self.cfg['stop_sim_s']*1e9 and not self.stopped:self.stop('OPERATOR_STOP')
-  if self.future is not None and self.future.done():
+  if result_ready(self.cfg,self.future,self.sim):
    try:
     row=self.future.result();now=time.monotonic_ns();fresh=observation_fresh(self.cfg,row['source_sim'],self.sim,row['source_wall'],now);self.vision_log.write(json.dumps(dict(index=row['index'],capture_id=row['capture'].capture_id,source_sim=row['source_sim'],source_wall=row['source_wall'],received_wall=now,fresh=fresh,bbox=row['bbox'],image=row['image'],imageSHA=row['imageSHA'],runtimeBudgetExceeded=not age_valid(now,row['source_wall'],ns(self.cfg['observation_wall_ms']))))+'\n');self.vision_log.flush()
     self.completed_capture_id=row['capture'].capture_id
@@ -148,11 +157,11 @@ class FollowApplication(Node):
    self.future=None
    if self.pending is not None and not self.stopped:m=self.pending;self.pending=None;self.start(m)
   if self.scheme=='native_depth':self.native_tick()
-  view=getattr(self,'view',dict(state='WAIT_INPUT',reason='awaiting-source',scheme=self.scheme));view=dict(view,completed_capture_id=getattr(self,'completed_capture_id',0));self.status.publish(DiagnosticArray(header=type(self.state.header)(stamp=stamp(self.sim)) if self.state else __import__('std_msgs.msg',fromlist=['Header']).Header(stamp=stamp(self.sim)),status=[DiagnosticStatus(name='follow/application',message=view['state'],values=[KeyValue(key=k,value=str(v)) for k,v in view.items()])]))
+  view=getattr(self,'view',dict(state='WAIT_INPUT',reason='awaiting-source',scheme=self.scheme));view=dict(view,reference_id=self.last['id'] if self.last else '',reference_action=self.last['action'] if self.last else -1,input_processed_ros=processed_input_ros(self.scheme,self.sim,nanos(self.state.header.stamp) if self.state else -1,self.last_core_sim),state_ros=nanos(self.state.header.stamp) if self.state else -1,state_sequence=self.state.sequence if self.state else -1,completed_capture_id=getattr(self,'completed_capture_id',0),terminal_stopped=self.stopped);self.status.publish(DiagnosticArray(header=type(self.state.header)(stamp=stamp(self.sim)) if self.state else __import__('std_msgs.msg',fromlist=['Header']).Header(stamp=stamp(self.sim)),status=[DiagnosticStatus(name='follow/application',message=view['state'],values=[KeyValue(key=k,value=str(v)) for k,v in view.items()])]))
  def close(self):
   self.stop('APPLICATION_CLOSE');self.pool.shutdown(wait=True,cancel_futures=True)
   if self.planner:self.planner.close()
-  self.log.close();self.vision_log.close();self.core_log.close();self.destroy_node()
+  self.log.close();self.vision_log.close();self.core_log.close();self.input_receipts.close();self.destroy_node()
 def main():
  p=argparse.ArgumentParser();p.add_argument('--config',type=Path,required=True);p.add_argument('--context',type=Path,required=True);p.add_argument('--scheme',required=True);p.add_argument('--out',type=Path,required=True);a=p.parse_args(remove_ros_args()[1:]);rclpy.init(signal_handler_options=SignalHandlerOptions.NO);node=FollowApplication(a);end=False
  def stop(*_):nonlocal end;end=True

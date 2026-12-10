@@ -16,14 +16,15 @@ from geometry import public_robot
 class UnifiedBridge(MuJoCoBridge):
  def __init__(self,sim,ctx,cfg_path,scheme,out):
   self.ctx=ctx;self.ignored_legacy=0;super().__init__(sim,gimbal_rgb=True)
-  self.cfg,cid=configure_node(self,cfg_path,scheme);assert cid==ctx['config'];self.gate=FinalGate(ctx,self.cfg);self.stop=StopObserver(self.cfg);self.last_request_id=None;self.seq=0;self.capture_seq=0
+  self.cfg,cid=configure_node(self,cfg_path,scheme);assert cid==ctx['config'];self.odom_stride=1 if self.cfg.get('lockstep_execution',False) else self.odom_stride;self.gate=FinalGate(ctx,self.cfg);self.stop=StopObserver(self.cfg);self.last_request_id=None;self.seq=0;self.capture_seq=0
   self.state_pub=self.create_publisher(StateSample,'/follow/state',32);self.capture_pub=self.create_publisher(CaptureSample,'/follow/capture',2);self.feedback_pub=self.create_publisher(ExecutionFeedback,'/follow/sdk_feedback',16);self.create_subscription(MotionPermit,'/follow/permit',self.permit,8)
   self.audit=(out/'SDK-GATE.jsonl').open('x');self.last_feedback=None;self.last_record=None;self.last_state=None
   self.depth_delivery_log=(out/'DEPTH-DELIVERY.jsonl').open('x')
  def receive_velocity(self,msg):self.ignored_legacy+=1
  def receive_gimbal(self,msg):self.ignored_legacy+=1
  def permit(self,msg):
-  try:self.gate.receive(permit_dict(msg),round(self.sim.time_s*1e9),time.monotonic_ns())
+  try:
+   p=permit_dict(msg);accepted=self.gate.receive(p,round(self.sim.time_s*1e9),time.monotonic_ns());self.last_permission_received=dict(accepted=bool(accepted),issued_sim=p['issued_sim'],sequence=p['sequence'],id=p['reference']['id'] if p['reference'] else '',v=p['v'],w=p['w'],reason=p['reason'])
   except (ValueError,KeyError,TypeError):pass
  def state_sample(self,observation,extrinsics):
   dto=public_robot(observation,extrinsics);od=observation.odometry;t=round(observation.time_s*1e9);header=Header(stamp=stamp(t),frame_id='odom')

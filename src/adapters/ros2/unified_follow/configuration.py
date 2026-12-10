@@ -10,7 +10,16 @@ def validate(v):
  v=dict(v)
  from clock_policy import uses_ros_time
  uses_ros_time(v)
- if type(v.get('reference_handoff',False)) is not bool:raise ValueError('REFERENCE_HANDOFF_BOOLEAN')
+ for flag in ('reference_handoff','lockstep_execution','navigation_reliable'):
+  if type(v.get(flag,False)) is not bool:raise ValueError('BOOLEAN_PARAMETER:'+flag)
+ if v.get('lockstep_execution',False) and (not uses_ros_time(v) or not v.get('reference_handoff',False)):raise ValueError('LOCKSTEP_REQUIRES_ROS_HANDOFF')
+ if v.get('lockstep_execution',False) and not v.get('navigation_reliable',False):raise ValueError('LOCKSTEP_REQUIRES_PAIRED_RELIABLE_POINTS')
+ init=v.get('planner_init_timeout_s',5.)
+ if type(init) not in (int,float) or not math.isfinite(init) or not 0<init<=60:raise ValueError('PLANNER_INIT_WAIT')
+ if 'navigation_camera' in v and (not isinstance(v['navigation_camera'],str) or not v['navigation_camera']):raise ValueError('NAVIGATION_CAMERA_PATH')
+ if 'render_near_m' in v or 'render_far_m' in v:
+  near,far=v.get('render_near_m'),v.get('render_far_m')
+  if any(type(x) not in (int,float) or not math.isfinite(x) for x in [near,far]) or not 0<near<far:raise ValueError('RENDER_CLIPPING')
  if v.get('reference_handoff',False) and not uses_ros_time(v):raise ValueError('HANDOFF_REQUIRES_ROS_TIME')
  if v['scheme'] not in ['rgb_2d','native_depth']:raise ValueError('SCHEME_NOT_CONNECTED')
  positive=['observation_sim_ms','observation_wall_ms','reference_sim_ms','reference_wall_ms','execution_lease_ms','candidate_timeout_ms','feedback_timeout_ms','state_sim_ms','clock_timeout_ms','guard_period_ms','native_core_hz','rgb_2d_hz','native_vision_hz','max_speed_m_s','max_yaw_rad_s','stop_speed_m_s','stop_yaw_rad_s','stop_confirm_ms']
