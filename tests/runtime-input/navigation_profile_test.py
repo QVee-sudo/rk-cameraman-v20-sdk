@@ -22,5 +22,9 @@ class Profile(unittest.TestCase):
   cfg=load_profile(ROOT/'config/follow_runtime/ros_time_follow_2m.yaml');self.assertEqual(cfg['duration_sim_s'],24.)
   for extra in [dict(simulation_run_limit_s=31),dict(duration_sim_s=25),dict(stop_sim_s=24)]:
    with self.assertRaises(ValueError):validate(dict(cfg,**extra))
+ def test_runtime_limit_is_separate_from_ros_duration_and_deadlines(self):
+  cfg=load_profile(ROOT/'config/follow_runtime/ros_time_follow_2m.yaml');self.assertEqual(cfg['simulation_runtime_limit_s'],420.);self.assertEqual(cfg['duration_sim_s'],24.)
+  for value in [0,481,float('nan'),True]:
+   with self.assertRaises(ValueError):validate(dict(cfg,simulation_runtime_limit_s=value))
 
 if __name__=='__main__':unittest.main(verbosity=2)
