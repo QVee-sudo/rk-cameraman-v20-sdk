@@ -16,6 +16,7 @@ from wire import context_dict,reference_msg,reference_dict,nanos,stamp
 from world import write_png
 from geometry import depth_measurement
 from reference_gate import effective_reference
+from native_path import native_forecast_path
 from clock_policy import uses_ros_time,age_valid,business_timer,observation_fresh
 from rk_cameraman_visual_follow.follow_intent import FollowIntentController,FollowIntentSettings,FollowMode,bearing_from_box
 from rk_cameraman_visual_follow.reference_path import build_reference_path,ReferencePathSettings
@@ -124,9 +125,10 @@ class FollowApplication(Node):
   if signature==self.last_signature:return
   self.last_signature=signature
   if ref and self.state and self.frame:
-   dto=state_dto(self.state);od=dto['odometry'];cam=dto['self']['camera'];target=ref['control']['position'];gx=target['z']-(cam['z']-od['x']);gy=-target['x']-(-cam['x']-od['y']);length=math.hypot(gx-od['x'],gy-od['y']);count=max(1,math.ceil(length/.08))
-   if not math.isfinite(length) or length>20 or count>256:self.stop('PATH_BOUND');return
-   yaw=math.atan2(gy-od['y'],gx-od['x']);points=[(od['x']+(gx-od['x'])*i/count,od['y']+(gy-od['y'])*i/count,yaw) for i in range(count+1)];orient=ref['control']['orientation'];j=dto['joints'];gyaw=j['gimbal_yaw_joint']-math.remainder(orient['yaw']-cam['yaw'],math.tau);gpitch=j['gimbal_pitch_joint']+orient['pitch']-cam['pitch'];gimbal=(max(-.35,min(.35,gyaw)),max(-.12,min(.12,gpitch)))
+   dto=state_dto(self.state);od=dto['odometry'];cam=dto['self']['camera']
+   try:points=native_forecast_path(ref,od,cam)
+   except (ValueError,KeyError,TypeError):self.stop('PATH_BOUND');return
+   orient=ref['control']['orientation'];j=dto['joints'];gyaw=j['gimbal_yaw_joint']-math.remainder(orient['yaw']-cam['yaw'],math.tau);gpitch=j['gimbal_pitch_joint']+orient['pitch']-cam['pitch'];gimbal=(max(-.35,min(.35,gyaw)),max(-.12,min(.12,gpitch)))
    source_sim=round(ref['sourceTime']*1e9);source_wall=self.cache.get(source_sim)
    if source_wall is None:return
    self.publish(self.new_reference(points,source_sim,source_wall,gimbal,reply['reason'],native=ref))

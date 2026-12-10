@@ -10,6 +10,8 @@ def validate(v):
  v=dict(v)
  from clock_policy import uses_ros_time
  uses_ros_time(v)
+ if type(v.get('reference_handoff',False)) is not bool:raise ValueError('REFERENCE_HANDOFF_BOOLEAN')
+ if v.get('reference_handoff',False) and not uses_ros_time(v):raise ValueError('HANDOFF_REQUIRES_ROS_TIME')
  if v['scheme'] not in ['rgb_2d','native_depth']:raise ValueError('SCHEME_NOT_CONNECTED')
  positive=['observation_sim_ms','observation_wall_ms','reference_sim_ms','reference_wall_ms','execution_lease_ms','candidate_timeout_ms','feedback_timeout_ms','state_sim_ms','clock_timeout_ms','guard_period_ms','native_core_hz','rgb_2d_hz','native_vision_hz','max_speed_m_s','max_yaw_rad_s','stop_speed_m_s','stop_yaw_rad_s','stop_confirm_ms']
  if any(type(v[k]) not in [int,float] or not math.isfinite(v[k]) or v[k]<=0 for k in positive):raise ValueError('POSITIVE_FINITE_PARAMETER')

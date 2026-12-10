@@ -105,6 +105,7 @@ class AvoidanceCoordinator(Node):
         if self.use_ros_time:
             from rclpy.parameter import Parameter
             self.set_parameters([Parameter('use_sim_time',value=True)])
+        self.reference_handoff = getattr(args, 'reference_handoff', False)
         self.timeout = InputTimeouts()
         self.velocity_limits = command_limits(args.pace, getattr(args, "nav_speed", None))
         self.dwb_horizon_s = args.dwb_horizon
@@ -249,10 +250,12 @@ class AvoidanceCoordinator(Node):
     def receive_raw(self, msg):
         self.raw_velocity = velocity_pair(msg)
         self.raw = Timed(self.policy_now(), supported_velocity(self.raw_velocity, self.velocity_limits))
+        self.raw_received_runtime_ns=__import__("time").monotonic_ns();self.raw_received_ros_ns=ns(self.clock.clock)
 
     def receive_filtered(self, msg):
         self.filtered_velocity = velocity_pair(msg)
         self.filtered = Timed(self.policy_now(), supported_velocity(self.filtered_velocity, self.velocity_limits))
+        self.filtered_received_runtime_ns=__import__("time").monotonic_ns();self.filtered_received_ros_ns=ns(self.clock.clock)
 
     def publish_fixed(self):
         if ns(self.clock.clock) <= 0:
@@ -339,9 +342,9 @@ class AvoidanceCoordinator(Node):
                 self.goal = None
             self.submitted_geometry = ()
             self.goal_active = self.goal_reached = self.goal_aborted = False
-        elif self.pending is None and geometry != self.submitted_geometry and self.nav.server_is_ready():
+        elif self.pending is None and (geometry != self.submitted_geometry or (self.reference_handoff and getattr(self,'submitted_source_stamp',-1)!=self.reference_stamp)) and self.nav.server_is_ready():
             now = self.policy_now()
-            if self.guided and self.submitted_geometry and self.guide_mode == self.guide_status:
+            if self.guided and self.submitted_geometry and self.guide_mode == self.guide_status and not self.reference_handoff:
                 elapsed = now-self.submitted_at
                 if elapsed < .40:
                     if (elapsed < .20 or speed_limit_m_s <= 1.45 or self.visual_reference is None
@@ -371,11 +374,23 @@ class AvoidanceCoordinator(Node):
                 self.goal_active = False
             self.goal_reached = self.goal_aborted = False
             self.goal_serial += 1
-            self.pending = self.nav.send_goal_async(goal)
             serial = self.goal_serial
-            self.pending.add_done_callback(lambda task: self.accept_goal(task, serial))
+            if self.reference_handoff:
+                source_stamp=self.reference_stamp;self.submitted_source_stamp=source_stamp
+                self.pending=self.nav.send_goal_async(goal,feedback_callback=lambda msg,serial=serial,source_stamp=source_stamp:self.navigation_feedback(msg,serial,source_stamp))
+                self.pending.add_done_callback(lambda task,serial=serial,source_stamp=source_stamp:self.accept_goal(task,serial,source_stamp))
+            else:
+                self.pending=self.nav.send_goal_async(goal)
+                self.pending.add_done_callback(lambda task,serial=serial:self.accept_goal(task,serial))
 
-    def accept_goal(self, task, serial):
+    def navigation_feedback(self,msg,serial,source_stamp):
+        if serial<getattr(self,'feedback_goal_serial',-1) or serial>self.goal_serial or serial in getattr(self,'finished_goal_serials',set()):return
+        self.controller_feedback_active=True
+        if getattr(self,'feedback_goal_serial',None)!=serial:
+            self.feedback_goal_serial=serial;self.feedback_goal_source_stamp=source_stamp
+            self.feedback_first_runtime_ns=__import__('time').monotonic_ns()
+
+    def accept_goal(self, task, serial, source_stamp=None):
         handle = task.result()
         self.pending = None
         if serial != self.goal_serial:
@@ -394,10 +409,15 @@ class AvoidanceCoordinator(Node):
             self.clear_commands()
         self.goal = handle
         self.goal_active = True
+        if source_stamp is not None:self.active_goal_serial=serial;self.active_goal_source_stamp=source_stamp
         self.get_logger().info("Controller Server accepted reference")
         handle.get_result_async().add_done_callback(lambda task: self.finish_goal(task, serial))
 
     def finish_goal(self, task, serial):
+        if self.reference_handoff:
+            self.finished_goal_serials=getattr(self,'finished_goal_serials',set());self.finished_goal_serials.add(serial)
+            self.finished_goal_serials={s for s in self.finished_goal_serials if s>=self.goal_serial-64}
+            if serial==getattr(self,'feedback_goal_serial',-1):self.controller_feedback_active=False
         if serial == self.goal_serial:
             self.goal_active = False
             status = task.result().status
