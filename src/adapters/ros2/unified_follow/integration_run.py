@@ -50,7 +50,9 @@ def main():
     executor.spin_once(timeout_sec=.02)
    spawn('controller',['ros2','run','nav2_controller','controller_server','--ros-args','--params-file',str(nav),'-r','cmd_vel:=/avoidance/cmd_vel_raw'])
    spawn('collision',['ros2','run','nav2_collision_monitor','collision_monitor','--ros-args','--params-file',str(nav)])
-   spawn('lifecycle',['ros2','run','nav2_lifecycle_manager','lifecycle_manager','--ros-args','--params-file',str(nav)])
+   # A frozen ROS clock must not leave a second lifecycle owner blocked in C++
+   # service waits. Lockstep startup drives and verifies these same transitions.
+   if not execution_barrier:spawn('lifecycle',['ros2','run','nav2_lifecycle_manager','lifecycle_manager','--ros-args','--params-file',str(nav)])
    spawn('coordinator',[sys.executable,'-B',str(Path(__file__).with_name('coordinator.py')),*args,'--log',str(a.out/'NAVIGATION.csv')])
    if execution_barrier:
     for _ in range(2):
