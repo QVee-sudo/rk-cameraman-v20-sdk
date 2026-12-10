@@ -101,6 +101,10 @@ def alignment_yaw(geometry):
 class AvoidanceCoordinator(Node):
     def __init__(self, args, log):
         super().__init__("avoidance_coordinator")
+        self.use_ros_time=getattr(args,'timing_mode','dual_clock')=='ros_time'
+        if self.use_ros_time:
+            from rclpy.parameter import Parameter
+            self.set_parameters([Parameter('use_sim_time',value=True)])
         self.timeout = InputTimeouts()
         self.velocity_limits = command_limits(args.pace, getattr(args, "nav_speed", None))
         self.dwb_horizon_s = args.dwb_horizon
@@ -118,7 +122,7 @@ class AvoidanceCoordinator(Node):
         self.log.writerow(("sim_s", "wall_s", "state", "reason", "v_raw", "w_raw",
                            "v_filtered", "w_filtered", "v_final", "w_final",
                            "depth_stamp_s", "reference_stamp_s", "candidates", "gate_ms", "guidance",
-                           "depth_wall_age_s", "obstacle_wall_age_s", "obstacle_stamp_s",
+                           "depth_policy_age_s", "obstacle_policy_age_s", "obstacle_stamp_s",
                            "visual_speed_limit_m_s", "odom_speed_m_s", "clearance_m", "dynamic_speed_limit_m_s",
                            "dynamic_stop_m", "dynamic_reason"))
         self.log_file = log
@@ -150,7 +154,7 @@ class AvoidanceCoordinator(Node):
         self.selected = None
         self.evaluation = None
         self.nav = ActionClient(self, FollowPath, "/follow_path")
-        self.tf_buffer = Buffer()
+        self.tf_buffer = Buffer(node=self) if self.use_ros_time else Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self, qos=8) if self.guided else (
             TransformListener(self.tf_buffer, self))
         self.velocity_pub = self.create_publisher(Twist, "/cmd_vel", 1)
@@ -175,11 +179,14 @@ class AvoidanceCoordinator(Node):
             self.guidance_pub = self.create_publisher(RosPath, "/avoidance/guided_path", 1)
             qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
             self.create_subscription(OccupancyGrid, "/local_costmap/costmap", self.receive_map, qos)
-        self.steady_clock = Clock(clock_type=ClockType.STEADY_TIME)
-        self.create_timer(1/20, self.tick, clock=self.steady_clock)
+        self.control_clock = self.get_clock() if self.use_ros_time else Clock(clock_type=ClockType.STEADY_TIME)
+        self.create_timer(1/20, self.tick, clock=self.control_clock)
         if args.reference == "fixed":
             self.reference_pub = self.create_publisher(RosPath, "/avoidance/reference_path", 1)
-            self.create_timer(1/5, self.publish_fixed, clock=self.steady_clock)
+            self.create_timer(1/5, self.publish_fixed, clock=self.control_clock)
+
+    def policy_now(self):
+        return ns(self.clock.clock)/1e9 if self.use_ros_time else monotonic()
 
     def receive_clock(self, message):
         self.clock_rewound |= ns(message.clock) < ns(self.clock.clock)
@@ -193,7 +200,7 @@ class AvoidanceCoordinator(Node):
         tick = ns(msg.header.stamp)
         if tick > self.odom_stamp:
             p, q = msg.pose.pose.position, msg.pose.pose.orientation
-            self.odom = Timed(monotonic(), msg.header.frame_id == "odom"
+            self.odom = Timed(self.policy_now(), msg.header.frame_id == "odom"
                               and msg.child_frame_id == "base_footprint"
                               and all(map(math.isfinite, (p.x, p.y, q.z, q.w, msg.twist.twist.linear.x,
                                                          msg.twist.twist.linear.y, msg.twist.twist.angular.z))))
@@ -208,23 +215,23 @@ class AvoidanceCoordinator(Node):
             point = msg.info.origin.position
             cells = np.asarray(msg.data, dtype=np.int16).reshape(msg.info.height, msg.info.width)
             self.map = Grid(cells, (point.x, point.y), msg.info.resolution)
-            self.map_at = monotonic()
+            self.map_at = self.policy_now()
             self.map_stamp = ns(msg.header.stamp)
 
     def receive_odom_valid(self, msg):
-        self.odom_valid = Timed(monotonic(), msg.data)
+        self.odom_valid = Timed(self.policy_now(), msg.data)
 
     def receive_depth(self, msg):
         tick = ns(msg.header.stamp)
         if tick > self.depth_stamp:
-            self.depth = Timed(monotonic(), msg.width > 0 and bool(msg.header.frame_id))
+            self.depth = Timed(self.policy_now(), msg.width > 0 and bool(msg.header.frame_id))
             self.depth_stamp, self.depth_frame = tick, msg.header.frame_id
             self.record_depth_pair()
 
     def receive_obstacles(self, msg):
         tick = ns(msg.header.stamp)
         if tick > self.obstacles_stamp:
-            self.obstacles = Timed(monotonic(), bool(msg.header.frame_id))
+            self.obstacles = Timed(self.policy_now(), bool(msg.header.frame_id))
             self.obstacles_stamp, self.obstacles_frame = tick, msg.header.frame_id
             self.record_depth_pair()
 
@@ -241,11 +248,11 @@ class AvoidanceCoordinator(Node):
 
     def receive_raw(self, msg):
         self.raw_velocity = velocity_pair(msg)
-        self.raw = Timed(monotonic(), supported_velocity(self.raw_velocity, self.velocity_limits))
+        self.raw = Timed(self.policy_now(), supported_velocity(self.raw_velocity, self.velocity_limits))
 
     def receive_filtered(self, msg):
         self.filtered_velocity = velocity_pair(msg)
-        self.filtered = Timed(monotonic(), supported_velocity(self.filtered_velocity, self.velocity_limits))
+        self.filtered = Timed(self.policy_now(), supported_velocity(self.filtered_velocity, self.velocity_limits))
 
     def publish_fixed(self):
         if ns(self.clock.clock) <= 0:
@@ -268,10 +275,10 @@ class AvoidanceCoordinator(Node):
                                           if moving or alignment_yaw(geometry) is not None else None)
             return
         if not geometry:
-            self.reference = Timed(monotonic(), False)
+            self.reference = Timed(self.policy_now(), False)
             self.path, self.geometry = None, ()
         elif value > self.reference_stamp and self.is_fresh_stamp(value, self.timeout.reference):
-            self.reference = Timed(monotonic())
+            self.reference = Timed(self.policy_now())
             self.reference_stamp = value
             self.path, self.geometry = path, geometry
 
@@ -284,7 +291,7 @@ class AvoidanceCoordinator(Node):
         if not self.is_fresh_stamp(stamp, self.timeout.reference):
             return
         lease = self.visual_reference
-        now = monotonic()
+        now = self.policy_now()
         lease.receive(stamp, now, path=path, speed_m_s=speed_m_s)
         revocation = path is None and speed_m_s is None
         if revocation and (stamp > self.reference_stamp or (stamp == self.reference_stamp and self.reference.valid)):
@@ -333,7 +340,7 @@ class AvoidanceCoordinator(Node):
             self.submitted_geometry = ()
             self.goal_active = self.goal_reached = self.goal_aborted = False
         elif self.pending is None and geometry != self.submitted_geometry and self.nav.server_is_ready():
-            now = monotonic()
+            now = self.policy_now()
             if self.guided and self.submitted_geometry and self.guide_mode == self.guide_status:
                 elapsed = now-self.submitted_at
                 if elapsed < .40:
@@ -378,7 +385,7 @@ class AvoidanceCoordinator(Node):
         if not handle.accepted:
             self.submitted_geometry = ()
             return
-        if (not self.reference.valid or monotonic()-self.reference.received > self.timeout.reference
+        if (not self.reference.valid or self.policy_now()-self.reference.received > self.timeout.reference
                 or self.clock_rewound or not self.submitted_geometry
                 or (self.guided and self.guide_path is None)):
             handle.cancel_goal_async()
@@ -482,7 +489,8 @@ class AvoidanceCoordinator(Node):
         return clearance, cap, State.DYNAMIC_CLEARANCE_STOP if stop else State.READY
 
     def tick(self):
-        now = monotonic()
+        performance_started=monotonic()
+        now = self.policy_now()
         fresh_path = self.reference.valid and self.is_fresh_stamp(self.reference_stamp, self.timeout.reference)
         fresh_path = (fresh_path and now-self.reference.received <= self.timeout.reference
                       and not self.clock_rewound)
@@ -572,9 +580,9 @@ class AvoidanceCoordinator(Node):
         if reason != self.last_status:
             self.get_logger().info(f"{state}: {reason}")
             self.last_status = reason
-        self.log.writerow((ns(self.clock.clock)/1e9, now-self.wall_start, state, reason,
+        self.log.writerow((ns(self.clock.clock)/1e9, monotonic()-self.wall_start, state, reason,
                            *self.raw_velocity, *self.filtered_velocity, *final, self.depth_stamp/1e9,
-                           self.reference_stamp/1e9, candidates, (monotonic()-now)*1e3, self.guide_status,
+                           self.reference_stamp/1e9, candidates, (monotonic()-performance_started)*1e3, self.guide_status,
                            now-self.depth.received, now-self.obstacles.received, self.obstacles_stamp/1e9,
                            speed_limit, self.odom_speed, clearance, cap, stop_distance,
                            dynamic_reason.value if self.dynamic_stop else ""))

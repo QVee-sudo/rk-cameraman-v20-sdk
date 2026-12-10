@@ -19,7 +19,7 @@ from configuration import load_profile,config_id
 
 def main():
  p=argparse.ArgumentParser();p.add_argument('--sdk',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--scheme',choices=['rgb_2d','native_depth'],required=True);p.add_argument('--scenario',choices=['normal','app-crash','guard-crash'],default='normal');a=p.parse_args();a.out.mkdir(parents=True)
- profile=ROOT/'config/follow_runtime/server_lockstep.yaml';cfg=load_profile(profile,a.scheme);ctx=dict(session=a.out.name,boot=uuid.uuid4().hex,epoch=1,config=config_id(cfg));context=a.out/'context.json';context.write_text(json.dumps(ctx))
+ profile=ROOT/'config/follow_runtime/ros_time.yaml';cfg=load_profile(profile,a.scheme);ctx=dict(session=a.out.name,boot=uuid.uuid4().hex,epoch=1,config=config_id(cfg));context=a.out/'context.json';context.write_text(json.dumps(ctx))
  world=make_world(str(make_camp_world(a.sdk,ROOT/'maps/mujoco/camp-v2',a.out/'camp.xml')),'flat',a.out)
  params=yaml.safe_load((a.sdk/'ros2/rk_cameraman_nav2/config/nav2_params.yaml').read_text());params['controller_server']['ros__parameters']['FollowPath'].update(max_vel_x=.20,max_speed_xy=.20,max_vel_theta=.35);params['controller_server']['ros__parameters']['speed_limit_topic']=CONTROLLER_SPEED_TOPIC;nav=a.out/'nav2.yaml';nav.write_text(yaml.safe_dump(params,sort_keys=False))
  rclpy.init(signal_handler_options=SignalHandlerOptions.NO);observer=Node('p28_observer');executor=SingleThreadedExecutor();executor.add_node(observer);status={};feedback=[]
@@ -31,6 +31,7 @@ def main():
  args=['--config',str(profile),'--context',str(context),'--scheme',a.scheme]
  try:
   with camp_simulation(world) as sim:
+   sim.use_ros_time=True
    sim.pace='guided';sim.nav_speed=.2;sim.depth_range=2.5;sim.read_rgbd();counters['nativeRGB']+=1;counters['nativeDepth']+=1
    bridge=UnifiedBridge(sim,ctx,profile,a.scheme,a.out);executor.add_node(bridge)
    guard=spawn('guard',[sys.executable,'-B',str(Path(__file__).with_name('guard.py')),*args,'--out',str(a.out/'guard')])
@@ -47,8 +48,14 @@ def main():
    end=time.monotonic()+3
    while time.monotonic()<end:executor.spin_once(timeout_sec=.02)
    for folder in ['public/camera','public/overview','public/depth']:(a.out/folder).mkdir(parents=True)
-   overview=mujoco.Renderer(sim._backend.model,height=360,width=640);trace=(a.out/'TRACE.jsonl').open('x');capture_log=(a.out/'CAPTURES.jsonl').open('x');index=0;injected=False;clock=time.monotonic();deadline=clock
+   overview=mujoco.Renderer(sim._backend.model,height=360,width=640);trace=(a.out/'TRACE.jsonl').open('x');capture_log=(a.out/'CAPTURES.jsonl').open('x');index=0;injected=False;clock=time.monotonic()
+   paused=False;last_selected_capture_ns=-1
    for tick in range(round(cfg['duration_sim_s']*60)):
+    if not paused and sim.time_s>=4:
+     before=sim.time_s;wall_before=time.monotonic_ns();pause_end=time.monotonic()+1.0
+     while time.monotonic()<pause_end:executor.spin_once(timeout_sec=.01)
+     (a.out/'ROS-TIME-PAUSE.json').write_text(json.dumps(dict(rosTimeBefore=before,rosTimeAfter=sim.time_s,runtimeElapsedMs=(time.monotonic_ns()-wall_before)/1e6)))
+     paused=True
     if time.monotonic()-started>220:raise TimeoutError('Finite actual scene budget')
     if sim.time_s>=8 and not injected and a.scenario!='normal':
      target=app if a.scenario=='app-crash' else guard;injections.append(dict(kind=a.scenario,sim=sim.time_s,wall=time.monotonic_ns(),pid=target.pid));os.killpg(target.pid,signal.SIGKILL);injected=True
@@ -63,12 +70,25 @@ def main():
      frame=sim.read_rgbd();index+=1;counters['nativeRGB']+=1;counters['nativeDepth']+=1;bridge.publish_depth(obs);counters['navigationDepthRenders']+=1;bridge.publish_gimbal(frame);m=bridge.publish_capture(frame)
      png=a.out/'public/camera'/f'{index:04d}.png';write_png(png,frame.rgb);np.save(a.out/'public/depth'/f'{index:04d}.npy',frame.depth_m,allow_pickle=False)
      capture_log.write(json.dumps(dict(index=index,time=t,capture_id=m.capture_id,steady=m.captured_steady_ns,image=str(png.relative_to(a.out)),sha256=hashlib.sha256(png.read_bytes()).hexdigest()))+'\n')
+     # Lockstep inference: measured runtime does not advance ROS Time.
+     sample_hz=cfg['rgb_2d_hz'] if a.scheme=='rgb_2d' else cfg['native_vision_hz']
+     capture_ns=round(frame.time_s*1e9)
+     selected=capture_ns>=last_selected_capture_ns+round(1e9/sample_hz)-1
+     if selected:last_selected_capture_ns=capture_ns
+     if sim.time_s<cfg['stop_sim_s'] and selected:
+      wait_started=time.monotonic();ros_time_at_wait=sim.time_s
+      while int(status.get('completed_capture_id','0'))<m.capture_id:
+       if app.poll() is not None:raise RuntimeError('Model application exited during lockstep inference')
+       if time.monotonic()-wait_started>30:raise TimeoutError('PROCESS_MODEL_RESULT_WAIT')
+       executor.spin_once(timeout_sec=.01)
+      assert sim.time_s==ros_time_at_wait
+      capture_log.write(json.dumps(dict(kind='lockstep-inference',capture_id=m.capture_id,time=sim.time_s,runtimeWaitMs=(time.monotonic()-wait_started)*1000))+'\n')
     for _ in range(10):executor.spin_once(timeout_sec=0.)
     truth=sim.truth();r=bridge.last_record;row=dict(t=t,wall=time.monotonic()-clock,x=obs.odometry.x_m,y=obs.odometry.y_m,estimatedV=obs.odometry.forward_speed_m_s,physicalV=truth.axle_forward_speed_m_s,commandV=obs.command.speed_m_s,commandW=obs.command.yaw_rate_rad_s,gateReason=r['reason'],executionState=r['status'],requestId=r['request_id'],plannerState=status.get('state','WAIT_INPUT'),plannerReason=status.get('reason',''),roomContacts=truth.room_contacts,personContacts=truth.person_contacts,worldRobot=list(truth.axle_world_m),worldPerson=[truth.person.x_m,truth.person.y_m]);rows.append(row);trace.write(json.dumps(row)+'\n')
     if (tick+1)%15==0:overview.update_scene(sim._backend.data,'camp_overview',geom_options());write_png(a.out/'public/overview'/f'{(tick+1)//15:04d}.png',overview.render());counters['overviewRenders']+=1
-    deadline+=1/60;pause=deadline-time.monotonic()
-    if pause>0:time.sleep(pause)
-    elif pause<-.1:deadline=time.monotonic()
+    # No runtime-rate controller in ROS Time mode. ROS/model waits only schedule
+    # processes; the simulation publishes advancing /clock only after SDK steps.
+    executor.spin_once(timeout_sec=0.)
    trace.close();capture_log.close()
  except BaseException as exc:
   import traceback

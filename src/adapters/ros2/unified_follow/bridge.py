@@ -9,6 +9,7 @@ from rk_cameraman_nav2.mujoco_bridge import MuJoCoBridge
 from rk_cameraman_follow_interfaces.msg import StateSample,CaptureSample,MotionPermit,ExecutionFeedback
 from configuration import configure_node
 from policy import FinalGate,StopObserver,digest
+from clock_policy import uses_ros_time,deadline_valid
 from wire import context_msg,context_dict,stamp,permit_dict
 from geometry import public_robot
 class UnifiedBridge(MuJoCoBridge):
@@ -35,11 +36,11 @@ class UnifiedBridge(MuJoCoBridge):
  def step(self):
   before=self.sim.observation;sim_ns=round(self.sim.time_s*1e9);wall=time.monotonic_ns();v,w,gimbal=self.gate.output(sim_ns,wall,bool(before.odometry_valid and not before.guards));joints={j.name:j.position_rad for j in before.joints}
   yaw,pitch=gimbal if gimbal is not None else (joints['gimbal_yaw_joint'],joints['gimbal_pitch_joint'])
-  self.gimbal_target=None;self.command=replace(self.command,speed_m_s=v,yaw_rate_rad_s=w,gimbal_yaw_rad=yaw,gimbal_pitch_rad=pitch);self.last_command=time.monotonic()
+  self.gimbal_target=None;self.command=replace(self.command,speed_m_s=v,yaw_rate_rad_s=w,gimbal_yaw_rad=yaw,gimbal_pitch_rad=pitch);self.last_command=self.sim.time_s if uses_ros_time(self.cfg) else time.monotonic()
   observation=super().step();self.seq+=1;od=observation.odometry;r=self.gate.last;valid=bool(observation.odometry_valid and not observation.guards);t=round(observation.time_s*1e9);now=time.monotonic_ns()
   self.last_state=self.state_sample(observation,self.sim._camera._extrinsics(observation.joints));self.state_pub.publish(self.last_state)
   if r and r['id']!=self.last_request_id:self.last_request_id=r['id'];self.stop=StopObserver(self.cfg)
-  active=self.gate.authority.current(sim_ns,wall) is not None and self.gate.permit and wall<self.gate.permit['expires_wall'] and sim_ns<self.gate.permit['expires_sim']
+  active=self.gate.authority.current(sim_ns,wall) is not None and self.gate.permit and deadline_valid(self.cfg,sim_ns,self.gate.permit['expires_sim'],wall,self.gate.permit['expires_wall'])
   state=dict(seq=self.seq,sim=t,wall=now,valid=valid,v=od.forward_speed_m_s,lateral=od.left_speed_m_s,yaw=od.yaw_rate_rad_s)
   status=('EXECUTING' if self.gate.reason=='BOUND_NAVIGATION_COMMAND' else 'WAITING_EXECUTION') if active else ('UNKNOWN' if not valid else ('STOPPED' if self.stop.update(state,t,now) else 'STOPPING')) if r else 'IDLE'
   f=ExecutionFeedback(header=Header(stamp=stamp(t),frame_id='odom'),context=context_msg(self.ctx),issuer='sdk-final-gate',sequence=self.seq,steady_ns=now,status=status,reason=self.gate.reason,state_valid=valid,forward_m_s=od.forward_speed_m_s,lateral_m_s=od.left_speed_m_s,yaw_rate_rad_s=od.yaw_rate_rad_s,applied_linear_m_s=observation.command.speed_m_s,applied_angular_rad_s=observation.command.yaw_rate_rad_s,decision_stamp=stamp(sim_ns),decision_steady_ns=wall,qualification='SDK-applied-plus-estimated-state-not-physical-proof')

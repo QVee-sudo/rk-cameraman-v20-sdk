@@ -11,6 +11,7 @@ from nav2_msgs.msg import SpeedLimit
 from rk_cameraman_follow_interfaces.msg import MotionReference,MotionPermit,CandidateVelocity,ExecutionFeedback
 from configuration import configure_node
 from policy import ReferenceAuthority,StopObserver,digest,ns
+from clock_policy import uses_ros_time,age_valid,business_timer
 from wire import context_msg,context_dict,nanos,stamp,reference_dict,reference_msg,path_msg,permit_msg,state_record
 class FollowGuard(Node):
  def __init__(self,args):
@@ -20,7 +21,7 @@ class FollowGuard(Node):
   self.paths=self.create_publisher(type(path_msg([],0)),'/avoidance/reference_path',1);self.limits=self.create_publisher(SpeedLimit,'/avoidance/reference_speed_limit',1)
   self.accepted=self.create_publisher(MotionReference,'/follow/accepted_reference',8);self.permits=self.create_publisher(MotionPermit,'/follow/permit',1);self.feedback=self.create_publisher(ExecutionFeedback,'/follow/execution_feedback',16)
   self.create_subscription(RosClock,'/clock',self.clock_message,10);self.create_subscription(MotionReference,'/follow/reference',self.request,8);self.create_subscription(CandidateVelocity,'/follow/candidate',self.nav,8);self.create_subscription(ExecutionFeedback,'/follow/sdk_feedback',self.sdk,16)
-  self.create_timer(self.cfg['guard_period_ms']/1000,self.tick,clock=Clock(clock_type=ClockType.STEADY_TIME));(args.out/'READY.json').write_text(json.dumps(dict(context=self.ctx)))
+  business_timer(self,self.cfg['guard_period_ms']/1000,self.tick,self.cfg);(args.out/'READY.json').write_text(json.dumps(dict(context=self.ctx)))
  def record(self,kind,**data):self.log.write(json.dumps(dict(kind=kind,sim=self.sim,wall=time.monotonic_ns(),**data))+'\n');self.log.flush()
  def clock_message(self,msg):
   value=nanos(msg.clock);self.authority.clock(value);self.sim=value;self.clock_wall=time.monotonic_ns()
@@ -47,11 +48,11 @@ class FollowGuard(Node):
   self.feedback.publish(f);self.flog.write(json.dumps(dict(status=status,id=r['id'],hash=digest(r),sim=self.sim,wall=f.steady_ns,reason=reason))+'\n');self.flog.flush()
  def tick(self):
   wall=time.monotonic_ns();prior=self.authority.active;r=self.authority.current(self.sim,wall);reason='NO_REFERENCE'
-  if self.clock_wall is None or wall-self.clock_wall>ns(self.cfg['clock_timeout_ms']):r=None;self.authority.active=None;reason='CLOCK_STREAM_STALE'
+  if not uses_ros_time(self.cfg) and (self.clock_wall is None or wall-self.clock_wall>ns(self.cfg['clock_timeout_ms'])):r=None;self.authority.active=None;reason='CLOCK_STREAM_STALE'
   if prior and not r:self.revoke(prior,'REFERENCE_EXPIRED_OR_CLOCK_FAULT')
   c=self.candidate;s=self.state;v=w=0.
-  match=bool(r and c and c.request_id==r['id'] and nanos(c.reference_stamp)==r['issued_sim'] and c.goal_active and 0<=wall-c.issued_steady_ns<=ns(self.cfg['candidate_timeout_ms']))
-  state_ok=bool(s and s.state_valid and 0<=wall-s.steady_ns<=ns(self.cfg['feedback_timeout_ms']) and -20_000_000<=self.sim-nanos(s.header.stamp)<=ns(self.cfg['state_sim_ms']))
+  match=bool(r and c and c.request_id==r['id'] and nanos(c.reference_stamp)==r['issued_sim'] and c.goal_active and (age_valid(self.sim,nanos(c.header.stamp),ns(self.cfg['candidate_timeout_ms'])) if uses_ros_time(self.cfg) else 0<=wall-c.issued_steady_ns<=ns(self.cfg['candidate_timeout_ms'])))
+  state_ok=bool(s and s.state_valid and (uses_ros_time(self.cfg) or 0<=wall-s.steady_ns<=ns(self.cfg['feedback_timeout_ms'])) and -20_000_000<=self.sim-nanos(s.header.stamp)<=ns(self.cfg['state_sim_ms']))
   if match and state_ok:
    v,w=c.linear_m_s,c.angular_rad_s;reason='BOUND_NAVIGATION_COMMAND'
    if not all(math.isfinite(x) for x in [v,w]) or abs(v)>min(r['speed_limit'],self.cfg['max_speed_m_s'])+1e-8 or abs(w)>self.cfg['max_yaw_rad_s']+1e-8:v=w=0.;reason='COMMAND_LIMIT'
@@ -59,7 +60,10 @@ class FollowGuard(Node):
   # Only a new candidate updates short execution permission. It never moves the parent/source deadline.
   end_wall=min(wall+ns(self.cfg['execution_lease_ms']),r['expires_wall'] if r else wall)
   end_sim=min(self.sim+ns(self.cfg['execution_lease_ms']),r['expires_sim'] if r else self.sim)
-  if match:end_wall=min(end_wall,c.issued_steady_ns+ns(self.cfg['candidate_timeout_ms']))
+  if uses_ros_time(self.cfg):
+   end_wall=0
+   if match:end_sim=min(end_sim,nanos(c.header.stamp)+ns(self.cfg['candidate_timeout_ms']))
+  elif match:end_wall=min(end_wall,c.issued_steady_ns+ns(self.cfg['candidate_timeout_ms']))
   bound=r or self.last_revoked
   if r is None and bound and bound['action']==0:bound=None
   self.seq+=1;p=dict(context=self.ctx,sequence=self.seq,reference=bound,reference_hash=digest(bound) if bound else '',issued_sim=self.sim,expires_sim=end_sim,issued_wall=wall,expires_wall=end_wall,v=v,w=w,reason=reason)
@@ -71,7 +75,7 @@ class FollowGuard(Node):
    elif not matched_sdk or not state_ok:status='UNKNOWN'
    else:status='STOPPED' if self.stop_observer.update(state_record(s),self.sim,wall) else 'STOPPING'
    signature=(associated['id'],status)
-   if signature!=self.last_status or wall-self.last_status_wall>=100_000_000:self.emit(status,associated,reason);self.last_status=signature;self.last_status_wall=wall
+   if signature!=self.last_status or (self.sim-getattr(self,'last_status_sim',0)>=100_000_000 if uses_ros_time(self.cfg) else wall-self.last_status_wall>=100_000_000):self.emit(status,associated,reason);self.last_status=signature;self.last_status_wall=wall;self.last_status_sim=self.sim
  def close(self):
   prior=self.authority.active
   if prior:self.revoke(prior,'GUARD_CLOSE')

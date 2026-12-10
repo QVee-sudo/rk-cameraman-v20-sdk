@@ -8,6 +8,8 @@ def load_profile(path,scheme=None):
  return validate(values)
 def validate(v):
  v=dict(v)
+ from clock_policy import uses_ros_time
+ uses_ros_time(v)
  if v['scheme'] not in ['rgb_2d','native_depth']:raise ValueError('SCHEME_NOT_CONNECTED')
  positive=['observation_sim_ms','observation_wall_ms','reference_sim_ms','reference_wall_ms','execution_lease_ms','candidate_timeout_ms','feedback_timeout_ms','state_sim_ms','clock_timeout_ms','guard_period_ms','native_core_hz','rgb_2d_hz','native_vision_hz','max_speed_m_s','max_yaw_rad_s','stop_speed_m_s','stop_yaw_rad_s','stop_confirm_ms']
  if any(type(v[k]) not in [int,float] or not math.isfinite(v[k]) or v[k]<=0 for k in positive):raise ValueError('POSITIVE_FINITE_PARAMETER')
@@ -22,5 +24,10 @@ def config_id(values):return hashlib.sha256(json.dumps(values,sort_keys=True,sep
 def configure_node(node,path,scheme=None):
  from rcl_interfaces.msg import ParameterDescriptor
  defaults=load_profile(path,scheme);effective={}
+ from clock_policy import uses_ros_time
+ if uses_ros_time(defaults):
+  from rclpy.parameter import Parameter
+  result=node.set_parameters([Parameter('use_sim_time',value=True)])
+  if not all(r.successful for r in result):raise RuntimeError('ENVIRONMENT_CLOCK_REQUIRED')
  for key,value in defaults.items():effective[key]=node.declare_parameter(key,value,ParameterDescriptor(read_only=True,description='P28 startup-only shared profile')).value
  effective=validate(effective);return effective,config_id(effective)

@@ -29,7 +29,7 @@ def main():
       '--model-ready',str(frozen/'MODEL-READY.json'),'--config',str(frozen/'config.json'),
       '--yolo-weights',runtime['yoloWeights'],'--stark-weights',runtime['starkWeights'],
       '--image-root',str(a.work/'runs'),'--out',str(a.out/'provider'),
-      '--max-detector','8','--max-stark','130','--max-forwards','300']
+      '--max-detector','8','--max-stark','250','--max-forwards','600']
     sockpath=Path(os.environ.get('CAMERAMAN_MODEL_SOCKET',str(a.work/'model.sock')))
     if sockpath.exists():raise FileExistsError(sockpath)
     started=time.monotonic()

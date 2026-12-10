@@ -16,6 +16,7 @@ from wire import context_dict,reference_msg,reference_dict,nanos,stamp
 from world import write_png
 from geometry import depth_measurement
 from reference_gate import effective_reference
+from clock_policy import uses_ros_time,age_valid,business_timer,observation_fresh
 from rk_cameraman_visual_follow.follow_intent import FollowIntentController,FollowIntentSettings,FollowMode,bearing_from_box
 from rk_cameraman_visual_follow.reference_path import build_reference_path,ReferencePathSettings
 from rk_cameraman_visual_follow.servo import GimbalServo
@@ -43,12 +44,13 @@ class FollowApplication(Node):
  def __init__(self,args):
   super().__init__('follow_application');self.cfg,cid=configure_node(self,args.config,args.scheme);self.ctx=json.loads(args.context.read_text());assert cid==self.ctx['config'];self.out=args.out;self.scheme=args.scheme;self.sim=0;self.seq=0;self.last=None;self.last_signature=None;self.cache={};self.state=None;self.messages=[];self.feedback=None;self.frame=None;self.pending=None;self.future=None;self.last_capture_sim=-1;self.model_index=0;self.last_core_sim=-1;self.stopped=False;self.dropped=0;self.native_last=None
   (self.out/'public/rgb').mkdir(parents=True,exist_ok=True);self.log=(self.out/'REFERENCES.jsonl').open('x');self.vision_log=(self.out/'VISION.jsonl').open('x');self.core_log=(self.out/'CORE.jsonl').open('x');self.pool=concurrent.futures.ThreadPoolExecutor(max_workers=1)
+  self.model_done=self.create_guard_condition(self.tick) if uses_ros_time(self.cfg) else None
   self.planner=Planner(self.out,self.ctx) if self.scheme=='native_depth' else None
   self.controller=FollowIntentController(FollowIntentSettings(max_speed_m_s=self.cfg['max_speed_m_s'],target_height_fraction=self.cfg['target_height_fraction'],scale_metric=self.cfg['scale_metric']))
   self.path_settings=ReferencePathSettings();self.servo=GimbalServo(center=(.5,.42),loss_strategy=self.cfg['loss_strategy'])
   self.refs=self.create_publisher(MotionReference,'/follow/reference',8);self.status=self.create_publisher(DiagnosticArray,'/follow/status',8)
   self.create_subscription(RosClock,'/clock',self.clock_message,10);self.create_subscription(StateSample,'/follow/state',self.state_message,32);self.create_subscription(CaptureSample,'/follow/capture',self.capture,2);self.create_subscription(ExecutionFeedback,'/follow/execution_feedback',self.feedback_message,16);self.create_subscription(ExecutionFeedback,'/follow/sdk_feedback',self.feedback_message,16)
-  self.create_timer(1/self.cfg['native_core_hz'],self.tick,clock=Clock(clock_type=ClockType.STEADY_TIME));(self.out/'APPLICATION-CONFIG.json').write_text(json.dumps(dict(id=cid,values=self.cfg,context=self.ctx,perception='Frozen P26 YOLO/STARK public input for BOTH goal backends; teammate SparseTrack runtime NOT_EXECUTED')));(self.out/'APPLICATION-READY.json').write_text(json.dumps(dict(context=self.ctx,pid=os.getpid())))
+  business_timer(self,1/self.cfg['native_core_hz'],self.tick,self.cfg);(self.out/'APPLICATION-CONFIG.json').write_text(json.dumps(dict(id=cid,values=self.cfg,context=self.ctx,perception='Frozen P26 YOLO/STARK public input for BOTH goal backends; teammate SparseTrack runtime NOT_EXECUTED')));(self.out/'APPLICATION-READY.json').write_text(json.dumps(dict(context=self.ctx,pid=os.getpid())))
  def clock_message(self,msg):
   value=nanos(msg.clock)
   if value<self.sim:self.stop('CLOCK_REWIND_NEW_CONTEXT_REQUIRED')
@@ -60,7 +62,7 @@ class FollowApplication(Node):
   if self.scheme=='native_depth':
    dto=state_dto(m);sampled=nanos(m.header.stamp)//1_000_000;self.messages.extend([dict(channelId='odometry',seq=m.sequence,sampledAtMs=sampled,payload=dto),dict(channelId='imu',seq=m.sequence,sampledAtMs=sampled,payload=dto['imu'])]);self.messages=self.messages[-128:]
  def feedback_message(self,m):
-  if context_dict(m.context)==self.ctx and (self.feedback is None or m.steady_ns>=self.feedback.steady_ns):self.feedback=m
+  if context_dict(m.context)==self.ctx and (self.feedback is None or (nanos(m.header.stamp)>=nanos(self.feedback.header.stamp) if uses_ros_time(self.cfg) else m.steady_ns>=self.feedback.steady_ns)):self.feedback=m
  def capture(self,m):
   if context_dict(m.context)!=self.ctx or self.stopped:return
   if self.cfg['test_cut_sim_s']>=0 and nanos(m.header.stamp)>=self.cfg['test_cut_sim_s']*1e9:return
@@ -74,8 +76,9 @@ class FollowApplication(Node):
    self.pending=m
  def start(self,m):
   index=self.model_index;self.model_index+=1
-  if self.model_index>130:self.stop('MODEL_SAMPLE_BOUND');return
+  if self.model_index>self.cfg.get('max_model_samples',130):self.stop('MODEL_SAMPLE_BOUND');return
   self.future=self.pool.submit(self.process_capture,m,index)
+  if self.model_done:self.future.add_done_callback(lambda _:self.model_done.trigger())
  def process_capture(self,m,index):
   rgb=np.frombuffer(bytes(m.rgb.data),dtype=np.uint8).reshape(m.rgb.height,m.rgb.step)[:,:m.rgb.width*3].reshape(m.rgb.height,m.rgb.width,3).copy();path=self.out/'public/rgb'/f'{index:04d}.png';write_png(path,rgb);sha=hashlib.sha256(path.read_bytes()).hexdigest();t=nanos(m.header.stamp)/1e9
   frame=dict(schema='v1-public-frame/0.1',runId=self.ctx['session'],streamId=self.ctx['session']+'/rgb',frameIndex=index,imagePath=self.ctx['session']+'/public/rgb/'+path.name,imageSha256=sha,width=m.rgb.width,height=m.rgb.height,capturedAtSimSeconds=t)
@@ -91,7 +94,8 @@ class FollowApplication(Node):
  def new_reference(self,points,source_sim,source_wall,gimbal,reason,speed=None,native=None,action=0):
   self.seq+=1;now=time.monotonic_ns();issued=self.sim;expires_sim=min(source_sim+ns(self.cfg['observation_sim_ms']),issued+ns(self.cfg['reference_sim_ms']));expires_wall=min(source_wall+ns(self.cfg['observation_wall_ms']),now+ns(self.cfg['reference_wall_ms']))
   if native:
-   issued=round(native['issuedAt']*1e9);expires_sim=min(expires_sim,round(native['validUntil']*1e9));expires_wall=min(expires_wall,now+max(0,expires_sim-self.sim))
+   issued=round(native['issuedAt']*1e9);expires_sim=min(expires_sim,round(native['validUntil']*1e9));expires_wall=min(expires_wall,now+max(0,expires_sim-self.sim)) if not uses_ros_time(self.cfg) else 0
+  if uses_ros_time(self.cfg):expires_wall=0
   r=dict(context=self.ctx,id=f"{self.ctx['boot']}/{self.seq}",sequence=self.seq,action=action,issued_sim=issued,source_sim=source_sim,expires_sim=expires_sim,issued_wall=now,source_wall=source_wall,expires_wall=expires_wall,core=[native['sessionId'],native['sequence'],float(native['issuedAt'])] if native else [self.ctx['session'],self.seq,float(issued/1e9)],path=[[float(v) for v in p] for p in points],speed_limit=float(self.cfg['max_speed_m_s'] if speed is None else speed),has_gimbal=gimbal is not None,gimbal=[float(v) for v in gimbal] if gimbal else [0.,0.],reason=reason)
   return r
  def publish(self,r):
@@ -113,7 +117,7 @@ class FollowApplication(Node):
  def native_tick(self):
   if self.sim==self.last_core_sim:return
   self.last_core_sim=self.sim;now_ms=self.sim//1_000_000;messages=[m for m in self.messages if m['sampledAtMs']<=now_ms];self.messages=[m for m in self.messages if m['sampledAtMs']>now_ms];feedback=None;f=self.feedback
-  if f and 0<=time.monotonic_ns()-f.steady_ns<=ns(self.cfg['feedback_timeout_ms']) and f.core_session_id:
+  if f and (age_valid(self.sim,nanos(f.header.stamp),ns(self.cfg['feedback_timeout_ms'])) if uses_ros_time(self.cfg) else 0<=time.monotonic_ns()-f.steady_ns<=ns(self.cfg['feedback_timeout_ms'])) and f.core_session_id:
    feedback=dict(sessionId=f.core_session_id,sequence=f.core_sequence,issuedAt=f.core_issued_at if f.status=='EXECUTING' else None,timestamp=nanos(f.header.stamp)/1e9,status='limited' if f.status in ['EXECUTING','STOPPING','STOPPED'] else 'unknown',phase='following' if f.status=='EXECUTING' else 'stopped' if f.status=='STOPPED' else 'braking',proof=None)
   reply=self.planner.request(dict(op='tick',time=self.sim/1e9,messages=messages,stop=self.stopped,executionFeedback=feedback));self.view=dict(state=reply['state'],reason=reply['reason'],scheme=self.scheme);ref=effective_reference(reply,self.native_last,self.sim/1e9);self.native_last=ref;self.core_log.write(json.dumps(reply)+'\n')
   signature=(ref['sessionId'],ref['sequence']) if ref else None
@@ -131,7 +135,8 @@ class FollowApplication(Node):
   if self.sim>=self.cfg['stop_sim_s']*1e9 and not self.stopped:self.stop('OPERATOR_STOP')
   if self.future is not None and self.future.done():
    try:
-    row=self.future.result();now=time.monotonic_ns();fresh=0<=self.sim-row['source_sim']<=ns(self.cfg['observation_sim_ms']) and 0<=now-row['source_wall']<=ns(self.cfg['observation_wall_ms']);self.vision_log.write(json.dumps(dict(index=row['index'],capture_id=row['capture'].capture_id,source_sim=row['source_sim'],source_wall=row['source_wall'],received_wall=now,fresh=fresh,bbox=row['bbox'],image=row['image'],imageSHA=row['imageSHA']))+'\n');self.vision_log.flush()
+    row=self.future.result();now=time.monotonic_ns();fresh=observation_fresh(self.cfg,row['source_sim'],self.sim,row['source_wall'],now);self.vision_log.write(json.dumps(dict(index=row['index'],capture_id=row['capture'].capture_id,source_sim=row['source_sim'],source_wall=row['source_wall'],received_wall=now,fresh=fresh,bbox=row['bbox'],image=row['image'],imageSHA=row['imageSHA'],runtimeBudgetExceeded=not age_valid(now,row['source_wall'],ns(self.cfg['observation_wall_ms']))))+'\n');self.vision_log.flush()
+    self.completed_capture_id=row['capture'].capture_id
     if fresh and not self.stopped:
      self.frame=row;self.cache[row['source_sim']]=row['source_wall']
      while len(self.cache)>128:self.cache.pop(min(self.cache))
@@ -141,7 +146,7 @@ class FollowApplication(Node):
    self.future=None
    if self.pending is not None and not self.stopped:m=self.pending;self.pending=None;self.start(m)
   if self.scheme=='native_depth':self.native_tick()
-  view=getattr(self,'view',dict(state='WAIT_INPUT',reason='awaiting-source',scheme=self.scheme));self.status.publish(DiagnosticArray(header=type(self.state.header)(stamp=stamp(self.sim)) if self.state else __import__('std_msgs.msg',fromlist=['Header']).Header(stamp=stamp(self.sim)),status=[DiagnosticStatus(name='follow/application',message=view['state'],values=[KeyValue(key=k,value=str(v)) for k,v in view.items()])]))
+  view=getattr(self,'view',dict(state='WAIT_INPUT',reason='awaiting-source',scheme=self.scheme));view=dict(view,completed_capture_id=getattr(self,'completed_capture_id',0));self.status.publish(DiagnosticArray(header=type(self.state.header)(stamp=stamp(self.sim)) if self.state else __import__('std_msgs.msg',fromlist=['Header']).Header(stamp=stamp(self.sim)),status=[DiagnosticStatus(name='follow/application',message=view['state'],values=[KeyValue(key=k,value=str(v)) for k,v in view.items()])]))
  def close(self):
   self.stop('APPLICATION_CLOSE');self.pool.shutdown(wait=True,cancel_futures=True)
   if self.planner:self.planner.close()

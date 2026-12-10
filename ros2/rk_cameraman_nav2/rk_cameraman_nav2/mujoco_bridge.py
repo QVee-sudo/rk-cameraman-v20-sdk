@@ -177,7 +177,7 @@ class MuJoCoBridge(Node):
         valid = supported_velocity(velocity, self.velocity_limits)
         self.command = MotionCommand(*velocity) if valid else MotionCommand()
         self.command_source = "cmd_vel" if valid else "invalid"
-        self.last_command = monotonic()
+        self.last_command = self.sim.time_s if getattr(self.sim,"use_ros_time",False) else monotonic()
         self.received_at_s = self.sim.time_s
 
     def receive_gimbal(self, msg):
@@ -199,7 +199,7 @@ class MuJoCoBridge(Node):
         self.last_gimbal_stamp_ns = timestamp
 
     def step(self):
-        if monotonic() - self.last_command > self.command_timeout:
+        if (self.sim.time_s if getattr(self.sim,"use_ros_time",False) else monotonic()) - self.last_command > self.command_timeout:
             self.command = MotionCommand()
             self.command_source = "timeout"
         if self.last_gimbal_stamp_ns > round(self.sim.time_s*1e9):

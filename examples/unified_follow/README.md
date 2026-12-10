@@ -22,6 +22,10 @@ python -B examples/unified_follow/run.py --sdk "$PWD" \
 | `--sdk` | SDK源码根目录 | 使用本仓库时为`$PWD` |
 | `--out` | 新运行目录 | 默认14秒仿真，10秒请求停止 |
 
-配置见[`server_lockstep.yaml`](../../config/follow_runtime/server_lockstep.yaml)，消息和时间规则见[ROS接口](../../docs/unified-follow-ros.md)。二维仅指目标生成不读主体深度，导航仍用深度避障，两方案共用YOLO/STARK。
+本分支有限演示使用[`ros_time.yaml`](../../config/follow_runtime/ros_time.yaml)，业务期限和定时器使用 ROS Time；单调运行时钟负责进程监控与性能统计，见[ROS Time说明](../../docs/ros-time.md)。现有消息的`sim`字段名和ROS参数`use_sim_time`保持兼容。
+
+演示采用锁步推理，等待选中帧的模型结果时不推进物理及`/clock`。这是一项独立的仿真调度选择，不证明实时性能。本分支不包含模型预热功能。原双时钟配置`server_lockstep.yaml`保留。
+
+二维仅指目标生成不读主体深度，导航仍用深度避障，两方案共用YOLO/STARK。
 
 `ros2/unified_follow.launch.py`要求SDK、原Nav2和模型已运行，不是完整bringup。限制见[工程TODO](../../docs/unified-follow-backlog.md)。

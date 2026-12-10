@@ -1,8 +1,11 @@
 """ROS-independent version2 hierarchy: source -> reference -> short execution permit."""
 import copy,hashlib,json,math
+from clock_policy import uses_ros_time
+import ros_time_policy
 def digest(value):return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
 def ns(ms):return round(ms*1e6)
 def valid_reference(r,ctx,cfg,sim,wall):
+ if uses_ros_time(cfg):return ros_time_policy.valid_reference(r,ctx,cfg,sim,wall)
  try:
   if r['context']!=ctx:return False
   if r['action'] not in [0,1,2] or type(r['sequence']) is not int or r['sequence']<1:return False
@@ -17,6 +20,8 @@ def valid_reference(r,ctx,cfg,sim,wall):
   return True
  except (KeyError,TypeError,ValueError):return False
 class ReferenceAuthority:
+ def __new__(cls,ctx,cfg):
+  return ros_time_policy.ReferenceAuthority(ctx,cfg) if uses_ros_time(cfg) else super().__new__(cls)
  def __init__(self,ctx,cfg):self.ctx=ctx;self.cfg=cfg;self.active=None;self.last=None;self.high=0;self.ledger={};self.stopped=False;self.last_sim=-1
  def clock(self,sim):
   if sim<self.last_sim:self.active=None;self.stopped=True
@@ -39,6 +44,8 @@ class ReferenceAuthority:
   if self.active and not valid_reference(self.active,self.ctx,self.cfg,sim,wall):self.active=None
   return self.active
 class FinalGate:
+ def __new__(cls,ctx,cfg):
+  return ros_time_policy.FinalGate(ctx,cfg) if uses_ros_time(cfg) else super().__new__(cls)
  def __init__(self,ctx,cfg):self.authority=ReferenceAuthority(ctx,cfg);self.cfg=cfg;self.seq=0;self.permit=None;self.last=None;self.reason='NO_PERMIT'
  def receive(self,p,sim,wall):
   try:
@@ -64,6 +71,8 @@ class FinalGate:
    self.reason='STATE_INVALID' if not state_valid else 'PERMIT_EXPIRED_OR_REVOKED';return 0.,0.,None
   self.reason=p['reason'];return p['v'],p['w'],r['gimbal'] if r['has_gimbal'] else None
 class StopObserver:
+ def __new__(cls,cfg):
+  return ros_time_policy.StopObserver(cfg) if uses_ros_time(cfg) else super().__new__(cls)
  def __init__(self,cfg):self.cfg=cfg;self.last_seq=-1;self.start_sim=self.start_wall=None;self.confirmed=False
  def update(self,s,sim,wall):
   fresh=bool(s and s['valid'] and 0<=sim-s['sim']<=ns(self.cfg['state_sim_ms']) and 0<=wall-s['wall']<=ns(self.cfg['feedback_timeout_ms']))
