@@ -4,7 +4,7 @@ The provider's model code, arguments, protocol and counters are unchanged. No
 prewarming, forced successful exit, persistent task service or extra forward.
 """
 from pathlib import Path
-import gc,json,runpy,sys,threading,time
+import faulthandler,gc,json,runpy,sys,threading,time
 
 
 def run_provider(entry,arguments):
@@ -23,6 +23,9 @@ def run_provider(entry,arguments):
     finally:
         if out.exists():
             (out/'WORKER-EXIT.json').write_text(json.dumps(dict(providerReturned=success,referenceCleanupCompleted=success,forcedExit=False,seconds=time.monotonic()-started,livePythonThreads=[dict(name=t.name,daemon=t.daemon) for t in threading.enumerate()]),indent=2))
+        # This receipt is not a process-exit proof. Retain an actual stack if
+        # interpreter/native-library teardown outlasts normal cleanup.
+        if success:faulthandler.dump_traceback_later(10,repeat=True)
 
 
 if __name__=='__main__':run_provider(Path(__file__).with_name('provider.py'),sys.argv[1:])
