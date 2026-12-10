@@ -78,7 +78,7 @@ def main():
         # The close reply acknowledges the request. EOF releases the input pipe;
         # only the actual child return code below establishes a normal exit.
         process.stdin.close()
-        process.wait(timeout=10)
+        process.wait(timeout=30)
     finally:
         if listener:listener.close()
         if sockpath.exists():sockpath.unlink()
