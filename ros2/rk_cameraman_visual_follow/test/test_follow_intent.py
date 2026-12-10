@@ -146,6 +146,31 @@ class FollowIntentTests(unittest.TestCase):
         self.assertEqual(target.speed_m_s, 0.)
         self.assertGreater(target.yaw_rate_rad_s, 0.)
 
+    def test_target_moving_sideways_leads_with_arc_and_keeps_hard_limit_fallback(self):
+        tracker = FollowIntentController(FollowIntentSettings(max_speed_m_s=2., max_yaw_rate_rad_s=.53))
+        observe_side(tracker, .2, 0., 0., height=.28)
+        observe_side(tracker, .4, .04, .03, height=.28)
+        moving = observe_side(tracker, .6, .19, .10, height=.28)
+        self.assertIs(moving.mode, FollowMode.FOLLOW)
+        self.assertGreater(moving.speed_m_s, .5)
+        self.assertGreater(moving.yaw_rate_rad_s, .30)
+        self.assertIs(observe_side(tracker, .8, .39, .27, height=.28).mode, FollowMode.FOLLOW)
+        align = observe_side(tracker, 1., .56, .33, height=.28)
+        self.assertIs(align.mode, FollowMode.TURN_ONLY)
+        self.assertEqual(align.speed_m_s, 0.)
+
+    def test_lateral_scale_increase_below_composition_scale_slows_the_arc(self):
+        tracker = FollowIntentController(FollowIntentSettings(max_speed_m_s=2.))
+        observe_side(tracker, .2, .1, .06, height=.28)
+        straight = observe_side(tracker, .4, .2, .14, height=.28)
+        arc = observe_side(tracker, .6, .45, .251, height=.35)
+        self.assertIs(arc.mode, FollowMode.FOLLOW)
+        self.assertEqual(arc.reason, "LATERAL_APPROACH")
+        self.assertGreater(arc.speed_m_s, 0.)
+        self.assertLess(arc.speed_m_s, straight.speed_m_s)
+        close = observe_side(tracker, .8, .51, .31, height=.48)
+        self.assertEqual(close.speed_m_s, 0.)
+
     def test_timeout_and_clock_rewind_restart_acquisition(self):
         tracker = FollowIntentController()
         observe(tracker, .2)

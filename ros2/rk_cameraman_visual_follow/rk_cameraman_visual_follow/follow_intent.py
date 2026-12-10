@@ -8,6 +8,9 @@ import math
 NOMINAL_NORMALIZED_BOX_ASPECT = .2434
 NOMINAL_ASPECT_ROOT = math.sqrt(NOMINAL_NORMALIZED_BOX_ASPECT)
 MAX_VISUAL_SPEED_M_S = 3.5
+TURN_LOOKAHEAD_S = .30
+MAX_BEARING_LEAD_RAD = .15
+GIMBAL_NEAR_STOP_RAD = .32
 
 
 def bearing_from_box(box_xyxy, intrinsics, base_from_optical):
@@ -93,6 +96,7 @@ class FollowIntentController:
 
     def reset(self):
         self._time_s = None
+        self._raw_bearing = None
         self._valid_frames = 0
         self._size_integral = 0.
         self._last = FollowIntent(FollowMode.STOP, reason="TARGET_LOST")
@@ -154,6 +158,7 @@ class FollowIntentController:
             previous_control_scale = previous.filtered_height_fraction
             filtered_control_scale = filtered_height
         self._time_s = time_s
+        previous_raw, self._raw_bearing = self._raw_bearing, raw_bearing
         self._valid_frames = min(self._valid_frames+1, 2)
 
         speed = yaw_rate = 0.
@@ -162,23 +167,35 @@ class FollowIntentController:
             turn_threshold = settings.turn_only_rad
             if previous.mode == FollowMode.TURN_ONLY:
                 turn_threshold = min(settings.align_release_rad, turn_threshold-settings.bearing_hysteresis_rad)
-            # 云台接近偏航边界且视线仍指向该侧时，提前让底盘对正。
-            # 用当前光学射线触发边界保护，转向参考保留滤波以减少抖动。
             near_gimbal_limit = (abs(gimbal_yaw_rad) >= settings.alignment_margin_rad
                                  and abs(raw_bearing) >= settings.alignment_margin_rad
                                  and gimbal_yaw_rad*raw_bearing > 0. and raw_bearing*bearing > 0.)
+            # 有行进空间时先走弧线。云台余量很小且视线偏离较大时才请求原地对正。
+            gimbal_exhausted = (near_gimbal_limit and abs(gimbal_yaw_rad) >= GIMBAL_NEAR_STOP_RAD
+                                and abs(raw_bearing) >= .8*settings.turn_only_rad)
             at_follow_scale = (filtered_control_height >= settings.target_height_fraction
                                and abs(bearing) >= settings.alignment_margin_rad)
-            yaw_error = math.copysign(max(0., abs(bearing)-settings.bearing_deadband_rad), bearing)
+            steering_bearing = bearing
+            outward = (raw_bearing-previous_raw)/dt
+            if raw_bearing*bearing > 0. and outward*raw_bearing > 0.:
+                # 横移中的目标在下一帧会继续偏向侧面。只在同侧外移时加有限提前量。
+                lead = min(MAX_BEARING_LEAD_RAD, abs(outward)*TURN_LOOKAHEAD_S)
+                steering_bearing = math.copysign(abs(raw_bearing)+lead, raw_bearing)
+            yaw_error = math.copysign(max(0., abs(steering_bearing)-settings.bearing_deadband_rad), steering_bearing)
             steer = math.copysign(min(settings.max_yaw_rate_rad_s, settings.yaw_gain_s_inv*abs(yaw_error)), yaw_error)
             growth = math.log(filtered_control_scale/previous_control_scale)/dt
             approach = previous.speed_m_s > .45 or previous.reason == "SCALE_APPROACH_STOP"
-            if abs(bearing) >= turn_threshold or near_gimbal_limit or at_follow_scale:
+            if abs(bearing) >= turn_threshold or gimbal_exhausted or at_follow_scale:
                 mode, yaw_rate = FollowMode.TURN_ONLY, steer
                 reason = "GIMBAL_YAW_MARGIN" if near_gimbal_limit else "ALIGNMENT_REQUIRED"
             elif (approach and growth > .14
                     and math.log(settings.target_height_fraction/control_height) <= settings.approach_stop_s*growth):
                 reason = "SCALE_APPROACH_STOP"
+                if (near_gimbal_limit and outward*raw_bearing > 0. and previous.mode == FollowMode.FOLLOW
+                        and control_height < .85*settings.target_height_fraction):
+                    # 横移中的框短时变宽时先减速走弧线。框接近构图目标后仍让位给停车。
+                    mode, reason, yaw_rate = FollowMode.FOLLOW, "LATERAL_APPROACH", steer
+                    speed = min(.8*previous.speed_m_s, 1.3)
             else:
                 # 对数比值衡量构图偏差，不将画面尺度换算为人与车的米制距离。
                 size_error = math.log(settings.target_height_fraction/filtered_control_height)
@@ -202,9 +219,12 @@ class FollowIntentController:
                     # 人物框变大时提前收回前进量。使用滤波后的对数尺度变化率，
                     # 保持接近时的减速判据独立于人物的真实距离。
                     goal = (proportional+self._size_integral+scale_correction)/(1.+settings.closing_gain_s*max(0., growth))
-                    speed = max(0., min(settings.max_speed_m_s, goal))*math.cos(bearing)
+                    forward_weight = max(0., math.cos(max(abs(bearing), abs(steering_bearing))))
+                    speed = max(0., min(settings.max_speed_m_s, goal))*forward_weight
                     if speed > 0.:
                         mode, reason, yaw_rate = FollowMode.FOLLOW, "FOLLOWING", steer
+            if mode == FollowMode.STOP and near_gimbal_limit:
+                mode, yaw_rate, reason = FollowMode.TURN_ONLY, steer, "GIMBAL_YAW_MARGIN"
         if mode != FollowMode.FOLLOW:
             self._size_integral = 0.
         self._last = FollowIntent(mode, speed, yaw_rate, bearing, height_fraction, filtered_height, reason,

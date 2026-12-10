@@ -23,6 +23,8 @@ class ManualPersonTests(unittest.TestCase):
                 tree.find("worldbody"), "geom", name="yawed_test_screen", type="box", group="5",
                 pos="5 0 1", size=".15 .70 1", quat=".7071067812 0 0 .7071067812",
             )
+            ET.SubElement(tree.find("worldbody"), "geom", name="decorative_trail", type="box", group="5",
+                          pos="0 0 0", size="20 20 .001", contype="0", conaffinity="0")
             tree.write(path)
             cls.model = mujoco.MjModel.from_xml_path(str(path))
 
@@ -43,6 +45,17 @@ class ManualPersonTests(unittest.TestCase):
     def position(self):
         mujoco.mj_forward(self.model, self.data)
         return self.person.pose
+
+    @patch("rk_cameraman_sim_bridge.manual_person.monotonic", return_value=10.)
+    def test_custom_world_spawn_and_non_colliding_decorations(self, clock):
+        self.person = ManualPerson(self.model, self.data, start_xy=(1., -.8))
+        self.person.update(0.)
+        self.assertEqual((self.position().x_m, self.position().y_m), (1., -.8))
+        self.command(.6)
+        self.advance(40)
+        self.assertGreater(self.position().x_m, 1.1)
+        self.person.update(0.)
+        self.assertAlmostEqual(self.position().x_m, 1.)
 
     @patch("rk_cameraman_sim_bridge.manual_person.monotonic", return_value=10.)
     def test_viewer_arrow_uses_combined_world_command_and_expires(self, clock):

@@ -10,6 +10,7 @@ import numpy as np
 from std_msgs.msg import Header
 
 from rk_cameraman_nav2 import avoidance_coordinator as navigation
+from rk_cameraman_nav2.bringup import navigation_limits
 from rk_cameraman_nav2.avoidance_coordinator import AvoidanceCoordinator, alignment_yaw
 from rk_cameraman_nav2.velocity_safety import InputTimeouts, State, Timed, VisualReferenceLease, visual_velocity_limits
 
@@ -83,6 +84,27 @@ class VisualSpeedTests(unittest.TestCase):
         self.assertEqual(coordinator.recovery_reference, ())
         coordinator.switch_alignment.assert_called_once_with(None)
 
+    def test_periodic_follow_reference_keeps_recovery_and_heading_in_sync(self):
+        geometry = (point(), point(2.))
+        coordinator = SimpleNamespace(
+            visual_reference=VisualReferenceLease(), reference_stamp=100, reference=Timed(),
+            is_fresh_stamp=lambda *_: True, timeout=InputTimeouts(), geometry=geometry,
+            recovery_reference=geometry, alignment=.8, goal_reached=False, pose_yaw=.5,
+            odom_speed=.01, odom_twist=(0., 0., .3), freshness=Mock(return_value=State.READY),
+            goal_serial=5, reconcile_goal=Mock(), clear_commands=Mock(), publish_motion=Mock(),
+            switch_alignment=Mock(),
+        )
+        AvoidanceCoordinator.receive_visual_reference(coordinator, 101, path=("moving", geometry))
+        AvoidanceCoordinator.receive_visual_reference(coordinator, 101, speed_m_s=1.)
+        self.assertFalse(AvoidanceCoordinator.update_recovery(coordinator, 1., .1))
+        self.assertEqual(coordinator.alignment, .8)
+        coordinator.publish_motion.assert_not_called()
+
+        AvoidanceCoordinator.receive_visual_reference(coordinator, 102)
+        self.assertEqual(coordinator.recovery_reference, ())
+        self.assertIsNone(coordinator.alignment)
+        coordinator.publish_motion.assert_called_once_with((0., 0.), State.REFERENCE_INVALID.value)
+
     def test_controller_switch_waits_for_old_action_result(self):
         goal = SimpleNamespace(cancel_goal_async=Mock())
         coordinator = SimpleNamespace(
@@ -101,11 +123,33 @@ class VisualSpeedTests(unittest.TestCase):
         AvoidanceCoordinator.reconcile_goal(coordinator, True)
         self.assertEqual(coordinator.nav.send_goal_async.call_args.args[0].controller_id, "Align")
 
+    def test_arc_switch_clears_motion_until_old_goal_is_terminal(self):
+        route = forward_path(0., 2.)
+        goal = SimpleNamespace(cancel_goal_async=Mock())
+        coordinator = SimpleNamespace(
+            submitted_controller="FollowPath", arc_active=True, alignment=None,
+            path=route, guide_path=route, guided=True, submitted_geometry=navigation.path_geometry(route),
+            goal=goal, pending=None, canceling=set(), goal_serial=9, goal_active=True, nav=Mock(),
+            clear_commands=Mock(), visual_reference=VisualReferenceLease(), guide_status="REFERENCE_CLEAR",
+        )
+        coordinator.reconcile_goal = lambda fresh: AvoidanceCoordinator.reconcile_goal(coordinator, fresh)
+        coordinator.cancel_goal = lambda handle: AvoidanceCoordinator.cancel_goal(coordinator, handle)
+        ready = AvoidanceCoordinator.ready_for_controller
+        self.assertFalse(ready(coordinator, "FollowArc"))
+        self.assertFalse(coordinator.goal_active)
+        self.assertFalse(ready(coordinator, "FollowArc"))
+        coordinator.clear_commands.assert_called_once()
+        goal.cancel_goal_async.assert_called_once()
+        task = Mock()
+        task.result.return_value.status = GoalStatus.STATUS_CANCELED
+        AvoidanceCoordinator.finish_goal(coordinator, task, 9, goal)
+        self.assertTrue(ready(coordinator, "FollowArc"))
+
     def test_visual_guide_only_relays_upstream_path(self):
         path = forward_path(0., 2.)
         coordinator = SimpleNamespace(path=path, pose_xy=(0., 0.), map=object(),
                                       map_at=1., alignment=None, visual_reference=VisualReferenceLease(),
-                                      publish_guide=Mock())
+                                      reference_preplanned=True, publish_guide=Mock())
         with patch.object(navigation, "local_guide") as guide:
             AvoidanceCoordinator.update_guide(coordinator, 1.1)
         guide.assert_not_called()
@@ -114,6 +158,20 @@ class VisualSpeedTests(unittest.TestCase):
         AvoidanceCoordinator.update_guide(coordinator, 1.7)
         self.assertIsNone(coordinator.guide_path)
         self.assertEqual(coordinator.guide_status, "MAP_UNAVAILABLE")
+
+    def test_external_limited_reference_uses_local_obstacle_guidance(self):
+        self.assertEqual(navigation_limits(.2, 4.5, reference="external_limited"), (.2, 4.5))
+        path = forward_path(0., 2.)
+        coordinator = SimpleNamespace(
+            path=path, geometry=navigation.path_geometry(path), pose_xy=(0., 0.), map=object(),
+            map_at=1., alignment=None, visual_reference=VisualReferenceLease(), reference_preplanned=False,
+            guide_at=0., guide_clearance=.35, detour_side=0., publish_guide=Mock(),
+        )
+        with patch.object(navigation, "local_guide", return_value=("BLOCKED", None)) as guide:
+            AvoidanceCoordinator.update_guide(coordinator, 1.1)
+        guide.assert_called_once()
+        self.assertIsNone(coordinator.guide_path)
+        self.assertEqual(coordinator.guide_status, "BLOCKED")
 
     def test_high_speed_refresh_only_when_new_clear_path_restores_preview(self):
         for start, end, cap, elapsed, mode, pending, expected in (
@@ -189,7 +247,7 @@ class VisualSpeedTests(unittest.TestCase):
             guided=True, geometry=(0, 1), submitted_geometry=(0, 1), goal=goal, pending=pending,
             goal_active=True, goal_reached=False, goal_aborted=False, goal_serial=7, clock_rewound=False,
             raw=Timed(1.), filtered=Timed(1.), raw_velocity=(.3, 0.), filtered_velocity=(.3, 0.),
-            publish_motion=publish_motion, alignment=None, canceling=set(),
+            publish_motion=publish_motion, alignment=None, recovery_reference=(), canceling=set(),
         )
         coordinator.reconcile_goal = lambda fresh: AvoidanceCoordinator.reconcile_goal(coordinator, fresh)
         coordinator.clear_commands = lambda: AvoidanceCoordinator.clear_commands(coordinator)
@@ -229,6 +287,30 @@ class VisualSpeedTests(unittest.TestCase):
         self.assertEqual(safety(state, State.DEPTH_STALE, (0., .35)), (0., 0.))
         state.pose_yaw = .54
         self.assertEqual(safety(state, State.READY, (0., .35)), (0., 0.))
+
+    def test_alignment_uses_current_pose_without_waiting_for_translation_to_stop(self):
+        route = forward_path(0., 0.)
+        coordinator = SimpleNamespace(path=route, geometry=(point(), point(yaw=.55)),
+                                      pose_xy=(.22, .02), pose_yaw=.1, odom_speed=.9, map=object(),
+                                      map_at=1., alignment=.55, recovery_reference=(),
+                                      clock=SimpleNamespace(clock=Header().stamp), publish_guide=Mock())
+        AvoidanceCoordinator.update_guide(coordinator, 1.1)
+        geometry = navigation.path_geometry(coordinator.guide_path)
+        self.assertEqual([pose[:2] for pose in geometry], [coordinator.pose_xy]*2)
+        self.assertAlmostEqual(navigation.pose_yaw(geometry[-1]), .55)
+        self.assertEqual(coordinator.guide_status, "VISUAL_ALIGNMENT")
+
+    def test_alignment_refreshes_its_anchor_while_moving_without_waiting_for_a_heading_change(self):
+        coordinator = SimpleNamespace(
+            guided=True, guide_path=forward_path(.09, .09), geometry=(),
+            submitted_geometry=(point(), point(yaw=.55)), submitted_controller="Align",
+            submitted_at=1., guide_mode="VISUAL_ALIGNMENT", guide_status="VISUAL_ALIGNMENT",
+            pose_xy=(.09, 0.), alignment=.55, pending=None, canceling=set(),
+            goal_aborted=False, goal_serial=2, nav=Mock(), accept_goal=Mock(),
+        )
+        with patch.object(navigation, "monotonic", return_value=1.102):
+            AvoidanceCoordinator.reconcile_goal(coordinator, True)
+        coordinator.nav.send_goal_async.assert_called_once()
 
     def test_alignment_switch_waits_for_matching_limit_then_clears_motion(self):
         coordinator = SimpleNamespace(

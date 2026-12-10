@@ -116,6 +116,13 @@ class DynamicStopTests(unittest.TestCase):
         self.assertAlmostEqual(result[2], braking_distance_m(.75))
         self.assertTrue(result[-1])
 
+    def test_moving_alignment_checks_new_turn_through_remaining_translation(self):
+        self.mark(1.02, .73)
+        for requested_yaw, blocked in ((.50, True), (0., False), (-.50, False)):
+            result = braking_clearance(self.grid, (0., 0.), 0., (1.1, 0., 0.), (0., requested_yaw), 1.3,
+                                       alignment=True)
+            self.assertEqual(result[-1], blocked)
+
     def test_zero_command_still_checks_measured_rotation(self):
         self.mark(0., -.30)
         result = braking_clearance(self.grid, (0., 0.), 0., (0., 0., .35), (0., 0.), .80)

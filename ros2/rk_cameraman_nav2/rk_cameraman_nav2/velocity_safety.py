@@ -20,13 +20,19 @@ ROTATION_STOP_RADIUS_M = ROTATION_RADIUS_M + .03
 ROTATION_FILTER_TOPIC = "/avoidance/cmd_vel_rotation_filtered"
 ROTATION_HORIZON_S = .50
 STOPPED_SPEED_M_S = .02
+FOLLOW_ARC_SPEED_M_S = 1.45
+NAV_LINEAR_ACCEL_M_S2 = .74
 # 来自弯道制动测试，已计入延迟、前悬和安全余量。
 _STOP_ENVELOPE = ((0., NEAR_STOP_M), (1., 1.60), (1.30, 2.10), (1.45, 2.40), (2., 4.10), (3., 8.00))
 
 
-def command_limits(pace, speed=None):
+def command_limits(pace, speed=None, *, yaw_limit=None):
     default_speed, yaw = PACE_LIMITS[pace]
     speed = default_speed if speed is None else speed
+    if yaw_limit is not None:
+        if not 0. < yaw_limit <= PACE_LIMITS['smoke'][1]:
+            raise ValueError('偏航上限须在 (0, 0.80] rad/s 内')
+        yaw = yaw_limit
     # 与额定赛道底盘的侧向加速度上限一致，供 DWB 采样和执行端共同使用。
     if pace == "guided" and speed > 0.:
         yaw = min(yaw, 1.6/speed)
@@ -122,6 +128,7 @@ def braking_clearance(grid, xy, yaw, odom_twist, command, max_speed, *, alignmen
     if (turning_in_place or abs(measured_yaw_rate) > .025) and rotation_is_blocked(
             grid, xy, yaw, measured_yaw_rate, yaw_rate):
         return None, 0., 0., True
+    measured_clearance, measured_reach = None, 0.
     # 即使新指令没有前进，已在运动的车也需要保留原运动方向的制动空间。
     if measured_speed > STOPPED_SPEED_M_S:
         measured_reach = braking_distance_m(measured_speed)
@@ -129,6 +136,13 @@ def braking_clearance(grid, xy, yaw, odom_twist, command, max_speed, *, alignmen
         curvature = measured_yaw_rate/measured_speed
         # V3 制动时偏航可先于纵向速度衰减。同时覆盖当前曲率、偏航衰减和直线残余运动。
         curves = (0., .5*curvature, curvature) if abs(curvature) > 1e-6 else (0.,)
+        if turning_in_place and abs(yaw_rate) > .025:
+            # 线角联合指令按普通减速参考估计余速，另外预留平滑与控制滞后的行程。
+            measured_reach = max(measured_reach, NEAR_STOP_M+.60*measured_speed
+                                 +measured_speed**2/(2*NAV_LINEAR_ACCEL_M_S2))
+            # 线速度下降后，同一偏航速度对应更大的曲率。覆盖从直行到减速弧线的扫掠。
+            turn_curvature = yaw_rate/measured_speed
+            curves = (*curves, .5*turn_curvature, turn_curvature, 1.5*turn_curvature, 2.*turn_curvature)
         measured_clearance = min(observed_forward_clearance(
             grid, xy, direction, measured_reach+grid.resolution, curve,
             half_width=half_width, turning_distance=measured_reach-NEAR_STOP_M) for curve in curves)
@@ -136,7 +150,7 @@ def braking_clearance(grid, xy, yaw, odom_twist, command, max_speed, *, alignmen
             return measured_clearance, 0., measured_reach, True
 
     if turning_in_place:
-        return None, max_speed, 0., False
+        return measured_clearance, max_speed, measured_reach, False
 
     curvature = yaw_rate/speed if speed > 0. else 0.
     lookahead = braking_distance_m(max_speed)+2.*grid.resolution

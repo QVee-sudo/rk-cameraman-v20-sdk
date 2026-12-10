@@ -29,6 +29,27 @@ def setup_metadata():
 
 
 class NavigationParametersTest(unittest.TestCase):
+    def test_external_follow_arc_keeps_turn_authority_at_walking_speed(self):
+        from rk_cameraman_nav2.bringup import write_parameters
+
+        template = NAV_PACKAGE/'config'/'nav2_params.yaml'
+        with TemporaryDirectory() as folder:
+            path, _ = write_parameters(template, Path(folder), 3., 9.5, 'external_limited')
+            config = yaml.safe_load(Path(path).read_text())['controller_server']['ros__parameters']
+        self.assertIn('FollowArc', config['controller_plugins'])
+        self.assertEqual(config['FollowPath']['max_vel_x'], 3.)
+        self.assertEqual(config['FollowArc']['max_vel_x'], 1.45)
+        self.assertAlmostEqual(config['FollowArc']['max_vel_theta'], 1.6/3.)
+
+    def test_external_limited_profile_can_request_high_speed_without_extending_stop_envelope(self):
+        from rk_cameraman_nav2.bringup import navigation_limits
+        from rk_cameraman_nav2.velocity_safety import command_limits, speed_for_clearance
+
+        self.assertEqual(navigation_limits('3.50', '', reference='external_limited'), (3.5, 9.5))
+        self.assertEqual(command_limits('guided', 1.3, yaw_limit=.70), (1.3, .70))
+        self.assertEqual(command_limits('guided', 3.5, yaw_limit=.70), (3.5, 1.6/3.5))
+        self.assertEqual(speed_for_clearance(9.5), 3.)
+
     def check_parameters(self, speed, depth, expected):
         from rk_cameraman_nav2.bringup import write_parameters
 

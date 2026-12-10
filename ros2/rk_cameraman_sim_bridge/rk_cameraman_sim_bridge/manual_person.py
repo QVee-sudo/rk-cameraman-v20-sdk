@@ -16,15 +16,17 @@ class ManualPerson(Person):
     turn_rate_rad_s = 2.5
     nominal_gait_speed_m_s = .95
 
-    def __init__(self, model, data):
+    def __init__(self, model, data, *, start_xy=(2.85, 0.)):
         super().__init__(model, data)
+        self.start_xy = tuple(start_xy)
         radius = model.geom_size[self.capsule, 0]
         ground = model.geom("ground")
         self.floor = tuple(zip(ground.pos[:2], ground.size[:2] - radius))
         self.obstacles = []
         for index in range(model.ngeom):
             if (model.geom_group[index] != ROOM_GROUP or model.geom_bodyid[index] != 0
-                    or model.geom_type[index] != mujoco.mjtGeom.mjGEOM_BOX):
+                    or model.geom_type[index] != mujoco.mjtGeom.mjGEOM_BOX
+                    or not (model.geom_contype[index] or model.geom_conaffinity[index])):
                 continue
             x, y = model.geom_pos[index, :2]
             half_x, half_y = model.geom_size[index, :2] + radius
@@ -34,7 +36,8 @@ class ManualPerson(Person):
         self._reset()
 
     def _reset(self):
-        self.x, self.y, self.yaw = 2.85, 0., 0.
+        self.x, self.y = self.start_xy
+        self.yaw = 0.
         self.last_step_s = self.gait_s = 0.
         self.velocity = self.target_velocity = (0., 0.)
         self.last_command = -math.inf

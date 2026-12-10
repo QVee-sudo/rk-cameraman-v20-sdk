@@ -32,6 +32,7 @@ def _setup(context):
     scene = value('scene')
     reference = value('reference')
     speed, depth_range = navigation_limits(value('max_speed'), value('depth_range'), reference=reference)
+    yaw_limit = float(value('max_yaw')) if value('max_yaw') else None
     duration = float(value('duration'))
     if not math.isfinite(duration) or duration < 0.:
         raise ValueError('duration must be a nonnegative number')
@@ -55,12 +56,14 @@ def _setup(context):
         '--depth-range', str(depth_range), '--command-source', 'navigation',
         '--log', str(output / 'simulation.csv'),
     ]
+    if yaw_limit is not None:
+        bridge_args.extend(['--nav-yaw', str(yaw_limit)])
     if value('hil'):
         bridge_args.extend(['--hil', value('hil')])
     manual_person = value('manual_person') == 'true'
     if manual_person:
-        if scene not in MANUAL_SCENES or value('person_route'):
-            raise ValueError('人物遥控须使用未指定脚本路线的 follow-open、follow-sight 或 follow-box')
+        if scene not in FOLLOW_SCENES or value('person_route'):
+            raise ValueError('人物遥控须使用未指定脚本路线的跟拍场景')
         bridge_args.append('--manual-person')
     if value('person_route'):
         bridge_args.extend(['--person-route', value('person_route')])
@@ -74,6 +77,7 @@ def _setup(context):
     processes = navigation_nodes(
         output, speed, depth_range, reference=reference,
         diagnostic_candidates=value('diagnostic_candidates') == 'true',
+        yaw_limit=yaw_limit,
     )
     actions = [
         SetEnvironmentVariable('ROS_DOMAIN_ID', domain),
@@ -102,8 +106,10 @@ def generate_launch_description():
         DeclareLaunchArgument('world', default_value='', description='SDK world name or custom MJCF path'),
         DeclareLaunchArgument('person_route', default_value='', description='可选 JSON 人物时序路点'),
         DeclareLaunchArgument('manual_person', default_value='false', choices=BOOLEAN_CHOICES),
-        DeclareLaunchArgument('reference', default_value='external', choices=('fixed', 'external', 'visual')),
+        DeclareLaunchArgument('reference', default_value='external',
+                              choices=('fixed', 'external', 'visual', 'external_limited')),
         DeclareLaunchArgument('max_speed', default_value='1.30', description='Forward speed limit in m/s'),
+        DeclareLaunchArgument('max_yaw', default_value='', description='偏航角速度上限，rad/s'),
         DeclareLaunchArgument('depth_range', default_value='', description='Override depth cutoff in metres'),
         DeclareLaunchArgument('diagnostic_candidates', default_value='false', choices=BOOLEAN_CHOICES,
                               description='保留高速 DWB 候选评估'),

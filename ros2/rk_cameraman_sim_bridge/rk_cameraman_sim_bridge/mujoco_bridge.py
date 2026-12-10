@@ -42,6 +42,7 @@ GIMBAL_FRAME = "gimbal_rgb_optical"
 GIMBAL_JOINTS = ("gimbal_yaw_joint", "gimbal_pitch_joint")
 GIMBAL_COMMAND_MAX_AGE_NS = 350_000_000
 MANUAL_SCENES = ("follow-open", "follow-sight", "follow-box")
+FOLLOW_SCENES = ("follow-room", *MANUAL_SCENES)
 
 
 def read_person_route(path):
@@ -144,7 +145,8 @@ class MuJoCoBridge(Node):
     def __init__(self, sim, gimbal_rgb=False, navigation_commands=False):
         super().__init__("mujoco_bridge")
         self.sim = sim
-        self.velocity_limits = command_limits(sim.pace, getattr(sim, "nav_speed", None))
+        self.velocity_limits = command_limits(sim.pace, getattr(sim, "nav_speed", None),
+                                              yaw_limit=getattr(sim, "nav_yaw", None))
         self.odom_stride = 2 if sim.pace == "guided" and self.velocity_limits[0] > 1.45 else 1
         self.depth = NavigationDepth(sim)
         self.clock_pub = self.create_publisher(Clock, "/clock", 10)
@@ -345,8 +347,9 @@ def main():
     parser.add_argument("--world", default="flat")
     parser.add_argument("--pace", choices=PACE_LIMITS, default="smoke")
     parser.add_argument("--nav-speed", type=float)
+    parser.add_argument("--nav-yaw", type=float)
     parser.add_argument("--depth-range", type=float, default=2.50)
-    parser.add_argument("--scene", choices=("flat", "wall", "box", "follow-room", *MANUAL_SCENES), default="box")
+    parser.add_argument("--scene", choices=("flat", "wall", "box", *FOLLOW_SCENES), default="box")
     person_mode = parser.add_mutually_exclusive_group()
     person_mode.add_argument("--person-route", type=Path)
     person_mode.add_argument("--manual-person", action="store_true")
@@ -357,8 +360,8 @@ def main():
     parser.add_argument("--viewer", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args(remove_ros_args()[1:])
-    if args.manual_person and args.scene not in MANUAL_SCENES:
-        parser.error("--manual-person 仅支持 follow-open、follow-sight 或 follow-box")
+    if args.manual_person and args.scene not in FOLLOW_SCENES:
+        parser.error("--manual-person 需要跟拍场景")
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     stopping = False
 
@@ -375,14 +378,16 @@ def main():
             if args.manual_person:
                 if sim._person is None:
                     raise ValueError("人物遥控需要场景包含 SDK 人物")
-                sim._person = ManualPerson(sim._person.model, sim._person.data)
+                model, data = sim._person.model, sim._person.data
+                start = model.body("follow_person").pos[:2] if args.scene == "follow-room" else (2.85, 0.)
+                sim._person = ManualPerson(model, data, start_xy=start)
                 sim.reset()
             elif args.person_route:
                 if sim._person is None:
                     raise ValueError("人物路线需要场景包含 SDK 人物")
                 sim._person.route = read_person_route(args.person_route)
                 sim.reset()
-            sim.nav_speed, sim.depth_range = args.nav_speed, args.depth_range
+            sim.nav_speed, sim.nav_yaw, sim.depth_range = args.nav_speed, args.nav_yaw, args.depth_range
             bridge = MuJoCoBridge(sim, args.gimbal_rgb, navigation_commands=args.command_source == "navigation")
             log_rows = csv.writer(log)
             stops = csv.writer(stop_log)
