@@ -36,7 +36,10 @@ def validate(v):
  if not 0<v['max_speed_m_s']<=platform or not 0<v['max_yaw_rad_s']<=.35:raise ValueError('REGISTERED_LOW_SPEED_PLATFORM')
  if any(v[k]!=0 for k in ['odometry_delay_ms','imu_delay_ms','vision_delay_ms']):raise ValueError('NORMAL_CHAIN_NO_EXTRA_TRANSPORT_DELAY')
  if v['scale_metric'] not in ['area','height'] or v['loss_strategy'] not in ['hold','search']:raise ValueError('ALGORITHM_OPTION')
- if not 0<v['target_height_fraction']<1 or not 0<v['duration_sim_s']<=20:raise ValueError('SCENE_BOUND')
+ limit=v.get('simulation_run_limit_s',20.)
+ if type(limit) not in (int,float) or not math.isfinite(limit) or not 0<limit<=30:raise ValueError('SIMULATION_RUN_LIMIT')
+ if 'simulation_run_limit_s' in v and (not uses_ros_time(v) or 'simulation_speed_limit_m_s' not in v):raise ValueError('EXTENDED_RUN_REQUIRES_EXPLICIT_SIMULATION')
+ if not 0<v['target_height_fraction']<1 or not 0<v['stop_sim_s']<v['duration_sim_s']<=limit:raise ValueError('SCENE_BOUND')
  if v['scheme']=='rgb_2d' and v['observation_sim_ms']<=1000/v['rgb_2d_hz']:raise ValueError('FRAME_PERIOD_EXCEEDS_FRESHNESS')
  return v
 def config_id(values):return hashlib.sha256(json.dumps(values,sort_keys=True,separators=(',',':')).encode()).hexdigest()

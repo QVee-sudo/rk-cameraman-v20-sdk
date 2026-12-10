@@ -17,5 +17,10 @@ class Profile(unittest.TestCase):
  def test_insufficient_depth_does_not_shorten_stop_distance_to_pass(self):
   cfg=dict(self.cfg,simulation_speed_limit_m_s=2.3,max_speed_m_s=2.3,navigation_depth_range_m=3,navigation_costmap_size_m=8)
   with self.assertRaises(ValueError):parameters_for_profile(self.base,validate(cfg))
+ def test_extended_stopping_observation_requires_explicit_simulation_bound(self):
+  with self.assertRaises(ValueError):validate(dict(self.cfg,duration_sim_s=24.))
+  cfg=load_profile(ROOT/'config/follow_runtime/ros_time_follow_2m.yaml');self.assertEqual(cfg['duration_sim_s'],24.)
+  for extra in [dict(simulation_run_limit_s=31),dict(duration_sim_s=25),dict(stop_sim_s=24)]:
+   with self.assertRaises(ValueError):validate(dict(cfg,**extra))
 
 if __name__=='__main__':unittest.main(verbosity=2)
