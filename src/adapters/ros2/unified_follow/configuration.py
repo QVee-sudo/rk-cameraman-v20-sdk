@@ -18,6 +18,9 @@ def validate(v):
  if type(init) not in (int,float) or not math.isfinite(init) or not 0<init<=60:raise ValueError('PLANNER_INIT_WAIT')
  model_wait=v.get('model_request_timeout_s',20.)
  if type(model_wait) not in (int,float) or not math.isfinite(model_wait) or not 0<model_wait<=60:raise ValueError('MODEL_PROCESS_WAIT')
+ run_wait=v.get('simulation_runtime_limit_s',220.)
+ if type(run_wait) not in (int,float) or not math.isfinite(run_wait) or not 0<run_wait<=480:raise ValueError('SIMULATION_RUNTIME_LIMIT')
+ if 'simulation_runtime_limit_s' in v and not uses_ros_time(v):raise ValueError('SIMULATION_RUNTIME_REQUIRES_ROS_TIME')
  if 'navigation_camera' in v and (not isinstance(v['navigation_camera'],str) or not v['navigation_camera']):raise ValueError('NAVIGATION_CAMERA_PATH')
  if 'navigation_depth_range_m' in v or 'navigation_costmap_size_m' in v:
   depth,size=v.get('navigation_depth_range_m'),v.get('navigation_costmap_size_m')

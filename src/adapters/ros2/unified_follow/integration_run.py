@@ -81,7 +81,7 @@ def main():
      while time.monotonic()<pause_end:executor.spin_once(timeout_sec=.01)
      (a.out/'ROS-TIME-PAUSE.json').write_text(json.dumps(dict(rosTimeBefore=before,rosTimeAfter=sim.time_s,runtimeElapsedMs=(time.monotonic_ns()-wall_before)/1e6)))
      paused=True
-    if time.monotonic()-started>220:raise TimeoutError('Finite actual scene budget')
+    if time.monotonic()-started>cfg.get('simulation_runtime_limit_s',220.):raise TimeoutError('Finite actual scene budget')
     if sim.time_s>=8 and not injected and a.scenario!='normal':
      target=app if a.scenario=='app-crash' else guard;injections.append(dict(kind=a.scenario,sim=sim.time_s,wall=time.monotonic_ns(),pid=target.pid));os.killpg(target.pid,signal.SIGKILL);injected=True
     for name,child in children:

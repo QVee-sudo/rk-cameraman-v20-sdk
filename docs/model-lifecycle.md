@@ -17,3 +17,5 @@ provider返回后，worker在Python和CUDA运行时仍可用时释放保留的�
 本地无模型检查：`python -B tests/runtime-input/model_exit_test.py`。GPU和完整模型关闭仍须在服务器验证，不能仅凭本地替身测试判断通过。
 
 模型通信的等待上限由只读参数 model_request_timeout_s 配置（缺省20秒，最大60秒）。2m/s ROS锁步仿真配置显式设为60秒，以容纳没有预热的首次推理；此参数只限制进程通信的真实等待，不改变 ROS Time 观测和目标有效期，也不代表选择主体后2秒可用。连接断开时保留已完成回复的来源记录，继续接收关闭请求；不会把超时转换为成功。
+
+ROS锁步仿真的进程运行上限 simulation_runtime_limit_s 与 ROS Time 场景时长分开：默认220秒，最大480秒；2m/s示例显式设420秒，以覆盖冷调用、逐步Nav2确认及停车观察。超限仍报错并回收进程，不能延长来源/目标有效期。

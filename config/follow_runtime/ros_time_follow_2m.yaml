@@ -41,6 +41,7 @@
     stop_sim_s: 14.0
     duration_sim_s: 24.0
     simulation_run_limit_s: 24.0
+    simulation_runtime_limit_s: 420.0
     simulation_speed_limit_m_s: 2.3
     navigation_depth_range_m: 10.0
     navigation_costmap_size_m: 24
