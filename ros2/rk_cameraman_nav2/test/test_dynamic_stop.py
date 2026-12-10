@@ -25,6 +25,17 @@ class DynamicStopTests(unittest.TestCase):
         self.assertEqual(speed_for_clearance(.55), 0.)
         self.assertEqual(speed_for_clearance(math.nan), 0.)
 
+    def test_high_speed_braking_uses_calibrated_distance_and_guards_overspeed(self):
+        costs = np.zeros((220, 220), dtype=np.int16)
+        grid = Grid(costs, (-11., -11.), .10)
+        costs[:, 180:] = -1  # 未知区距轮轴 7 m，落在新旧 3 m/s 门槛之间。
+        self.assertAlmostEqual(braking_distance_m(3.), 6.85)
+        self.assertEqual(speed_for_clearance(8.), 3.)
+        self.assertFalse(braking_clearance(grid, (0., 0.), 0., (3., 0., 0.), (3., 0.), 3.)[-1])
+        self.assertTrue(braking_clearance(grid, (0., 0.), 0., (3.15, 0., 0.), (3., 0.), 3.)[-1])
+        costs[:, 176:] = -1
+        self.assertTrue(braking_clearance(grid, (0., 0.), 0., (3., 0., 0.), (3., 0.), 3.)[-1])
+
     def test_rotation_zone_requires_no_translation_in_command_and_feedback(self):
         self.assertTrue(uses_rotation_zone((0., -.35), .01))
         self.assertFalse(uses_rotation_zone((.01, -.35), .01))
@@ -38,10 +49,11 @@ class DynamicStopTests(unittest.TestCase):
 
     def test_planning_cap_reserves_command_feedback_delay_near_actual_speed_limit(self):
         # 人工跟随回放中，原始指令始终比 20 Hz 净空限速晚一至两拍。
-        self.assertLessEqual(planning_speed_cap(7.835, 2.95, 2.85), 2.90)
-        self.assertEqual(planning_speed_cap(7.835, 2.95, 1.85), 2.95)
+        clearance = braking_distance_m(2.95)
+        self.assertLessEqual(planning_speed_cap(clearance, 2.95, 2.85), 2.90)
+        self.assertEqual(planning_speed_cap(clearance, 2.95, 1.85), 2.95)
         self.assertEqual(planning_speed_cap(.77, .15, .05), .15)
-        self.assertLessEqual(planning_speed_cap(7.835, 2.95, 1.85, commanded_speed=2.99), 2.90)
+        self.assertLessEqual(planning_speed_cap(clearance, 2.95, 1.85, commanded_speed=2.99), 2.90)
 
     def test_planning_cap_keeps_a_positive_limit_for_positive_clearance_speed(self):
         self.assertGreater(planning_speed_cap(braking_distance_m(.30), .30, 3.), 0.)

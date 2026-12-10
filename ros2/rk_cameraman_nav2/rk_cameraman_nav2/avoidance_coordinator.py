@@ -35,8 +35,8 @@ from .local_path_guide import Grid, local_guide
 from .motion_command import MOTION_COMMAND_TOPIC, navigation_command
 from .velocity_safety import (CONTROLLER_SPEED_TOPIC, FOLLOW_ARC_SPEED_M_S, ROTATION_FILTER_TOPIC,
                              InputTimeouts, PACE_LIMITS, State, Timed,
-                             VisualReferenceLease, braking_clearance, braking_distance_m, command_limits,
-                             corridor_guide_clearance_m, filter_velocity, planning_speed_cap,
+                             VisualReferenceLease, braking_clearance, command_limits,
+                             corridor_guide_clearance_m, filter_velocity, obstacle_lookahead_m, planning_speed_cap,
                              rotation_is_blocked, supported_velocity, uses_rotation_zone, visual_velocity_limits)
 
 
@@ -617,7 +617,7 @@ class AvoidanceCoordinator(Node):
             return
         self.guide_at = now
         points = np.asarray(self.geometry)[:, :2]
-        lookahead = max(5., braking_distance_m(self.velocity_limits[0])+self.guide_clearance)
+        lookahead = max(5., obstacle_lookahead_m(self.velocity_limits[0])+self.guide_clearance)
         status, detour = local_guide(self.map, points, self.pose_xy, self.detour_side,
                                      lookahead=lookahead, clearance=self.guide_clearance)
         self.guide_status = status

@@ -26,8 +26,11 @@ ROTATION_DRIFT_MARGIN_M = .015
 FOLLOW_ARC_SPEED_M_S = 1.45
 NAV_LINEAR_ACCEL_M_S2 = .74
 DWB_SPEED_PREVIEW_S = .10
-# 来自弯道制动测试，已计入延迟、前悬和安全余量。
-_STOP_ENVELOPE = ((0., NEAR_STOP_M), (1., 1.60), (1.30, 2.10), (1.45, 2.40), (2., 4.10), (3., 8.00))
+_MAX_PLANNED_SPEED_M_S = 3.
+# 2 m/s 以上按 V3 快停复测标定。包含观测和命令延迟、前悬及余量。
+# 3 m/s 以上仍按实速查更长的包络，供过冲时的末级检查。
+_STOP_ENVELOPE = ((0., NEAR_STOP_M), (1., 1.60), (1.30, 2.10), (1.45, 2.40), (2., 4.10),
+                  (2.50, 5.55), (2.80, 6.25), (3., 6.85), (3.15, 7.25), (3.30, 8.00))
 
 
 def command_limits(pace, speed=None, *, yaw_limit=None):
@@ -54,13 +57,20 @@ def braking_distance_m(speed):
     return _STOP_ENVELOPE[-1][1]
 
 
+def obstacle_lookahead_m(speed):
+    # 保留 2–3 m/s 档已验收的绕行前视，快停距离缩短时仍可提前发现障碍。
+    fast_lookahead = 4.10 + (8.00-4.10)*(min(speed, 3.)-2.)
+    return max(fast_lookahead, braking_distance_m(speed))
+
+
 def speed_for_clearance(clearance):
     if not math.isfinite(clearance) or clearance <= NEAR_STOP_M:
         return 0.
     for (v0, d0), (v1, d1) in zip(_STOP_ENVELOPE, _STOP_ENVELOPE[1:]):
         if clearance <= d1:
-            return v0 + (v1-v0)*(clearance-d0)/(d1-d0)
-    return _STOP_ENVELOPE[-1][0]
+            speed = v0 + (v1-v0)*(clearance-d0)/(d1-d0)
+            return min(_MAX_PLANNED_SPEED_M_S, speed)
+    return _MAX_PLANNED_SPEED_M_S
 
 
 def planning_speed_cap(clearance, cap, measured_speed, *, commanded_speed=0.):

@@ -13,7 +13,7 @@ from launch_ros.actions import Node
 import yaml
 
 from .velocity_safety import (FOLLOW_ARC_SPEED_M_S, NAV_LINEAR_ACCEL_M_S2, NEAR_STOP_M, ROTATION_FILTER_TOPIC,
-                             ROTATION_STOP_RADIUS_M, braking_distance_m, braking_half_width_m, command_limits)
+                             ROTATION_STOP_RADIUS_M, braking_half_width_m, command_limits, obstacle_lookahead_m)
 
 
 PACKAGE = 'rk_cameraman_nav2'
@@ -26,10 +26,10 @@ def navigation_limits(speed_arg, depth_arg, *, reference='external'):
     max_speed = 3.6 if reference == 'external_limited' else 3.
     if not min_speed <= speed <= max_speed:
         raise ValueError(f'max_speed must be within {min_speed:g} to {max_speed:g} m/s')
-    stop = braking_distance_m(max(1., speed))
-    depth_range = float(depth_arg) if depth_arg else max(4.5, stop + 1.5)
-    if not max(2.5, stop + .30) <= depth_range <= 12.:
-        raise ValueError('depth_range must cover the stop region and be at most 12 m')
+    lookahead = obstacle_lookahead_m(max(1., speed))
+    depth_range = float(depth_arg) if depth_arg else max(4.5, lookahead+1.5)
+    if not max(2.5, lookahead+.30) <= depth_range <= 12.:
+        raise ValueError('depth_range must cover the observation lookahead and be at most 12 m')
     return speed, depth_range
 
 

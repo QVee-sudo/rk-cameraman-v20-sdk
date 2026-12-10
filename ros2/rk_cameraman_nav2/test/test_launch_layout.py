@@ -50,6 +50,13 @@ class NavigationParametersTest(unittest.TestCase):
         self.assertEqual(command_limits('guided', 3.5, yaw_limit=.70), (3.5, 1.6/3.5))
         self.assertEqual(speed_for_clearance(9.5), 3.)
 
+    def test_rated_depth_coverage_is_preserved_after_braking_calibration(self):
+        from rk_cameraman_nav2.bringup import navigation_limits
+
+        self.assertEqual(navigation_limits('3.0', ''), (3.0, 9.5))
+        with self.assertRaises(ValueError):
+            navigation_limits('3.0', '8.0')
+
     def check_parameters(self, speed, depth, expected):
         from rk_cameraman_nav2.bringup import write_parameters
 
