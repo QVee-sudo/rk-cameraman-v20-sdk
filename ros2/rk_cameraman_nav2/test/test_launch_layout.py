@@ -83,6 +83,7 @@ class NavigationParametersTest(unittest.TestCase):
         costmap = parameters['local_costmap']['local_costmap']['ros__parameters']
         self.assertTrue(costmap['rolling_window'])
         self.assertTrue(costmap['track_unknown_space'])
+        self.assertEqual((costmap['update_frequency'], costmap['publish_frequency']), (20., 10.))
         self.assertEqual(costmap['obstacles']['marking']['obstacle_max_range'], depth)
         self.assertEqual(costmap['obstacles']['clearing']['raytrace_max_range'], depth)
         monitor = parameters['collision_monitor']['ros__parameters']
