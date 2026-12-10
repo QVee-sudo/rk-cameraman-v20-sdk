@@ -55,7 +55,9 @@ python -B src/adapters/mujoco/camp/model_relay.py \
   --out "$WORK/models/$RUN" --runtime "$RUNTIME"
 ```
 
-确认`$WORK/models/$RUN/READY.json`和socket已生成，且中继仍在运行，再启动终端B。
+确认`$WORK/models/$RUN/MODEL-LOADED.json`和socket已生成，且中继仍在运行，再启动终端B。兼容文件`READY.json`此时仅表示权重已加载，不表示推理已进入时限。
+
+共同入口会在推进物理和启动控制节点之前，用初始公开RGB显式执行两轮YOLO检测、STARK模板初始化及搜索。共8次网络前向、1次图像解码，单独计费；第二轮完整调用须在原有800ms观测预算内，否则启动失败且不下发运动。完成后清空跟踪状态，正式观测仍使用新的采集时间与检测结果。检查`INFERENCE-STARTUP.json`及模型侧`provider/WARMUP.json`；预热耗时不能当作端到端控制耗时，也不保证之后每帧都及时。
 
 ## 当前共同入口
 
@@ -72,6 +74,8 @@ python -B examples/unified_follow/run.py \
 - 二维目标生成不读主体深度，共同导航仍用深度避障；两方案共用YOLO/STARK。
 
 结束后检查`RESULT.json`、各子进程退出和模型中继的实际关闭。close回复不等于进程退出，零速请求不等于物理停稳。模型关闭已有超时限制，部署层须能有界清理，不能留旧实例继续发布。
+
+`VISION.jsonl`记录排队、请求准备、模型往返、模型执行与结果后处理时间；`VISION-HEALTH.json`记录首份正式结果是否及时和过期帧数。过期结果继续丢弃，并输出`VISION_STALE`警告，不改写采集时间或放宽期限。该诊断不替代TF、导航和执行回执检查。
 
 `ros2/unified_follow.launch.py`仅组合应用/守卫/导航包装器，要求SDK、原Nav2及模型服务已准备；不是完整bringup，不安装依赖。
 

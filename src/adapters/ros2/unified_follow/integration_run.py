@@ -15,6 +15,7 @@ from configuration import load_profile,config_id
 from execution_barrier import ExecutionBarrier
 from navigation_startup import wait_navigation_ready
 from navigation_profile import parameters_for_profile
+from inference_startup import prepare_inference
 
 def main():
  p=argparse.ArgumentParser();p.add_argument('--sdk',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--scheme',choices=['rgb_2d','native_depth'],required=True);p.add_argument('--scenario',choices=['normal','app-crash','guard-crash'],default='normal');p.add_argument('--config',type=Path);p.add_argument('--navigation-camera',type=Path);a=p.parse_args();a.out.mkdir(parents=True)
@@ -40,7 +41,15 @@ def main():
  try:
   with camp_simulation(world,speed_limit=cfg.get('simulation_speed_limit_m_s'),render_near_m=cfg.get('render_near_m'),render_far_m=cfg.get('render_far_m')) as sim:
    sim.use_ros_time=True;sim.navigation_reliable=cfg.get('navigation_reliable',False)
-   sim.pace='guided';sim.nav_speed=cfg['max_speed_m_s'];sim.depth_range=cfg.get('navigation_depth_range_m',2.5);sim.read_rgbd();counters['nativeRGB']+=1;counters['nativeDepth']+=1
+   sim.pace='guided';sim.nav_speed=cfg['max_speed_m_s'];sim.depth_range=cfg.get('navigation_depth_range_m',2.5);initial=sim.read_rgbd();counters['nativeRGB']+=1;counters['nativeDepth']+=1
+   warm_path=a.out/'public/startup/rgb.png';warm_path.parent.mkdir(parents=True);write_png(warm_path,initial.rgb)
+   warm_frame=dict(schema='v1-public-frame/0.1',runId=ctx['session']+'/startup',streamId=ctx['session']+'/startup',frameIndex=0,imagePath=ctx['session']+'/public/startup/rgb.png',imageSha256=hashlib.sha256(warm_path.read_bytes()).hexdigest(),width=initial.rgb.shape[1],height=initial.rgb.shape[0],capturedAtSimSeconds=initial.time_s)
+   warm_started=time.monotonic_ns()
+   try:startup=prepare_inference(os.environ['CAMERAMAN_MODEL_SOCKET'],warm_frame,budget_ms=cfg['observation_wall_ms'])
+   except BaseException as exc:
+    (a.out/'INFERENCE-STARTUP.json').write_text(json.dumps(dict(ready=False,simBefore=initial.time_s,simAfter=sim.time_s,error=str(exc),controlStarted=False),indent=2));raise
+   (a.out/'INFERENCE-STARTUP.json').write_text(json.dumps(dict(ready=True,simBefore=initial.time_s,simAfter=sim.time_s,startedWallNs=warm_started,finishedWallNs=time.monotonic_ns(),readiness=startup),indent=2))
+   assert sim.time_s==initial.time_s,'Startup inference must not advance the control timeline'
    bridge=UnifiedBridge(sim,ctx,profile,a.scheme,a.out);executor.add_node(bridge)
    guard=spawn('guard',[sys.executable,'-B',str(Path(__file__).with_name('guard.py')),*args,'--out',str(a.out/'guard')])
    app=spawn('application',[sys.executable,'-B',str(Path(__file__).with_name('application.py')),*args,'--out',str(a.out)])

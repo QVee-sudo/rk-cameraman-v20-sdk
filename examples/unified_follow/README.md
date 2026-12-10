@@ -32,4 +32,6 @@ python -B examples/unified_follow/run.py --sdk "$PWD" \
 
 目标交接与逐步处理确认按明确profile启用：在命令中增加 `--config config/follow_runtime/ros_time_follow.yaml`。该配置会同时启用两端RELIABLE点云，旧默认QoS不变。相机、交接和处理契约分别见[导航输入](../../docs/navigation-inputs.md)、[参考交接](../../docs/reference-handoff.md)、[处理确认](../../docs/ros-processing.md)。本分支不包含初始化前移，新的无预热组合尚待Linux ROS整链复验，不能直接沿用历史实验速度结论。
 
+入口会先完成显式推理预热及跟踪状态重置，再启动控制计时；失败则不启动控制节点。查看`INFERENCE-STARTUP.json`确认启动检查，查看`VISION-HEALTH.json`和`VISION_STALE`日志确认正式结果的时效。模型加载完成与可以及时处理图像是两种状态，详见[部署说明](../../docs/deployment.md)。
+
 `ros2/unified_follow.launch.py`要求SDK、原Nav2和模型已运行，不是完整bringup。限制见[工程TODO](../../docs/unified-follow-backlog.md)。
