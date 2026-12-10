@@ -16,6 +16,8 @@ def validate(v):
  if v.get('lockstep_execution',False) and not v.get('navigation_reliable',False):raise ValueError('LOCKSTEP_REQUIRES_PAIRED_RELIABLE_POINTS')
  init=v.get('planner_init_timeout_s',5.)
  if type(init) not in (int,float) or not math.isfinite(init) or not 0<init<=60:raise ValueError('PLANNER_INIT_WAIT')
+ model_wait=v.get('model_request_timeout_s',20.)
+ if type(model_wait) not in (int,float) or not math.isfinite(model_wait) or not 0<model_wait<=60:raise ValueError('MODEL_PROCESS_WAIT')
  if 'navigation_camera' in v and (not isinstance(v['navigation_camera'],str) or not v['navigation_camera']):raise ValueError('NAVIGATION_CAMERA_PATH')
  if 'navigation_depth_range_m' in v or 'navigation_costmap_size_m' in v:
   depth,size=v.get('navigation_depth_range_m'),v.get('navigation_costmap_size_m')

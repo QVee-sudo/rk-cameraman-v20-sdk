@@ -8,6 +8,7 @@
     render_near_m: 0.03
     render_far_m: 100.0
     planner_init_timeout_s: 60.0
+    model_request_timeout_s: 60.0
     timing_mode: ros_time
     max_model_samples: 250
     scheme: native_depth

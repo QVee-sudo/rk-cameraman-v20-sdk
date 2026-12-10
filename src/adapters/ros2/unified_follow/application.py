@@ -19,6 +19,7 @@ from reference_gate import effective_reference
 from native_path import native_forecast_path
 from clock_policy import uses_ros_time,age_valid,business_timer,observation_fresh
 from processing_inputs import native_step_ready,result_ready,processed_input_ros
+from model_transport import request_model
 from rk_cameraman_visual_follow.follow_intent import FollowIntentController,FollowIntentSettings,FollowMode,bearing_from_box
 from rk_cameraman_visual_follow.reference_path import build_reference_path,ReferencePathSettings
 from rk_cameraman_visual_follow.servo import GimbalServo
@@ -92,9 +93,7 @@ class FollowApplication(Node):
   rgb=np.frombuffer(bytes(m.rgb.data),dtype=np.uint8).reshape(m.rgb.height,m.rgb.step)[:,:m.rgb.width*3].reshape(m.rgb.height,m.rgb.width,3).copy();path=self.out/'public/rgb'/f'{index:04d}.png';write_png(path,rgb);sha=hashlib.sha256(path.read_bytes()).hexdigest();t=nanos(m.header.stamp)/1e9
   frame=dict(schema='v1-public-frame/0.1',runId=self.ctx['session'],streamId=self.ctx['session']+'/rgb',frameIndex=index,imagePath=self.ctx['session']+'/public/rgb/'+path.name,imageSha256=sha,width=m.rgb.width,height=m.rgb.height,capturedAtSimSeconds=t)
   request=dict(op='frame',shotEpoch=1,requestId=f"{self.ctx['session']}-{index}",selectionId=self.ctx['session']+'/person',modelRunId=self.ctx['session']+'/model',frame=frame)
-  c=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);c.settimeout(20)
-  try:c.connect(os.environ['CAMERAMAN_MODEL_SOCKET']);c.sendall((json.dumps(request)+'\n').encode());reply=json.loads(c.makefile('rb').readline(1024*1024))
-  finally:c.close()
+  reply=request_model(os.environ['CAMERAMAN_MODEL_SOCKET'],request,self.cfg.get('model_request_timeout_s',20.))
   result=reply['result'];bbox=result.get('bboxPixels');dto=state_dto(m.state);measurement=None
   if self.scheme=='native_depth' and bbox:
    depth=np.frombuffer(bytes(m.depth.data),dtype='<f4').reshape(m.depth.height,m.depth.step//4)[:,:m.depth.width];measurement,_=depth_measurement(depth,np.asarray(m.camera_info.k).reshape(3,3),bbox,dto['self']['camera'],t)

@@ -35,7 +35,7 @@ def main():
     started=time.monotonic()
     logs=(a.out/'provider.stderr').open('xb')
     process=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=logs,env=env,start_new_session=True)
-    def request(row,seconds=30):
+    def request(row,seconds=60):
         process.stdin.write((json.dumps(row)+'\n').encode());process.stdin.flush()
         if not select.select([process.stdout],[],[],seconds)[0]:raise TimeoutError('Bounded model response')
         line=process.stdout.readline(1024*1024)
@@ -63,7 +63,12 @@ def main():
                 if row.get('op') not in ('frame','reset','close'):raise ValueError('Public model operation only')
                 reply=request(row)
                 replies+=1
-                connection.sendall((json.dumps(reply)+'\n').encode())
+                try:connection.sendall((json.dumps(reply)+'\n').encode())
+                except (BrokenPipeError,ConnectionResetError):
+                    # An abandoned caller cannot undo an already processed frame.
+                    # Retain the provider result and continue accepting close/reset.
+                    with (a.out/'DISCONNECTED-CLIENTS.jsonl').open('a') as events:
+                        events.write(json.dumps(dict(op=row['op'],requestId=row.get('requestId'),replyRetained=True))+'\n')
                 if row['op']=='close':normal=True;break
         if not normal:
             request({'op':'close'})
