@@ -20,8 +20,12 @@ ROTATION_STOP_RADIUS_M = ROTATION_RADIUS_M + .03
 ROTATION_FILTER_TOPIC = "/avoidance/cmd_vel_rotation_filtered"
 ROTATION_HORIZON_S = .50
 STOPPED_SPEED_M_S = .02
+ROTATION_DRIFT_MAX_SPEED_M_S = .05
+ROTATION_DRIFT_SETTLE_S = 1.2
+ROTATION_DRIFT_MARGIN_M = .015
 FOLLOW_ARC_SPEED_M_S = 1.45
 NAV_LINEAR_ACCEL_M_S2 = .74
+DWB_SPEED_PREVIEW_S = .10
 # 来自弯道制动测试，已计入延迟、前悬和安全余量。
 _STOP_ENVELOPE = ((0., NEAR_STOP_M), (1., 1.60), (1.30, 2.10), (1.45, 2.40), (2., 4.10), (3., 8.00))
 
@@ -59,13 +63,24 @@ def speed_for_clearance(clearance):
     return _STOP_ENVELOPE[-1][0]
 
 
+def planning_speed_cap(clearance, cap, measured_speed, *, commanded_speed=0.):
+    """接近制动速度上限时，给 DWB 限速生效留出两拍行程。"""
+    if (clearance is None or measured_speed < 1. or cap < .30
+            or cap > max(measured_speed, commanded_speed)+.20):
+        return cap
+    preview = speed_for_clearance(clearance-DWB_SPEED_PREVIEW_S*measured_speed)
+    # Humble 的零限速表示取消限速。停车仍由最终速度裁决执行。
+    return min(cap, max(.05, math.floor(preview*20.+1e-6)/20.))
+
+
 def braking_half_width_m(max_speed):
     # 低速使用足迹外接圆加约 5 cm 余量。较快工况沿用原制动走廊的宽度。
     return .38 if max_speed <= 1. else GUIDED_STOP_HALF_WIDTH_M
 
 
 def corridor_guide_clearance_m(max_speed):
-    return braking_half_width_m(max_speed) + .12
+    # 规划留出低速跟踪偏差，最终足迹和制动保护另行按实测扫掠。
+    return max(.60, braking_half_width_m(max_speed) + .12)
 
 
 def observed_forward_clearance(grid, xy, yaw, lookahead, curvature_rad_m=0., *,
@@ -93,17 +108,18 @@ def observed_forward_clearance(grid, xy, yaw, lookahead, curvature_rad_m=0., *,
     return float(min(lookahead, hits[0]-step if len(hits) else lookahead))
 
 
-def rotation_is_blocked(grid, xy, yaw, measured_yaw_rate, commanded_yaw_rate):
+def rotation_is_blocked(grid, xy, yaw, measured_yaw_rate, commanded_yaw_rate, *, drift_m=0.):
     # 栅格单元角可能先于中心进入扫掠圆，多检查半格对角。
     radius = ROTATION_RADIUS_M + grid.resolution/math.sqrt(2.)
     position = np.asarray(xy)
-    low = grid.indices(position-radius)
-    high = grid.indices(position+radius)+1
+    extent = radius+math.sqrt(2.)*drift_m
+    low = grid.indices(position-extent)
+    high = grid.indices(position+extent)+1
     if (low < 0).any() or (high > grid.costs.shape).any() or grid.costs[tuple(grid.indices(position))] < 0:
         return True
     region = grid.costs[low[0]:high[0], low[1]:high[1]]
     occupied = grid.centers(np.argwhere(region >= NAV2_LETHAL_COST)+low)
-    if (np.linalg.norm(occupied-position, axis=1) <= radius).any():
+    if (np.linalg.norm(occupied-position, axis=1) <= radius+drift_m).any():
         return True
     # 原地对正时侧后方可能没有深度观测。未知格只按当前线角运动能扫到的足迹检查。
     unknown = grid.centers(np.argwhere(region < 0)+low)-position
@@ -115,7 +131,17 @@ def rotation_is_blocked(grid, xy, yaw, measured_yaw_rate, commanded_yaw_rate):
     angles_sin, angles_cos = np.sin(angles), np.cos(angles)
     x = unknown[:, 0, None]*angles_cos + unknown[:, 1, None]*angles_sin
     y = -unknown[:, 0, None]*angles_sin + unknown[:, 1, None]*angles_cos
-    return bool(((x >= -.19) & (x <= .23) & (np.abs(y) <= .23)).any())
+    if not drift_m:
+        return bool(((x >= -.19) & (x <= .23) & (np.abs(y) <= .23)).any())
+    # 余动足迹与未知方格按四条分离轴检查，避免只看格心漏掉边缘相交。
+    cos_abs, sin_abs = np.abs(angles_cos), np.abs(angles_sin)
+    cell = .5*grid.resolution
+    projection = cell*(cos_abs+sin_abs)
+    half_x, half_y = .21+drift_m, .23+drift_m
+    return bool(((np.abs(x-.02) <= half_x+projection)
+                 & (np.abs(y) <= half_y+projection)
+                 & (np.abs(unknown[:, 0, None]-.02*angles_cos) <= half_x*cos_abs+half_y*sin_abs+cell)
+                 & (np.abs(unknown[:, 1, None]-.02*angles_sin) <= half_x*sin_abs+half_y*cos_abs+cell)).any())
 
 
 def braking_clearance(grid, xy, yaw, odom_twist, command, max_speed, *, alignment=False):
@@ -125,9 +151,17 @@ def braking_clearance(grid, xy, yaw, odom_twist, command, max_speed, *, alignmen
     speed, yaw_rate = command
     half_width = braking_half_width_m(max(max_speed, measured_speed))
     turning_in_place = alignment or (speed == 0. and abs(yaw_rate) > .025)
+    drift = 0.
+    if speed == 0. and abs(yaw_rate) > .025 and STOPPED_SPEED_M_S < measured_speed <= ROTATION_DRIFT_MAX_SPEED_M_S:
+        # 近停对正仍有位置保持和轮胎余动。按余动扩张扫掠足迹，
+        # 车仍在运动时由前向 Collision Monitor 同时检查。
+        drift = (ROTATION_DRIFT_MARGIN_M + ROTATION_DRIFT_SETTLE_S*measured_speed
+                 + measured_speed**2/(2*NAV_LINEAR_ACCEL_M_S2))
     if (turning_in_place or abs(measured_yaw_rate) > .025) and rotation_is_blocked(
-            grid, xy, yaw, measured_yaw_rate, yaw_rate):
+            grid, xy, yaw, measured_yaw_rate, yaw_rate, drift_m=drift):
         return None, 0., 0., True
+    if drift:
+        return None, max_speed, drift, False
     measured_clearance, measured_reach = None, 0.
     # 即使新指令没有前进，已在运动的车也需要保留原运动方向的制动空间。
     if measured_speed > STOPPED_SPEED_M_S:
@@ -153,7 +187,8 @@ def braking_clearance(grid, xy, yaw, odom_twist, command, max_speed, *, alignmen
         return measured_clearance, max_speed, measured_reach, False
 
     curvature = yaw_rate/speed if speed > 0. else 0.
-    lookahead = braking_distance_m(max_speed)+2.*grid.resolution
+    # 搜查范围覆盖规划预留。最终裁决仍由原始净空和制动包络决定。
+    lookahead = braking_distance_m(max_speed)+2.*grid.resolution+DWB_SPEED_PREVIEW_S*max_speed
     command_reach = braking_distance_m(speed)
     clearance = observed_forward_clearance(
         grid, xy, yaw, lookahead, curvature, half_width=half_width, turning_distance=command_reach-NEAR_STOP_M)

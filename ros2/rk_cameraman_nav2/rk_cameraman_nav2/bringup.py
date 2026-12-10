@@ -80,6 +80,9 @@ def write_parameters(template, output, speed, depth_range, reference='external',
         costmap['resolution'] = .10
         planner.update(linear_granularity=.05, publish_evaluation=diagnostic_candidates)
     if reference == 'external_limited':
+        # 已用固定圆弧和营地回放验证的贴线项。原地对正保留自己的代价项。
+        planner['critics'].insert(2, 'PathAlign')
+        planner['PathAlign'] = dict(scale=28., forward_point_distance=.10)
         arc_speed = min(speed, FOLLOW_ARC_SPEED_M_S)
         controller['controller_plugins'].append('FollowArc')
         controller['FollowArc'] = deepcopy(planner)

@@ -81,6 +81,33 @@ def clearance_exit(grid, padding, position, anchor, clearance):
     return None
 
 
+def preferred_detour_side(grid, safe, occupied, remaining, first, last, side):
+    """优先保留路线选定的侧向，只在障碍附近限制跨侧。"""
+    # 多个障碍时从最近的一段提取方向，避免为后续障碍锁住整条走廊。
+    length = min(last-first, math.ceil(.90/grid.resolution/.50))
+    center = remaining[first+length//2]
+    tangent = remaining[min(len(remaining)-1, first+length+1)]-remaining[max(0, first-1)]
+    norm = np.linalg.norm(tangent)
+    if norm < .01:
+        return safe
+    tangent /= norm
+    normal = np.array((-tangent[1], tangent[0]))
+    occupied_xy = grid.centers(np.argwhere(occupied))
+    closest = occupied_xy[np.argmin(np.linalg.norm(occupied_xy-center, axis=1))]
+    if not side:
+        offset = float((center-closest)@normal)
+        if abs(offset) < max(.06, grid.resolution):
+            return safe
+        side = math.copysign(1., offset)
+
+    y, x = np.indices(safe.shape)
+    centers = grid.centers(np.stack((y, x), axis=-1))
+    along = (centers-closest)@tangent
+    lateral = (centers-center)@normal
+    wrong_side = (np.abs(along) <= .30) & (side*lateral < -grid.resolution)
+    return safe & ~wrong_side
+
+
 def local_guide(grid, path, position, side=0., lookahead=5., clearance=.34):
     """返回路径状态及已观测区域内的绕行路径，保留接回原路径的路段。"""
     position = np.asarray(position)
@@ -107,16 +134,19 @@ def local_guide(grid, path, position, side=0., lookahead=5., clearance=.34):
     if not safe[tuple(anchor)]:
         exit_path = clearance_exit(grid, padding, position, anchor, clearance)
         return ("CLEARANCE_EXIT", exit_path) if exit_path is not None else ("PATH_BLOCKED", None)
-    best, previous = distances(grid.costs, safe, anchor)
     shape = grid.costs.shape
     rows = np.flatnonzero((np.arange(len(cells)) > last) & in_map & nearby)
-    for index in rows[::-1]:
-        if np.linalg.norm(remaining[index]-remaining[last]) < .38:
-            break
-        goal = np.ravel_multi_index(cells[index], shape)
-        if np.isfinite(best[goal]):
-            return "DETOUR", recovery_path(grid, safe, previous, goal, position,
-                                            remaining[index:])
+    preferred = preferred_detour_side(grid, safe, occupied, remaining, first, last, side)
+    corridors = (preferred, safe) if preferred is not safe and preferred[tuple(anchor)] else (safe,)
+    for corridor in corridors:
+        best, previous = distances(grid.costs, corridor, anchor)
+        for index in rows[::-1]:
+            if np.linalg.norm(remaining[index]-remaining[last]) < .38:
+                break
+            goal = np.ravel_multi_index(cells[index], shape)
+            if np.isfinite(best[goal]):
+                return "DETOUR", recovery_path(grid, corridor, previous, goal, position,
+                                                remaining[index:])
 
     # 前向相机可能看不到箱体后方。先到箱体侧面的已观测位置，
     # 获得更多视野后，再规划如何接回原路径。

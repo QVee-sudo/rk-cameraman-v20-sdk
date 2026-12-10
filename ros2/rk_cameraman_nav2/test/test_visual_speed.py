@@ -12,6 +12,7 @@ from std_msgs.msg import Header
 from rk_cameraman_nav2 import avoidance_coordinator as navigation
 from rk_cameraman_nav2.bringup import navigation_limits
 from rk_cameraman_nav2.avoidance_coordinator import AvoidanceCoordinator, alignment_yaw
+from rk_cameraman_nav2.local_path_guide import Grid
 from rk_cameraman_nav2.velocity_safety import InputTimeouts, State, Timed, VisualReferenceLease, visual_velocity_limits
 
 
@@ -57,7 +58,7 @@ class VisualSpeedTests(unittest.TestCase):
         coordinator = SimpleNamespace(
             recovery_reference=(), alignment=None, guide_path=path, odom_speed=0.,
             geometry=navigation.path_geometry(path), pose_xy=(0., 0.), pose_yaw=-1.,
-            odom_twist=(0., 0., 0.), velocity_limits=(1., .35), map=object(),
+            odom_twist=(0., 0., 0.), velocity_limits=(1., .35), map=object(), guide_status="REFERENCE_CLEAR",
             freshness=Mock(return_value=State.DEPTH_STALE), switch_alignment=Mock(),
         )
         with patch.object(navigation, "rotation_is_blocked", return_value=True) as blocked:
@@ -83,6 +84,18 @@ class VisualSpeedTests(unittest.TestCase):
         self.assertTrue(AvoidanceCoordinator.update_recovery(coordinator, 1., 1.))
         self.assertEqual(coordinator.recovery_reference, ())
         coordinator.switch_alignment.assert_called_once_with(None)
+
+    def test_blocked_detour_recovers_for_a_small_verified_heading_error(self):
+        path = forward_path(0., 2.)
+        coordinator = SimpleNamespace(
+            recovery_reference=(), alignment=None, guide_path=path, odom_speed=0.,
+            geometry=navigation.path_geometry(path), pose_xy=(0., 0.), pose_yaw=-.24,
+            odom_twist=(0., 0., 0.), velocity_limits=(1., .35), map=object(), guide_status="DETOUR",
+            freshness=Mock(return_value=State.READY), switch_alignment=Mock(),
+        )
+        with patch.object(navigation, "rotation_is_blocked", return_value=False):
+            self.assertTrue(AvoidanceCoordinator.update_recovery(coordinator, 1., 0.))
+        coordinator.switch_alignment.assert_called_once_with(0.)
 
     def test_periodic_follow_reference_keeps_recovery_and_heading_in_sync(self):
         geometry = (point(), point(2.))
@@ -165,7 +178,7 @@ class VisualSpeedTests(unittest.TestCase):
         coordinator = SimpleNamespace(
             path=path, geometry=navigation.path_geometry(path), pose_xy=(0., 0.), map=object(),
             map_at=1., alignment=None, visual_reference=VisualReferenceLease(), reference_preplanned=False,
-            guide_at=0., guide_clearance=.35, detour_side=0., publish_guide=Mock(),
+            guide_at=0., guide_clearance=.35, detour_side=0., publish_guide=Mock(), velocity_limits=(1.3, .55),
         )
         with patch.object(navigation, "local_guide", return_value=("BLOCKED", None)) as guide:
             AvoidanceCoordinator.update_guide(coordinator, 1.1)
@@ -316,6 +329,7 @@ class VisualSpeedTests(unittest.TestCase):
         coordinator = SimpleNamespace(
             visual_reference=VisualReferenceLease(), reference_stamp=100, reference=Timed(),
             is_fresh_stamp=lambda *_: True, timeout=InputTimeouts(), alignment=None, guide_path="moving",
+            detour_guide=None,
             goal_serial=4, reconcile_goal=Mock(), clear_commands=Mock(), publish_motion=Mock(),
         )
         turn = (point(), point(yaw=.5))
@@ -328,6 +342,57 @@ class VisualSpeedTests(unittest.TestCase):
         coordinator.reconcile_goal.assert_called_once_with(False)
         coordinator.clear_commands.assert_called_once()
         coordinator.publish_motion.assert_called_once_with((0., 0.), "ALIGNMENT_SWITCH")
+
+    def test_visual_alignment_uses_detour_direction_without_authorizing_translation(self):
+        detour = forward_path(0., .8, 1.6)
+        detour.poses[1].pose.position.y = .5
+        detour.poses[2].pose.position.y = .8
+        grid = Grid(np.zeros((200, 200), dtype=np.int16), (-5., -5.), .05)
+        grid.costs[tuple(grid.indices((1.02, -.73)))] = 100
+        coordinator = SimpleNamespace(
+            visual_reference=VisualReferenceLease(), reference_stamp=100, reference=Timed(),
+            is_fresh_stamp=lambda *_: True, timeout=InputTimeouts(), alignment=None, guide_path=detour,
+            detour_guide=detour, detour_side=1., pose_xy=(0., 0.), pose_yaw=0., map=grid,
+            map_at=1., map_stamp=100, goal_serial=4, reconcile_goal=Mock(), clear_commands=Mock(),
+            publish_motion=Mock(), odom_twist=(1.1, 0., 0.), velocity_limits=(1.30, .50),
+        )
+        with patch.object(navigation, "monotonic", return_value=1.1):
+            AvoidanceCoordinator.receive_visual_reference(coordinator, 101, path=("turn", (point(), point(yaw=-.5))))
+            AvoidanceCoordinator.receive_visual_reference(coordinator, 101, speed_m_s=1.)
+        self.assertGreater(coordinator.alignment, .4)
+        self.assertIs(coordinator.detour_guide, detour)
+        self.assertEqual(coordinator.detour_side, 1.)
+        self.assertEqual(coordinator.path, "turn")
+        self.assertEqual(coordinator.geometry[0][:2], coordinator.geometry[1][:2])
+
+    def test_visual_can_return_to_target_after_detour_residual_speed_has_decayed(self):
+        detour = forward_path(0., .8, 1.6)
+        detour.poses[1].pose.position.y = .5
+        detour.poses[2].pose.position.y = .8
+        grid = Grid(np.zeros((200, 200), dtype=np.int16), (-5., -5.), .05)
+        grid.costs[tuple(grid.indices((1.02, -.73)))] = 100
+        coordinator = SimpleNamespace(
+            visual_reference=VisualReferenceLease(), reference_stamp=100, reference=Timed(),
+            is_fresh_stamp=lambda *_: True, timeout=InputTimeouts(), alignment=.5, guide_path=detour,
+            detour_guide=detour, detour_side=1., pose_xy=(0., 0.), pose_yaw=0., map=grid,
+            map_at=1., map_stamp=100, goal_serial=4, reconcile_goal=Mock(), clear_commands=Mock(),
+            publish_motion=Mock(), odom_twist=(0., 0., 0.), velocity_limits=(1.30, .50),
+        )
+        with patch.object(navigation, "monotonic", return_value=1.1):
+            AvoidanceCoordinator.receive_visual_reference(coordinator, 101, path=("turn", (point(), point(yaw=-.5))))
+            AvoidanceCoordinator.receive_visual_reference(coordinator, 101, speed_m_s=1.)
+        self.assertAlmostEqual(coordinator.alignment, -.5)
+
+    def test_long_stopping_envelope_guides_around_an_earlier_obstacle(self):
+        path = forward_path(0., 4., 6., 9.)
+        coordinator = SimpleNamespace(
+            path=path, geometry=navigation.path_geometry(path), pose_xy=(0., 0.), map=object(),
+            map_at=1., alignment=None, reference_preplanned=False, guide_at=0., guide_clearance=.72,
+            velocity_limits=(3., .52), detour_side=0., publish_guide=Mock(),
+        )
+        with patch.object(navigation, "local_guide", return_value=("PATH_BLOCKED", None)) as guide:
+            AvoidanceCoordinator.update_guide(coordinator, 1.1)
+        self.assertGreaterEqual(guide.call_args.kwargs.get("lookahead", 5.), 8.)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,8 @@ import numpy as np
 
 from rk_cameraman_nav2.local_path_guide import Grid, local_guide
 from rk_cameraman_nav2.velocity_safety import (
-    State, braking_clearance, braking_distance_m, command_limits, filter_velocity, observed_forward_clearance, speed_for_clearance,
+    State, braking_clearance, braking_distance_m, command_limits, filter_velocity, observed_forward_clearance,
+    planning_speed_cap, speed_for_clearance,
     uses_rotation_zone,
 )
 
@@ -34,6 +35,23 @@ class DynamicStopTests(unittest.TestCase):
         self.assertEqual(command_limits("guided", 1.30), (1.30, .55))
         speed, yaw = command_limits("guided", 3.)
         self.assertAlmostEqual(speed*yaw, 1.6)
+
+    def test_planning_cap_reserves_command_feedback_delay_near_actual_speed_limit(self):
+        # 人工跟随回放中，原始指令始终比 20 Hz 净空限速晚一至两拍。
+        self.assertLessEqual(planning_speed_cap(7.835, 2.95, 2.85), 2.90)
+        self.assertEqual(planning_speed_cap(7.835, 2.95, 1.85), 2.95)
+        self.assertEqual(planning_speed_cap(.77, .15, .05), .15)
+        self.assertLessEqual(planning_speed_cap(7.835, 2.95, 1.85, commanded_speed=2.99), 2.90)
+
+    def test_planning_cap_keeps_a_positive_limit_for_positive_clearance_speed(self):
+        self.assertGreater(planning_speed_cap(braking_distance_m(.30), .30, 3.), 0.)
+
+    def test_preview_reaches_beyond_peak_speed_stop_envelope_on_open_map(self):
+        grid = Grid(np.zeros((250, 250), dtype=np.int16), (-12.5, -12.5), .10)
+        clearance, cap, _, stop = braking_clearance(grid, (0., 0.), 0., (3., 0., 0.), (3., 0.), 3.)
+        self.assertFalse(stop)
+        self.assertEqual(cap, 3.)
+        self.assertEqual(planning_speed_cap(clearance, cap, 3.), 3.)
 
     def test_observed_corridor_halts_at_the_first_unknown_cell(self):
         costs = np.zeros((100, 100), dtype=np.int16)
@@ -77,6 +95,16 @@ class DynamicStopTests(unittest.TestCase):
         self.assertTrue(np.all(np.diff(path[:, 0]) <= 0.))
         self.grid.costs[:, :100] = -1
         self.assertEqual(local_guide(self.grid, ((0., 0.), (0., 2.)), (0., 0.), clearance=.72)[0], "PATH_BLOCKED")
+
+    def test_full_detour_keeps_selected_side_when_its_corridor_is_still_usable(self):
+        row1, col1 = self.grid.indices((1.8, -.25))
+        row2, col2 = self.grid.indices((2.2, .25))
+        self.grid.costs[row2:, col1:col2+1] = 85
+        self.grid.costs[row1:row2+1, col1:col2+1] = 100
+        status, detour = local_guide(self.grid, ((0., 0.), (4., 0.)), (0., 0.), side=1., clearance=.60)
+        middle = detour[np.argmin(np.abs(detour[:, 0]-2.))]
+        self.assertEqual(status, "DETOUR")
+        self.assertGreater(middle[1], .8)
 
     def test_rotation_uses_the_swept_radius_on_occupied_cells(self):
         self.mark(.02, .30, cost=99)

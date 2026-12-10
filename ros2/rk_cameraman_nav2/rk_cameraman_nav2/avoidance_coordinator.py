@@ -35,7 +35,8 @@ from .local_path_guide import Grid, local_guide
 from .motion_command import MOTION_COMMAND_TOPIC, navigation_command
 from .velocity_safety import (CONTROLLER_SPEED_TOPIC, FOLLOW_ARC_SPEED_M_S, ROTATION_FILTER_TOPIC,
                              InputTimeouts, PACE_LIMITS, State, Timed,
-                             VisualReferenceLease, braking_clearance, command_limits, corridor_guide_clearance_m, filter_velocity,
+                             VisualReferenceLease, braking_clearance, braking_distance_m, command_limits,
+                             corridor_guide_clearance_m, filter_velocity, planning_speed_cap,
                              rotation_is_blocked, supported_velocity, uses_rotation_zone, visual_velocity_limits)
 
 
@@ -169,7 +170,7 @@ class AvoidanceCoordinator(Node):
                            "depth_wall_age_s", "obstacle_wall_age_s", "obstacle_stamp_s",
                            "visual_speed_limit_m_s", "odom_speed_m_s", "clearance_m", "dynamic_speed_limit_m_s",
                            "dynamic_stop_m", "dynamic_reason", "collision_zone", "alignment_error_rad",
-                           "controller_id", "requested_controller_id"))
+                           "controller_id", "requested_controller_id", "planned_speed_limit_m_s"))
         self.log_file = log
         self.depth = Timed()
         self.obstacles = Timed()
@@ -187,6 +188,7 @@ class AvoidanceCoordinator(Node):
         self.path = None
         self.geometry = self.submitted_geometry = ()
         self.guide_path = self.map = self.pose_xy = None
+        self.detour_guide = None
         self.alignment = None
         self.recovery_reference = ()
         self.pose_yaw = self.odom_speed = 0.
@@ -297,6 +299,7 @@ class AvoidanceCoordinator(Node):
         self.depth_pairs.clear()
         self.reference = Timed(valid=False)
         self.path = self.guide_path = self.alignment = None
+        self.detour_guide = None
         self.geometry = self.recovery_reference = ()
         self.arc_active = False
         self.guide_at = -math.inf
@@ -428,6 +431,7 @@ class AvoidanceCoordinator(Node):
             self.reference = Timed(now, False)
             self.path, self.geometry, self.guide_path = None, (), None
             self.alignment = None
+            self.detour_guide = None
             self.recovery_reference = ()
             self.guide_at = -math.inf
             self.detour_side = 0.
@@ -439,7 +443,22 @@ class AvoidanceCoordinator(Node):
             path, geometry = lease.path
             alignment = alignment_yaw(geometry)
             if alignment is not None:
-                # 显式对正接管底盘时，释放旧局部绕障恢复的所有权。
+                # 对正期间仍有余速。视觉转向的扫掠受阻时，尝试沿已选走廊安全转动。
+                if (self.detour_guide is not None and self.pose_xy is not None and self.map is not None
+                        and now-self.map_at <= .60 and self.is_fresh_stamp(self.map_stamp, .60)):
+                    points = np.asarray(path_geometry(self.detour_guide))[:, :2]
+                    error = guide_heading_error(points, self.pose_xy, self.pose_yaw)
+                    target_error = heading_change(self.pose_yaw, alignment)
+                    if (error is not None and abs(error) > .025
+                            and abs(heading_change(self.pose_yaw+error, alignment)) >= .25):
+                        def turn_blocked(delta):
+                            yaw_rate = math.copysign(self.velocity_limits[1], delta)
+                            return braking_clearance(
+                                self.map, self.pose_xy, self.pose_yaw, self.odom_twist, (0., yaw_rate),
+                                self.velocity_limits[0], alignment=True)[-1]
+
+                        if turn_blocked(target_error) and not turn_blocked(error):
+                            alignment = self.pose_yaw+math.copysign(min(abs(error), .70), error)
                 self.recovery_reference = ()
             elif self.recovery_reference:
                 # 跟随常态更新路径。恢复角由恢复状态持有，直到新路径改变车前方向或转完。
@@ -451,7 +470,8 @@ class AvoidanceCoordinator(Node):
                 self.clear_commands()
                 self.guide_path = None
                 self.guide_at = -math.inf
-                self.detour_side = 0.
+                if self.detour_guide is None:
+                    self.detour_side = 0.
                 self.publish_motion((0., 0.), "ALIGNMENT_SWITCH")
             self.reference_stamp = lease.stamp
             self.reference = Timed(lease.received)
@@ -576,6 +596,7 @@ class AvoidanceCoordinator(Node):
     def update_guide(self, now):
         if self.path is None or self.pose_xy is None or self.map is None or now-self.map_at > .60:
             self.guide_path = None
+            self.detour_guide = None
             self.guide_status = "MAP_UNAVAILABLE"
             return
         if self.alignment is not None:
@@ -596,14 +617,17 @@ class AvoidanceCoordinator(Node):
             return
         self.guide_at = now
         points = np.asarray(self.geometry)[:, :2]
+        lookahead = max(5., braking_distance_m(self.velocity_limits[0])+self.guide_clearance)
         status, detour = local_guide(self.map, points, self.pose_xy, self.detour_side,
-                                     clearance=self.guide_clearance)
+                                     lookahead=lookahead, clearance=self.guide_clearance)
         self.guide_status = status
         if status == "REFERENCE_CLEAR":
             self.guide_path = self.path
+            self.detour_guide = None
             self.detour_side = 0.
         elif detour is None:
             self.guide_path = None
+            self.detour_guide = None
         else:
             if not self.detour_side and status != "CLEARANCE_EXIT":
                 move, deviation = points[-1]-points[0], detour[len(detour)//3]-detour[0]
@@ -617,6 +641,7 @@ class AvoidanceCoordinator(Node):
                 pose.pose.orientation = Quaternion(z=math.sin(yaw*.5), w=math.cos(yaw*.5))
                 poses.append(pose)
             self.guide_path = RosPath(header=header, poses=poses)
+            self.detour_guide = self.guide_path
         self.publish_guide()
 
     def update_recovery(self, now, cap):
@@ -642,7 +667,8 @@ class AvoidanceCoordinator(Node):
             return False
         points = np.asarray(path_geometry(self.guide_path))[:, :2]
         error = guide_heading_error(points, self.pose_xy, self.pose_yaw)
-        if error is None or abs(error) < .45:
+        threshold = .18 if self.guide_status in ("DETOUR", "DETOUR_VISIBLE", "CLEARANCE_EXIT") else .45
+        if error is None or abs(error) < threshold:
             return False
         turn_rate = math.copysign(self.velocity_limits[1], error)
         if rotation_is_blocked(self.map, self.pose_xy, self.pose_yaw, self.odom_twist[2], turn_rate):
@@ -736,8 +762,9 @@ class AvoidanceCoordinator(Node):
             # Humble 的 SpeedLimit 按比例缩放线角速度。小半径弧线使用更窄的线速采样范围。
             if paired:
                 turn_threshold = .19 if self.arc_active else .22
+                active_geometry = (path_geometry(self.detour_guide) if self.detour_guide is not None else self.geometry)
                 self.arc_active = (self.arc_reference and self.alignment is None
-                                   and reference_curvature(self.geometry) >= turn_threshold)
+                                   and reference_curvature(active_geometry) >= turn_threshold)
             if self.arc_active:
                 active_limits = (min(FOLLOW_ARC_SPEED_M_S, self.velocity_limits[0]),
                                  self.velocity_limits[1])
@@ -745,15 +772,23 @@ class AvoidanceCoordinator(Node):
             limits = visual_velocity_limits(min(guide_cap, cap, limits[0]), active_limits) or (0., 0.)
         else:
             self.arc_active = False
+            self.detour_guide = None
             if self.recovery_reference:
                 self.recovery_reference = ()
                 self.switch_alignment(None)
         requested_controller = reference_controller(self.alignment, self.arc_active)
         ready = (not self.arc_reference or not (paired and fresh_path)
                  or self.ready_for_controller(requested_controller))
+        planned_speed = ""
         if ready and paired and fresh_path and limits[0] > 0.:
+            planned_speed = limits[0]
+            if self.alignment is None:
+                commanded_speed = (self.raw_velocity[0] if self.raw.valid
+                                   and now-self.raw.received <= self.timeout.command else 0.)
+                planned_speed = min(planned_speed, planning_speed_cap(
+                    clearance, cap, self.odom_speed, commanded_speed=commanded_speed))
             # Humble 的绝对限速达到底层上限时不会重置先前的较低值，百分比模式可明确写回 100%。
-            percent = 100.*(limits[0]/active_limits[0])
+            percent = 100.*(planned_speed/active_limits[0])
             self.speed_limit_pub.publish(SpeedLimit(header=self.path.header, percentage=True, speed_limit=percent))
         if self.alignment is not None:
             limits = (0., limits[1])
@@ -816,7 +851,8 @@ class AvoidanceCoordinator(Node):
         collision_zone = "rotation" if rotating else "forward"
         alignment_error = (heading_change(self.pose_yaw, self.alignment) if self.alignment is not None else "")
         fields.update(clearance_m=clearance, dynamic_speed_limit_m_s=cap, dynamic_stop_m=stop_distance,
-                      collision_zone=collision_zone, alignment_error_rad=alignment_error)
+                      collision_zone=collision_zone, alignment_error_rad=alignment_error,
+                      planned_speed_limit_m_s=planned_speed)
         self.diagnostic_pub.publish(DiagnosticArray(header=header, status=[DiagnosticStatus(
             level=DiagnosticStatus.OK if state == "EXECUTING" else DiagnosticStatus.WARN,
             name="v20/avoidance", message=reason, hardware_id="mujoco",
@@ -831,7 +867,7 @@ class AvoidanceCoordinator(Node):
                            now-self.depth.received, now-self.obstacles.received, self.obstacles_stamp/1e9,
                            speed_limit, self.odom_speed, clearance, cap, stop_distance, dynamic_reason.value,
                            collision_zone, alignment_error, self.submitted_controller if self.goal_active else "",
-                           requested_controller))
+                           requested_controller, planned_speed))
         self.log_file.flush()
 
     def publish_motion(self, velocity, reason):
