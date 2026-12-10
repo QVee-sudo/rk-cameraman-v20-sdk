@@ -24,7 +24,7 @@ def main():
     env=dict(os.environ)
     env.update(runtime['originalFullEnvironment'])
     env.update(PYTHONDONTWRITEBYTECODE='1',CUDA_VISIBLE_DEVICES=runtime.get('cudaVisibleDevices','GPU-c2c3a9bc-87fe-4339-4849-39c8b4f5910e'),CUDA_DEVICE_ORDER='PCI_BUS_ID')
-    command=[runtime['python'],'-B',str(a.payload/'src/adapters/vision/camp-ros/provider.py'),
+    command=[runtime['python'],'-B',str(a.payload/'src/adapters/vision/camp-ros/worker.py'),
       '--frozen-dir',str(frozen),'--stark-source',runtime['starkSource'],
       '--model-ready',str(frozen/'MODEL-READY.json'),'--config',str(frozen/'config.json'),
       '--yolo-weights',runtime['yoloWeights'],'--stark-weights',runtime['starkWeights'],
@@ -67,6 +67,9 @@ def main():
                 if row['op']=='close':normal=True;break
         if not normal:
             request({'op':'close'})
+        # The close reply acknowledges the request. EOF releases the input pipe;
+        # only the actual child return code below establishes a normal exit.
+        process.stdin.close()
         process.wait(timeout=10)
     finally:
         if listener:listener.close()
