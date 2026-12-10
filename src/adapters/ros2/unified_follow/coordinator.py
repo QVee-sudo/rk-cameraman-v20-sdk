@@ -26,7 +26,7 @@ def main():
  def stop(*_):nonlocal end;end=True
  signal.signal(signal.SIGINT,stop);signal.signal(signal.SIGTERM,stop)
  with a.log.open('x') as log:
-  node=AvoidanceCoordinator(argparse.Namespace(reference='visual',pace='guided',nav_speed=.2,dynamic_stop=False,dwb_horizon=1.7,stop_corridor_clearance=False,timing_mode=load_profile(a.config,a.scheme).get('timing_mode','dual_clock')),log)
+  node=AvoidanceCoordinator(argparse.Namespace(reference='visual',pace='guided',nav_speed=load_profile(a.config,a.scheme)['max_speed_m_s'],dynamic_stop=False,dwb_horizon=1.7,stop_corridor_clearance=False,timing_mode=load_profile(a.config,a.scheme).get('timing_mode','dual_clock')),log)
   cfg,cid=configure_node(node,a.config,a.scheme);assert cid==ctx['config'];node.destroy_publisher(node.velocity_pub);node.velocity_pub=TaggedPublisher(node,ctx)
   try:
    while rclpy.ok() and not end:rclpy.spin_once(node,timeout_sec=.02)

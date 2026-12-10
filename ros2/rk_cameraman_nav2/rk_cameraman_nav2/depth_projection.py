@@ -1,6 +1,6 @@
 """仿真和 ARM64 硬件在环共用的深度投影与 ROS 消息。"""
 
-import math
+import math,os
 
 import numpy as np
 from builtin_interfaces.msg import Time
@@ -9,14 +9,18 @@ from scipy.spatial.transform import Rotation
 from sensor_msgs.msg import PointCloud2, PointField
 
 from .ground_returns import heights_above_floor
+from .navigation_camera_calibration import load as load_camera_calibration
+CAMERA_CALIBRATION = load_camera_calibration()
 
 DEPTH_FRAME = "base_depth_optical"
 DEPTH_HZ = 15
-WIDTH, HEIGHT = 160, 120
-FOV_Y_DEG = 65.0
-CAMERA_POSITION = (.140, 0., -.02742)
+WIDTH, HEIGHT = int(os.environ.get('CAMERAMAN_NAV_WIDTH','160')),int(os.environ.get('CAMERAMAN_NAV_HEIGHT','120'))
+if not (80 <= WIDTH <= 1280 and 60 <= HEIGHT <= 720):
+    raise ValueError('Navigation camera dimensions')
+FOV_Y_DEG = CAMERA_CALIBRATION['verticalFovDeg']
+CAMERA_POSITION = tuple(CAMERA_CALIBRATION['positionBaseM'])
 # 相机光学坐标轴在机器人坐标系中依次指向右、下、前。相机向下倾斜以观察地面。
-BASE_FROM_OPTICAL = Rotation.from_euler("y", 18., degrees=True) * Rotation.from_matrix(
+BASE_FROM_OPTICAL = Rotation.from_euler("y", CAMERA_CALIBRATION["downPitchDeg"], degrees=True) * Rotation.from_matrix(
     [[0., 0., 1.], [-1., 0., 0.], [0., -1., 0.]]
 )
 XYZ_FIELDS = [

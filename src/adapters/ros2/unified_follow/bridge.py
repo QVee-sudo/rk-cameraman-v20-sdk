@@ -1,5 +1,6 @@
 """Single SDK write point, typed state/capture feedback, independent final gate."""
 import json,time
+from depth_delivery import deliver_depth
 from dataclasses import replace
 import numpy as np
 from nav_msgs.msg import Odometry
@@ -18,6 +19,7 @@ class UnifiedBridge(MuJoCoBridge):
   self.cfg,cid=configure_node(self,cfg_path,scheme);assert cid==ctx['config'];self.gate=FinalGate(ctx,self.cfg);self.stop=StopObserver(self.cfg);self.last_request_id=None;self.seq=0;self.capture_seq=0
   self.state_pub=self.create_publisher(StateSample,'/follow/state',32);self.capture_pub=self.create_publisher(CaptureSample,'/follow/capture',2);self.feedback_pub=self.create_publisher(ExecutionFeedback,'/follow/sdk_feedback',16);self.create_subscription(MotionPermit,'/follow/permit',self.permit,8)
   self.audit=(out/'SDK-GATE.jsonl').open('x');self.last_feedback=None;self.last_record=None;self.last_state=None
+  self.depth_delivery_log=(out/'DEPTH-DELIVERY.jsonl').open('x')
  def receive_velocity(self,msg):self.ignored_legacy+=1
  def receive_gimbal(self,msg):self.ignored_legacy+=1
  def permit(self,msg):
@@ -51,9 +53,10 @@ class UnifiedBridge(MuJoCoBridge):
   row=dict(context=self.ctx,sim=t,wall=now,decision_sim=sim_ns,decision_wall=wall,request_id=f.request_id,reference_hash=f.reference_hash,reference=r,permit=self.gate.permit,command_v=f.applied_linear_m_s,command_w=f.applied_angular_rad_s,estimated_v=f.forward_m_s,lateral_v=f.lateral_m_s,yaw_rate=f.yaw_rate_rad_s,state_valid=valid,status=status,reason=self.gate.reason)
   self.audit.write(json.dumps(row)+'\n');self.last_record=row;return observation
  def publish_capture(self,frame):
-  self.capture_seq+=1;t=round(frame.time_s*1e9);header=Header(stamp=stamp(t),frame_id='gimbal_rgb_optical');rgb=np.asarray(frame.rgb,dtype=np.uint8);depth=np.asarray(frame.depth_m,dtype='<f4');h,w=depth.shape
+  self.capture_seq+=1;t=round(frame.time_s*1e9);header=Header(stamp=stamp(t),frame_id='gimbal_rgb_optical');rgb=np.asarray(frame.rgb,dtype=np.uint8);near=float(self.sim._backend.model.stat.extent*self.sim._backend.model.vis.map.znear);far=float(self.sim._backend.model.stat.extent*self.sim._backend.model.vis.map.zfar);depth,proof=deliver_depth(frame.depth_m,near,far);h,w=depth.shape
+  self.depth_delivery_log.write(json.dumps(dict(capture_id=self.capture_seq,rosTimeS=frame.time_s,encoding='32FC1',invalidValue='NaN',**proof))+'\n');self.depth_delivery_log.flush()
   state=self.state_sample(self.sim.observation,frame.base_from_optical);assert state.header.stamp==header.stamp
   m=CaptureSample(header=header,context=context_msg(self.ctx),capture_id=self.capture_seq,captured_steady_ns=time.monotonic_ns(),
    rgb=Image(header=header,height=h,width=w,encoding='rgb8',step=3*w,data=rgb.tobytes()),depth=Image(header=header,height=h,width=w,encoding='32FC1',step=4*w,data=depth.tobytes()),camera_info=CameraInfo(header=header,width=w,height=h,k=frame.intrinsics.reshape(-1).tolist()),state=state)
   self.capture_pub.publish(m);return m
- def close(self):self.audit.close()
+ def close(self):self.audit.close();self.depth_delivery_log.close()

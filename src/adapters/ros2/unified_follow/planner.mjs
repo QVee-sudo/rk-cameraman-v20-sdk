@@ -45,7 +45,7 @@ for await(const line of rl){
     let result=null;
     if(core&&robot.valid&&imu.valid){
       const self=robot.value.self;
-      const capabilities={maxSpeed:.25,maxAccel:.30,cameraHeight:{fixed:self.camera.y},camera:{verticalFov:65*Math.PI/180,aspect:4/3},
+      const capabilities={maxSpeed:Number(process.env.CAMERAMAN_SIM_MAX_SPEED??'.25'),maxAccel:.30,cameraHeight:{fixed:self.camera.y},camera:{verticalFov:65*Math.PI/180,aspect:4/3},
         continuousReference:{version:'1.0',maxForecastSeconds:.5,referenceTTL:.15}};
       result=core.step({time:t,dt:1/60,self,capabilities,execution:{feedback:row.executionFeedback??null},delivery,measurementDelivery,cancelled:row.stop===true});
     }

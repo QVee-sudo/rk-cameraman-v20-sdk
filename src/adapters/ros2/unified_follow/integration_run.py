@@ -7,21 +7,25 @@ from rclpy.node import Node
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.signals import SignalHandlerOptions
 from diagnostic_msgs.msg import DiagnosticArray
-from rk_cameraman_sim.worlds import geom_options
-from rk_cameraman_nav2.mujoco_bridge import make_world
 from rk_cameraman_nav2.velocity_safety import CONTROLLER_SPEED_TOPIC
 from rk_cameraman_follow_interfaces.msg import ExecutionFeedback
 ROOT=Path(__file__).resolve().parents[4]
 sys.path.append(str(ROOT/'src/adapters/mujoco/camp'))
-from world import make_camp_world,camp_simulation,write_png
-from bridge import UnifiedBridge
 from configuration import load_profile,config_id
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('--sdk',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--scheme',choices=['rgb_2d','native_depth'],required=True);p.add_argument('--scenario',choices=['normal','app-crash','guard-crash'],default='normal');a=p.parse_args();a.out.mkdir(parents=True)
- profile=ROOT/'config/follow_runtime/ros_time.yaml';cfg=load_profile(profile,a.scheme);ctx=dict(session=a.out.name,boot=uuid.uuid4().hex,epoch=1,config=config_id(cfg));context=a.out/'context.json';context.write_text(json.dumps(ctx))
+ p=argparse.ArgumentParser();p.add_argument('--sdk',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--scheme',choices=['rgb_2d','native_depth'],required=True);p.add_argument('--scenario',choices=['normal','app-crash','guard-crash'],default='normal');p.add_argument('--config',type=Path);p.add_argument('--navigation-camera',type=Path);a=p.parse_args();a.out.mkdir(parents=True)
+ profile=(a.config or ROOT/'config/follow_runtime/ros_time.yaml').resolve();cfg=load_profile(profile,a.scheme);ctx=dict(session=a.out.name,boot=uuid.uuid4().hex,epoch=1,config=config_id(cfg));context=a.out/'context.json';context.write_text(json.dumps(ctx))
+ if a.navigation_camera:
+  calibration=a.navigation_camera.resolve()
+  if not calibration.is_file():raise FileNotFoundError(calibration)
+  os.environ['CAMERAMAN_NAV_CALIBRATION']=str(calibration)
+ from rk_cameraman_sim.worlds import geom_options
+ from rk_cameraman_nav2.mujoco_bridge import make_world
+ from world import make_camp_world,camp_simulation,write_png
+ from bridge import UnifiedBridge
  world=make_world(str(make_camp_world(a.sdk,ROOT/'maps/mujoco/camp-v2',a.out/'camp.xml')),'flat',a.out)
- params=yaml.safe_load((a.sdk/'ros2/rk_cameraman_nav2/config/nav2_params.yaml').read_text());params['controller_server']['ros__parameters']['FollowPath'].update(max_vel_x=.20,max_speed_xy=.20,max_vel_theta=.35);params['controller_server']['ros__parameters']['speed_limit_topic']=CONTROLLER_SPEED_TOPIC;nav=a.out/'nav2.yaml';nav.write_text(yaml.safe_dump(params,sort_keys=False))
+ params=yaml.safe_load((a.sdk/'ros2/rk_cameraman_nav2/config/nav2_params.yaml').read_text());params['controller_server']['ros__parameters']['FollowPath'].update(max_vel_x=cfg['max_speed_m_s'],max_speed_xy=cfg['max_speed_m_s'],max_vel_theta=cfg['max_yaw_rad_s']);params['controller_server']['ros__parameters']['speed_limit_topic']=CONTROLLER_SPEED_TOPIC;nav=a.out/'nav2.yaml';nav.write_text(yaml.safe_dump(params,sort_keys=False))
  rclpy.init(signal_handler_options=SignalHandlerOptions.NO);observer=Node('p28_observer');executor=SingleThreadedExecutor();executor.add_node(observer);status={};feedback=[]
  observer.create_subscription(DiagnosticArray,'/follow/status',lambda m:status.update({v.key:v.value for s in m.status for v in s.values}),16)
  observer.create_subscription(ExecutionFeedback,'/follow/execution_feedback',lambda m:feedback.append(dict(sim=m.header.stamp.sec+m.header.stamp.nanosec/1e9,issuer=m.issuer,status=m.status,request=m.request_id,reason=m.reason)),32)
@@ -30,9 +34,9 @@ def main():
   f=(a.out/(name+'.log')).open('xb');logs.append(f);c=subprocess.Popen(argv,stdout=f,stderr=subprocess.STDOUT,start_new_session=True);children.append((name,c));return c
  args=['--config',str(profile),'--context',str(context),'--scheme',a.scheme]
  try:
-  with camp_simulation(world) as sim:
+  with camp_simulation(world,speed_limit=cfg.get('simulation_speed_limit_m_s')) as sim:
    sim.use_ros_time=True
-   sim.pace='guided';sim.nav_speed=.2;sim.depth_range=2.5;sim.read_rgbd();counters['nativeRGB']+=1;counters['nativeDepth']+=1
+   sim.pace='guided';sim.nav_speed=cfg['max_speed_m_s'];sim.depth_range=2.5;sim.read_rgbd();counters['nativeRGB']+=1;counters['nativeDepth']+=1
    bridge=UnifiedBridge(sim,ctx,profile,a.scheme,a.out);executor.add_node(bridge)
    guard=spawn('guard',[sys.executable,'-B',str(Path(__file__).with_name('guard.py')),*args,'--out',str(a.out/'guard')])
    app=spawn('application',[sys.executable,'-B',str(Path(__file__).with_name('application.py')),*args,'--out',str(a.out)])

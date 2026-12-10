@@ -73,10 +73,20 @@ def make_camp_world(sdk_root, camp_assets, destination):
     return destination
 
 
-def camp_simulation(world):
+def camp_simulation(world, *, speed_limit=None, render_near_m=None, render_far_m=None):
     from rk_cameraman_sim import Simulation
     sim=Simulation(world=str(world),command_timeout_s=.15)
     sim._person.route=CAMP_ROUTE
+    if speed_limit is not None:
+        if not math.isfinite(speed_limit) or not 0 < speed_limit <= 2.3:
+            sim.close();raise ValueError('Declared simulation speed must be in (0, 2.3] m/s')
+        sim._drive['speed_limit']=speed_limit
+    near=render_near_m if render_near_m is not None else sim._backend.model.vis.map.znear*sim._backend.model.stat.extent
+    far=render_far_m if render_far_m is not None else sim._backend.model.vis.map.zfar*sim._backend.model.stat.extent
+    if not math.isfinite(near) or not math.isfinite(far) or not 0 < near < far:
+        sim.close();raise ValueError('Finite ordered rendering clipping planes required')
+    if render_near_m is not None:sim._backend.model.vis.map.znear=near/sim._backend.model.stat.extent
+    if render_far_m is not None:sim._backend.model.vis.map.zfar=far/sim._backend.model.stat.extent
     sim.reset()
     return sim
 

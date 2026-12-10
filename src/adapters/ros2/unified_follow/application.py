@@ -26,8 +26,8 @@ def state_dto(m):
  camera=dict(x=c.x,y=c.y,z=c.z,yaw=m.core_camera_yaw,pitch=m.core_camera_pitch);world_vx=v.x*math.cos(yaw)-v.y*math.sin(yaw);world_vy=v.x*math.sin(yaw)+v.y*math.cos(yaw)
  return dict(time=nanos(m.header.stamp)/1e9,self=dict(camera=camera,speed=abs(v.x),velocity=dict(x=-world_vy,y=0.,z=world_vx)),odometry=dict(x=pos.x,y=pos.y,yaw=yaw,speed=v.x),odometryValid=m.valid,guards=list(m.guards),imu=dict(acceleration=[getattr(m.imu.linear_acceleration,a) for a in ['x','y','z']],gyro=[getattr(m.imu.angular_velocity,a) for a in ['x','y','z']]),joints=dict(zip(m.joints.name,m.joints.position)))
 class Planner:
- def __init__(self,out,ctx):
-  self.log=(out/'planner.stderr').open('xb');self.process=subprocess.Popen([os.environ.get('CAMERAMAN_NODE','/opt/node-v22.16.0-linux-x64/bin/node'),str(Path(__file__).with_name('planner.mjs'))],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=self.log)
+ def __init__(self,out,ctx,cfg):
+  self.log=(out/'planner.stderr').open('xb');self.process=subprocess.Popen([os.environ.get('CAMERAMAN_NODE','/opt/node-v22.16.0-linux-x64/bin/node'),str(Path(__file__).with_name('planner.mjs'))],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=self.log,env=dict(os.environ,CAMERAMAN_SIM_MAX_SPEED=str(cfg['max_speed_m_s'])))
   self.request(dict(op='init',context=dict(sessionId=ctx['session'],epoch=ctx['epoch']),delays=dict(odometry=0,imu=0,vision=0)))
  def request(self,row):
   self.process.stdin.write((json.dumps(row,allow_nan=False)+'\n').encode());self.process.stdin.flush()
@@ -45,7 +45,7 @@ class FollowApplication(Node):
   super().__init__('follow_application');self.cfg,cid=configure_node(self,args.config,args.scheme);self.ctx=json.loads(args.context.read_text());assert cid==self.ctx['config'];self.out=args.out;self.scheme=args.scheme;self.sim=0;self.seq=0;self.last=None;self.last_signature=None;self.cache={};self.state=None;self.messages=[];self.feedback=None;self.frame=None;self.pending=None;self.future=None;self.last_capture_sim=-1;self.model_index=0;self.last_core_sim=-1;self.stopped=False;self.dropped=0;self.native_last=None
   (self.out/'public/rgb').mkdir(parents=True,exist_ok=True);self.log=(self.out/'REFERENCES.jsonl').open('x');self.vision_log=(self.out/'VISION.jsonl').open('x');self.core_log=(self.out/'CORE.jsonl').open('x');self.pool=concurrent.futures.ThreadPoolExecutor(max_workers=1)
   self.model_done=self.create_guard_condition(self.tick) if uses_ros_time(self.cfg) else None
-  self.planner=Planner(self.out,self.ctx) if self.scheme=='native_depth' else None
+  self.planner=Planner(self.out,self.ctx,self.cfg) if self.scheme=='native_depth' else None
   self.controller=FollowIntentController(FollowIntentSettings(max_speed_m_s=self.cfg['max_speed_m_s'],target_height_fraction=self.cfg['target_height_fraction'],scale_metric=self.cfg['scale_metric']))
   self.path_settings=ReferencePathSettings();self.servo=GimbalServo(center=(.5,.42),loss_strategy=self.cfg['loss_strategy'])
   self.refs=self.create_publisher(MotionReference,'/follow/reference',8);self.status=self.create_publisher(DiagnosticArray,'/follow/status',8)

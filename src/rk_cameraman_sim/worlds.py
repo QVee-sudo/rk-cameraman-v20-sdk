@@ -1,5 +1,5 @@
 """随包安装的 MJCF 场景及跟拍房间内按脚本运动的人物。"""
-import json
+import json,os
 import math
 from pathlib import Path
 
@@ -13,7 +13,8 @@ ASSETS = Path(__file__).resolve().parent/"assets"
 ROBOT = ASSETS/"robot"
 WORLD_NAMES = ("flat", "track", "follow_room")
 CAMERA = "follow_rgbd"
-CAMERA_WIDTH, CAMERA_HEIGHT = 320, 240
+CAMERA_WIDTH, CAMERA_HEIGHT = int(os.environ.get('CAMERAMAN_GIMBAL_WIDTH','320')), int(os.environ.get('CAMERAMAN_GIMBAL_HEIGHT','240'))
+if not (80 <= CAMERA_WIDTH <= 1280 and 60 <= CAMERA_HEIGHT <= 720):raise ValueError('Camera dimensions')
 PERSON = "follow_person"
 ROOM_GROUP = 5
 ROBOT_GROUP = 3

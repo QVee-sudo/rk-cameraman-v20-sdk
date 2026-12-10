@@ -1,0 +1,11 @@
+{
+  "schema": "navigation-camera-calibration/1",
+  "positionBaseM": [
+    0.0,
+    0.0,
+    0.6
+  ],
+  "downPitchDeg": 45.0,
+  "verticalFovDeg": 88.0,
+  "source": "explicit-simulated-near-and-forward-depth-not-hardware-calibration"
+}
