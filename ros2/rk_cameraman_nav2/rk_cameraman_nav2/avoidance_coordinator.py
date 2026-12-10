@@ -15,6 +15,7 @@ from dwb_msgs.msg import LocalPlanEvaluation
 from geometry_msgs.msg import PoseStamped, Quaternion, Twist
 from nav2_msgs.action import FollowPath
 from nav2_msgs.msg import SpeedLimit
+from nav2_msgs.srv import ClearEntireCostmap
 from nav_msgs.msg import OccupancyGrid, Odometry, Path as RosPath
 import rclpy
 from rclpy.action import ActionClient
@@ -202,6 +203,10 @@ class AvoidanceCoordinator(Node):
         self.selected = None
         self.evaluation = None
         self.nav = ActionClient(self, FollowPath, "/follow_path")
+        self.fall_phase = "drive"
+        self.fall_stamp = self.fall_epoch = self.rearm_after = self.map_cleared_at = 0
+        self.clear_costmap_future = None
+        self.clear_costmap = self.create_client(ClearEntireCostmap, "/local_costmap/clear_entirely_local_costmap")
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self, qos=8) if self.guided else (
             TransformListener(self.tf_buffer, self))
@@ -215,6 +220,7 @@ class AvoidanceCoordinator(Node):
         self.create_subscription(ClockMessage, "/clock", self.receive_clock, clock_qos)
         self.create_subscription(Odometry, "/odom", self.receive_odom, qos_profile_sensor_data)
         self.create_subscription(Bool, "/avoidance/odometry_valid", self.receive_odom_valid, 1)
+        self.create_subscription(DiagnosticArray, "/simulation/recovery_state", self.receive_fall_state, 10)
         self.create_subscription(PointCloud2, "/avoidance/depth/returns", self.receive_depth, qos_profile_sensor_data)
         self.create_subscription(PointCloud2, "/avoidance/depth/obstacles", self.receive_obstacles,
                                  qos_profile_sensor_data)
@@ -272,6 +278,68 @@ class AvoidanceCoordinator(Node):
     def receive_odom_valid(self, msg):
         self.odom_valid = Timed(monotonic(), msg.data)
 
+    def receive_fall_state(self, message):
+        stamp = ns(message.header.stamp)
+        if stamp <= self.fall_stamp:
+            return
+        phase = next((item.message for item in message.status if item.name == "v20_recovery"), None)
+        if phase not in ("drive", "balance", "settle", "rise", "capture", "neutral", "paused"):
+            return
+        was_driving = self.fall_phase == "drive"
+        self.fall_stamp, self.fall_phase = stamp, phase
+        if was_driving == (phase == "drive"):
+            return
+        self.fall_epoch = stamp
+        self.rearm_after = stamp if phase == "drive" else 0
+        self.clear_costmap_future, self.map_cleared_at = None, 0
+        self.map = self.pose_xy = None
+        self.map_stamp = 0
+        self.depth_pairs.clear()
+        self.reference = Timed(valid=False)
+        self.path = self.guide_path = self.alignment = None
+        self.geometry = self.recovery_reference = ()
+        self.arc_active = False
+        self.guide_at = -math.inf
+        self.detour_side = 0.
+        if self.visual_reference is not None:
+            self.visual_reference = VisualReferenceLease()
+        self.goal_serial += 1
+        self.reconcile_goal(False)
+        self.clear_commands()
+        if self.guided:
+            self.publish_guide()
+
+    def ready_after_fall(self, now):
+        if self.fall_phase != "drive":
+            return False
+        if not self.rearm_after:
+            return True
+        if not self.map_cleared_at:
+            future = self.clear_costmap_future
+            if future is None and self.clear_costmap.service_is_ready():
+                self.clear_costmap_future = self.clear_costmap.call_async(ClearEntireCostmap.Request())
+            elif future is not None and future.done():
+                if future.exception() is None:
+                    self.map_cleared_at = max(self.rearm_after, ns(self.clock.clock))
+                self.clear_costmap_future = None
+            return False
+        if (self.map is None or self.map_stamp <= self.map_cleared_at or self.odom_stamp <= self.rearm_after
+                or not self.is_fresh_stamp(self.map_stamp, .60) or not self.odom_valid.valid
+                or now-self.odom_valid.received > self.timeout.odom):
+            return False
+        fresh_depth = 0
+        for stamp, depth_frame, obstacles_frame, received in reversed(self.depth_pairs):
+            if (stamp <= self.map_cleared_at or now-received > self.timeout.depth
+                    or not self.is_fresh_stamp(stamp, self.timeout.depth)):
+                break
+            time = Time(nanoseconds=stamp)
+            if all(self.tf_buffer.can_transform("odom", frame, time) for frame in {depth_frame, obstacles_frame}):
+                fresh_depth += 1
+        if fresh_depth < 2:
+            return False
+        self.rearm_after = 0
+        return True
+
     def receive_depth(self, msg):
         tick = ns(msg.header.stamp)
         if tick > self.depth_stamp:
@@ -322,8 +390,10 @@ class AvoidanceCoordinator(Node):
         self.reference_pub.publish(RosPath(header=header, poses=poses))
 
     def receive_path(self, path):
-        geometry = path_geometry(path)
         value = ns(path.header.stamp)
+        if self.fall_phase != "drive" or value <= self.fall_epoch:
+            return
+        geometry = path_geometry(path)
         if self.visual_reference is not None:
             moving = geometry and any(item[:2] != geometry[0][:2] for item in geometry[1:])
             self.receive_visual_reference(value, path=(path, geometry)
@@ -338,9 +408,12 @@ class AvoidanceCoordinator(Node):
             self.path, self.geometry = path, geometry
 
     def receive_speed_limit(self, msg):
+        stamp = ns(msg.header.stamp)
+        if self.fall_phase != "drive" or stamp <= self.fall_epoch:
+            return
         limits = (visual_velocity_limits(msg.speed_limit, self.velocity_limits)
                   if msg.header.frame_id == "odom" and not msg.percentage else None)
-        self.receive_visual_reference(ns(msg.header.stamp), speed_m_s=limits[0] if limits else None)
+        self.receive_visual_reference(stamp, speed_m_s=limits[0] if limits else None)
 
     def receive_visual_reference(self, stamp, *, path=None, speed_m_s=None):
         if not self.is_fresh_stamp(stamp, self.timeout.reference):
@@ -639,7 +712,9 @@ class AvoidanceCoordinator(Node):
 
     def tick(self):
         now = monotonic()
-        fresh_path = self.reference.valid and self.is_fresh_stamp(self.reference_stamp, self.timeout.reference)
+        drive_ready = self.ready_after_fall(now)
+        fresh_path = (drive_ready and self.reference.valid
+                      and self.is_fresh_stamp(self.reference_stamp, self.timeout.reference))
         fresh_path = (fresh_path and now-self.reference.received <= self.timeout.reference
                       and not self.clock_rewound)
         lease = self.visual_reference
@@ -692,7 +767,7 @@ class AvoidanceCoordinator(Node):
         rotating = uses_rotation_zone(self.raw_velocity, self.odom_speed)
         filtered, filtered_velocity = (self.rotation_filtered if rotating
                                        else (self.filtered, self.filtered_velocity))
-        signal = self.freshness(now, filtered=filtered)
+        signal = self.freshness(now, filtered=filtered) if drive_ready else State.FALL_RECOVERY
         if signal == State.READY:
             if dynamic_reason != State.READY:
                 signal = dynamic_reason

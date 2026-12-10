@@ -15,8 +15,15 @@ class NavigationCommandInput:
         self.invalid = MotionCommand(source=NAVIGATION_SOURCE, valid=False)
         self.command = self.invalid
         self.order = (-1, 0)
+        self.accept_after_ns = -1
         self.wall_received_s = -math.inf
         self.command_ages_s = (math.inf, math.inf)
+
+    def invalidate_through(self, sim_s):
+        """丢弃当前指令及恢复交接时刻以前的迟到消息。"""
+        self.accept_after_ns = max(self.accept_after_ns, round(sim_s*1e9))
+        self.command = self.invalid
+        self.wall_received_s = -math.inf
 
     def receive(self, message, sim_s, wall_s):
         stamp = message.stamp
@@ -25,7 +32,8 @@ class NavigationCommandInput:
         velocity = message.speed_m_s, message.yaw_rate_rad_s
         if (message.source != NAVIGATION_SOURCE or not message.reason.strip()
                 or stamp.sec < 0 or stamp.nanosec >= 1_000_000_000 or message.sequence == 0
-                or order <= self.order or not 0 <= round(sim_s*1e9)-timestamp < self.timeout_ns
+                or order <= self.order or timestamp <= self.accept_after_ns
+                or not 0 <= round(sim_s*1e9)-timestamp < self.timeout_ns
                 or not supported_velocity(velocity, self.limits)
                 or ((message.safety_stop or not message.valid) and velocity != (0., 0.))
                 or (message.rapid_stop and not message.safety_stop)):

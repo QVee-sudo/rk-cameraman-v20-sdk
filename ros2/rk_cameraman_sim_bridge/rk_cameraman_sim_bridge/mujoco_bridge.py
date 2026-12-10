@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 import mujoco
 import numpy as np
 import rclpy
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from geometry_msgs.msg import PoseStamped, Twist
 from rk_cameraman_interfaces.msg import MotionCommand as MotionCommandMessage
 from nav_msgs.msg import Odometry
@@ -41,6 +42,7 @@ from rk_cameraman_nav2.velocity_safety import InputTimeouts, PACE_LIMITS, comman
 GIMBAL_FRAME = "gimbal_rgb_optical"
 GIMBAL_JOINTS = ("gimbal_yaw_joint", "gimbal_pitch_joint")
 GIMBAL_COMMAND_MAX_AGE_NS = 350_000_000
+RECOVERY_TOPIC = "/simulation/recovery_state"
 MANUAL_SCENES = ("follow-open", "follow-sight", "follow-box")
 FOLLOW_SCENES = ("follow-room", *MANUAL_SCENES)
 
@@ -128,9 +130,11 @@ class NavigationDepth(DepthProjection):
 
 
 class NavigationSimulation(Simulation):
-    def __init__(self, world, pace, hil=None):
+    def __init__(self, world, pace, hil=None, *, recovery="off"):
         self.pace = pace
-        super().__init__(world=world, hil=hil)
+        recovery = recovery if hil is None else "off"
+        self.recovery_enabled = recovery == "experimental"
+        super().__init__(world=world, hil=hil, recovery=recovery)
         if self.pace != "smoke":
             self._configure_rated_track()
             self.reset()
@@ -139,6 +143,31 @@ class NavigationSimulation(Simulation):
         if self.pace != "smoke":
             profile_name = "track"
         super()._configure_control(profile_name, feedback, timeout_s, recovery)
+
+    def reset(self):
+        self._recovery_anchor = None
+        return super().reset()
+
+    def step(self, command=None):
+        if not self.recovery_enabled:
+            return super().step(command)
+        before = self.observation
+        axle_position = self._estimator.axle_position.copy()
+        observation = super().step(command)
+        if self.recovery_phase == "drive":
+            self._recovery_anchor = None
+            return observation
+        if self._recovery_anchor is None:
+            self._recovery_anchor = before.odometry
+        anchor = self._recovery_anchor
+        # 保留扶正所需的姿态和轮速反馈，倒地期间的轮胎空转不累加到导航坐标。
+        self._estimator.axle_position[:] = axle_position
+        odometry = replace(anchor, time_s=observation.time_s, forward_speed_m_s=0.,
+                           left_speed_m_s=0., yaw_rate_rad_s=0.)
+        pose = replace(observation.base_in_odom,
+                       position_m=(anchor.x_m, anchor.y_m, observation.base_in_odom.position_m[2]))
+        self._observation = replace(observation, odometry=odometry, base_in_odom=pose, odometry_valid=False)
+        return self._observation
 
 
 class MuJoCoBridge(Node):
@@ -152,6 +181,8 @@ class MuJoCoBridge(Node):
         self.clock_pub = self.create_publisher(Clock, "/clock", 10)
         self.odom_pub = self.create_publisher(Odometry, "/odom", 5)
         self.valid_pub = self.create_publisher(Bool, "/avoidance/odometry_valid", 1)
+        self.last_recovery_phase = None
+        self.recovery_pub = self.create_publisher(DiagnosticArray, RECOVERY_TOPIC, 10)
         self.return_pub = self.create_publisher(PointCloud2, "/avoidance/depth/returns", qos_profile_sensor_data)
         self.obstacle_pub = self.create_publisher(PointCloud2, "/avoidance/depth/obstacles", qos_profile_sensor_data)
         self.image_pub = self.create_publisher(Image, "/base_depth/image", qos_profile_sensor_data)
@@ -192,11 +223,15 @@ class MuJoCoBridge(Node):
         self.received_at_s = self.sim.time_s
 
     def receive_motion(self, message):
+        if self.sim.recovery_enabled and self.sim.recovery_phase != "drive":
+            return
         if self.navigation.receive(message, self.sim.time_s, monotonic()):
             self.command_source = message.reason
             self.received_at_s = self.sim.time_s
 
     def receive_gimbal(self, msg):
+        if self.sim.recovery_enabled and self.sim.recovery_phase != "drive":
+            return
         time = msg.header.stamp
         timestamp = time.sec*10**9 + time.nanosec
         now = round(self.sim.time_s*1e9)
@@ -214,7 +249,7 @@ class MuJoCoBridge(Node):
         self.gimbal_target = tuple(positions[name] for name in GIMBAL_JOINTS)
         self.last_gimbal_stamp_ns = timestamp
 
-    def step(self):
+    def motion_command(self):
         if self.navigation is not None:
             self.command = self.navigation.current(self.sim.time_s, monotonic())
             if self.command is self.navigation.invalid:
@@ -229,8 +264,50 @@ class MuJoCoBridge(Node):
         if self.gimbal_target is not None:
             yaw, pitch = self.gimbal_target
             command = replace(command, gimbal_yaw_rad=yaw, gimbal_pitch_rad=pitch)
+        return command
+
+    def publish_recovery_state(self, phase_before, observation):
+        phase = self.sim.recovery_phase
+        if phase == self.last_recovery_phase:
+            return False
+        self.last_recovery_phase = phase
+        if phase != "drive" or phase_before != "drive":
+            if self.navigation is not None:
+                self.navigation.invalidate_through(observation.time_s)
+            self.command = MotionCommand(valid=False)
+            self.last_command = -math.inf
+            self.gimbal_target = None
+            self.last_gimbal_stamp_ns = round(observation.time_s*1e9)
+        reason = self.sim.recovery_reason or ""
+        level = {"drive": DiagnosticStatus.OK, "paused": DiagnosticStatus.ERROR}.get(phase, DiagnosticStatus.WARN)
+        status = DiagnosticStatus(
+            level=level, name="v20_recovery", message=phase,
+            values=[KeyValue(key="reason", value=reason),
+                    KeyValue(key="attempts", value=str(self.sim._recovery.attempts))],
+        )
+        self.recovery_pub.publish(DiagnosticArray(header=Header(stamp=stamp(observation.time_s)), status=[status]))
+        if phase != "drive":
+            self.valid_pub.publish(Bool(data=False))
+        if phase == "paused":
+            self.get_logger().warning(f"起身中止：{reason}。关闭窗口或按 Ctrl+C 保存录包后重开本轮。")
+        return True
+
+    def step(self):
+        before_s = self.sim.time_s
+        phase = self.sim.recovery_phase
+        if self.sim.recovery_enabled and phase != "drive":
+            # 站稳后由桥发出带本拍时间戳的零速交接，导航按新的感知和参考重新放行。
+            command = MotionCommand(stamp_s=before_s, source="recovery") if phase == "neutral" else None
+        else:
+            command = self.motion_command()
         observation = self.sim.step(command)
-        if self.sim.recovery_phase == "paused":
+        phase_changed = False
+        if self.sim.recovery_enabled:
+            phase_changed = self.publish_recovery_state(phase, observation)
+            if observation.time_s <= before_s:
+                # 保持壁钟回调和窗口，暂停后停止重复发布同一时刻的仿真数据。
+                return observation
+        elif self.sim.recovery_phase == "paused":
             raise RuntimeError(f"硬件在环已暂停：{self.sim.recovery_reason}")
         # 60 Hz 的 TF 和里程计覆盖 10 Hz 深度与 15 Hz 云台图像的所有时间戳，
         # 并减少大范围仿真配置下的订阅端积压。
@@ -238,6 +315,10 @@ class MuJoCoBridge(Node):
             return observation
         header = Header(stamp=stamp(observation.time_s), frame_id="odom")
         self.clock_pub.publish(Clock(clock=header.stamp))
+        if self.sim.recovery_enabled and not observation.odometry_valid:
+            if not phase_changed:
+                self.valid_pub.publish(Bool(data=False))
+            return observation
         odometry = observation.odometry
         yaw = Rotation.from_euler("z", odometry.yaw_rad)
         orientation = Rotation.from_quat(np.roll(observation.base_in_odom.quaternion_wxyz, -1))
@@ -256,6 +337,8 @@ class MuJoCoBridge(Node):
         return observation
 
     def publish_depth(self, observation, frame=None):
+        if self.sim.recovery_enabled and not observation.odometry_valid:
+            return 0, 0
         depth = self.depth.render() if frame is None else frame
         image, returns, obstacles = self.depth.project(depth, observation)
         header = Header(stamp=stamp(observation.time_s), frame_id=DEPTH_FRAME)
@@ -374,7 +457,8 @@ def main():
     with (TemporaryDirectory(prefix="v20-nav-") as directory, args.log.open("w", newline="") as log,
           args.log.with_name("stop-edges.csv").open("w", newline="") as stop_log):
         world = make_world(args.world, args.scene, directory)
-        with NavigationSimulation(world, args.pace, hil=args.hil) as sim:
+        recovery = "experimental" if args.manual_person and args.command_source == "navigation" else "off"
+        with NavigationSimulation(world, args.pace, hil=args.hil, recovery=recovery) as sim:
             if args.manual_person:
                 if sim._person is None:
                     raise ValueError("人物遥控需要场景包含 SDK 人物")
@@ -424,7 +508,14 @@ def main():
                             gimbal_frame = sim.read_rgbd()
                         if capture_time >= next_depth or (show_pose and capture_time >= next_visual):
                             truth_at_capture = sim.truth()
+                    before_s = sim.time_s
                     observation = bridge.step()
+                    if sim.recovery_enabled and sim.recovery_phase == "paused" and observation.time_s <= before_s:
+                        if viewer is not None:
+                            viewer.sync()
+                        sleep(period)
+                        deadline = monotonic()
+                        continue
                     command = observation.command
                     if ((previous.speed_m_s or previous.yaw_rate_rad_s)
                             and not (command.speed_m_s or command.yaw_rate_rad_s)):
@@ -445,7 +536,7 @@ def main():
                         capture_ms += (monotonic()-capture_started)*1e3
                     if visual_due:
                         next_visual += 1 / VISUAL_HZ
-                        if args.gimbal_rgb:
+                        if args.gimbal_rgb and (observation.odometry_valid or not sim.recovery_enabled):
                             bridge.publish_gimbal(gimbal_frame)
                     if depth_due or (visual_due and show_pose):
                         # 机器人真值状态和接触数据只用于显示和评测。

@@ -65,6 +65,16 @@ class NavigationCommandTests(unittest.TestCase):
         self.assertFalse(self.commands.current(2.16, 10.1).valid)
         self.assertFalse(self.commands.current(1.99, 10.1).valid)
 
+    def test_recovery_discards_buffer_and_delayed_packets_through_release_stamp(self):
+        move = navigation_command(self.stamp, 1, (.7, .1), "PLAN_ACCEPTED")
+        self.assertTrue(self.commands.receive(move, 2., 10.))
+        self.commands.invalidate_through(2.05)
+        self.assertFalse(self.commands.current(2.05, 10.05).valid)
+        delayed = navigation_command(Time(sec=2, nanosec=50_000_000), 4, (.7, .1), "PLAN_ACCEPTED")
+        self.assertFalse(self.commands.receive(delayed, 2.06, 10.06))
+        new = navigation_command(Time(sec=2, nanosec=60_000_000), 5, (.7, .1), "PLAN_ACCEPTED")
+        self.assertTrue(self.commands.receive(new, 2.06, 10.06))
+
     def test_foreign_future_or_malformed_packets_cannot_clear(self):
         stop = navigation_command(self.stamp, 1, (0., 0.), "DEPTH_STALE")
         self.assertTrue(self.commands.receive(stop, 2., 10.))
