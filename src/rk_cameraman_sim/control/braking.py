@@ -112,22 +112,37 @@ class AutomaticBrake:
         return (abs(reference.speed) > 1. and acceleration < 1e-8
                 and abs(pitch) <= math.radians(4.) and abs(rate) <= .25)
 
-    def _stop_plan(self, position, speed, pitch, rate):
+    def _stop_plan(self, position, speed, pitch, rate, *, rapid=True, wheel_budget=math.inf):
         pitch_deg, ramp, release = self._profile(speed)
         peak = -math.copysign(math.radians(pitch_deg), speed)
-        return self._speed_plan((position, speed, pitch, rate), 0., peak, ramp, release)
+        state = position, speed, pitch, rate
+        if rapid and speed >= 2.5:
+            plan = self._speed_plan(state, 0., peak, ramp, release, staged_entry=True)
+            # 给实测俯仰角速度留出跟踪余量，避免新曲线触发原有中断保护。
+            if plan is not None and plan.within_limits(abs(peak)+1e-9, 1.45, 2*.85*wheel_budget):
+                return plan
+        return self._speed_plan(state, 0., peak, ramp, release)
 
-    def _speed_plan(self, state, goal, peak, ramp, release, *, curvature=0.):
+    def _speed_plan(self, state, goal, peak, ramp, release, *, curvature=0., staged_entry=False):
         _, speed, pitch, rate = state
         start, hold, end = [pitch, rate, curvature], [peak, 0., 0.], [0., 0., 0.]
-        leading = BPoly.from_derivatives([0., ramp], [start, hold]).integrate(0., ramp)
+        if staged_entry:
+            # 经过小倾角过渡点以限制快速建姿引起的短时正加速度。
+            ramp *= .869
+            release *= .851
+            delta = peak-pitch
+            waypoint = [pitch+.256*delta, 1.266*delta/ramp, 0.]
+            build_times, build_targets = [0., .365*ramp, ramp], [start, waypoint, hold]
+        else:
+            build_times, build_targets = [0., ramp], [start, hold]
+        leading = BPoly.from_derivatives(build_times, build_targets).integrate(0., ramp)
         trailing = BPoly.from_derivatives([0., release], [hold, end]).integrate(0., release)
         gain, coupling, _, _ = self.coefficients
         plateau = ((goal-speed+coupling*rate)/gain-leading-trailing)/peak
         if plateau <= 0.:
             return None
-        curve = BPoly.from_derivatives([0., ramp, ramp+plateau, ramp+plateau+release],
-                                       [start, hold, hold, end])
+        curve = BPoly.from_derivatives([*build_times, ramp+plateau, ramp+plateau+release],
+                                       [*build_targets, hold, end])
         return _PitchPlan(self.coefficients, state, curve)
 
     def _enhanced_plan(self, applied):
@@ -275,7 +290,8 @@ class AutomaticBrake:
                     self.reason = "release"
         elif stopping and straight and not self.traction_limited and boost_allowed:
             if self._last_request and self._can_start(reference, speed, pitch, rate):
-                self._plan = self._stop_plan(reference.position, speed, pitch, rate)
+                self._plan = self._stop_plan(reference.position, speed, pitch, rate,
+                                             rapid=rapid_stop, wheel_budget=wheel_budget)
                 self.reason = "steady" if self._plan is not None else "short_remaining_stop"
             elif self.state == "BRAKING":
                 self._plan = self._resume_plan(applied, observation, wheel_budget)

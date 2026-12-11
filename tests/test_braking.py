@@ -1,4 +1,5 @@
 import math
+import math
 import unittest
 
 from rk_cameraman_sim import MotionCommand, Simulation
@@ -6,6 +7,43 @@ from rk_cameraman_sim.control.braking import BrakeTarget
 
 
 class BrakingTests(unittest.TestCase):
+    def test_high_speed_steady_brake_keeps_first_speed_bump_below_point_two(self):
+        with Simulation("track") as sim:
+            plan = sim._controller.brake._stop_plan(0., 3., 0., 0.)
+            self.assertEqual(plan.sample(), BrakeTarget(0., 3., 0., 0., 0.))
+            samples = [3.] + [plan.sample(1/sim.control_hz).speed for _ in range(45)]
+            self.assertLess(max(samples), 3.20)
+            self.assertLess(samples[-1], 2.90)
+            self.assertLess(max(b-a for a, b in zip(samples, samples[1:]))*sim.control_hz, 2.3)
+            terminal = plan.sample(plan.duration)
+            self.assertAlmostEqual(terminal.speed, 0., places=10)
+            self.assertAlmostEqual(terminal.pitch, 0., places=10)
+            self.assertAlmostEqual(terminal.pitch_rate, 0., places=10)
+
+    def test_staged_entry_respects_pitch_rate_margin_and_wheel_budget(self):
+        with Simulation("track") as sim:
+            brake = sim._controller.brake
+            for speed, pitch, rate, budget in ((2.8, math.radians(4.), .2, 2.42), (3., 0., 0., .5)):
+                with self.subTest(speed=speed, budget=budget):
+                    state = (0., speed, pitch, rate)
+                    limited = brake._stop_plan(*state, wheel_budget=budget)
+                    stock = brake._stop_plan(*state, rapid=False)
+                    for _ in range(50):
+                        self.assertEqual(limited.sample(1/120), stock.sample(1/120))
+
+    def test_rapid_stop_releases_forward_lean_earlier_while_pitch_is_settling(self):
+        def forward_acceleration(rapid):
+            with Simulation("track") as sim:
+                generator = sim._controller.reference
+                generator.ref.speed = 3.
+                generator.acceleration = .58
+                generator.advance(0., 0., (0., 3., .14, 0.), True, True, 0., 2.42, 0.,
+                                  rapid, sim._controller.policy.theta_eq)
+                self.assertIsNone(generator.brake._plan)
+                return generator.acceleration
+
+        self.assertLess(forward_acceleration(True), forward_acceleration(False)-.02)
+
     def test_rejoin_uses_current_brake_reference_and_releases_shallow_pitch_early(self):
         with Simulation("track") as sim:
             controller = sim._controller

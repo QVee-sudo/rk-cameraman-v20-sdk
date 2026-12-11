@@ -226,10 +226,15 @@ class UnifiedMotionReferenceGenerator:
             self.acceleration = 0.
         acceleration = self.ref.update(forward, yaw_rate)
         previous_acceleration = self.acceleration
-        self.acceleration += (1-math.exp(-self.ref.dt/.12))*(acceleration-self.acceleration)
-        lean, drive_torque = self.trim*self.acceleration
         target = self.brake.target(self.ref.dt)
+        # 高速急停等待俯仰准入时，尽快撤掉上一段正加速度留下的前倾参考。
+        settling_stop = (target is None and rapid_stop and not (forward or yaw_rate)
+                         and supported and not self.brake.traction_limited
+                         and observation[1] >= 2.2 and previous_acceleration > 0.)
+        time_constant = .06 if settling_stop else .12
+        self.acceleration += (1-math.exp(-self.ref.dt/time_constant))*(acceleration-self.acceleration)
         if target is None:
+            lean, drive_torque = self.trim*self.acceleration
             target = BrakeTarget(self.ref.position, self.ref.speed, lean, 0., drive_torque)
         else:
             gain, coupling, a_pitch, b_pitch = self.brake.coefficients
