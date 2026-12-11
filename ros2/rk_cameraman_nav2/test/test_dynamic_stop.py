@@ -18,6 +18,29 @@ class DynamicStopTests(unittest.TestCase):
     def mark(self, x, y, cost=100):
         self.grid.costs[tuple(self.grid.indices((x, y)))] = cost
 
+    def test_high_speed_stop_requires_two_distinct_clear_map_and_depth_pairs(self):
+        from rk_cameraman_nav2.velocity_safety import ClearanceStopRelease
+
+        release = ClearanceStopRelease()
+        self.assertFalse(release.hold(100, 80, trigger=False, clear=True))
+        self.assertTrue(release.hold(100, 80, trigger=True, clear=False))
+        self.assertTrue(release.hold(100, 90, trigger=False, clear=True))
+        self.assertTrue(release.hold(101, 90, trigger=False, clear=True))
+        self.assertTrue(release.hold(101, 91, trigger=False, clear=True))
+        self.assertTrue(release.hold(102, 90, trigger=False, clear=True))
+        self.assertFalse(release.hold(102, 92, trigger=False, clear=True))
+
+    def test_unsafe_snapshot_resets_clearance_release_confirmation(self):
+        from rk_cameraman_nav2.velocity_safety import ClearanceStopRelease
+
+        release = ClearanceStopRelease()
+        self.assertTrue(release.hold(100, 80, trigger=True, clear=False))
+        self.assertTrue(release.hold(101, 91, trigger=False, clear=True))
+        self.assertTrue(release.hold(102, 92, trigger=False, clear=False))
+        self.assertTrue(release.hold(103, 93, trigger=False, clear=True))
+        self.assertTrue(release.hold(103, 94, trigger=False, clear=True))
+        self.assertFalse(release.hold(104, 95, trigger=False, clear=True))
+
     def test_speed_cap_inverts_the_rated_braking_table(self):
         for speed in (.40, 1., 1.3, 1.45, 2., 3.):
             self.assertAlmostEqual(speed_for_clearance(braking_distance_m(speed)), speed)

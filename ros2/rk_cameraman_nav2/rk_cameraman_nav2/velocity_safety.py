@@ -224,6 +224,28 @@ class State(str, Enum):
     FALL_RECOVERY = "FALL_RECOVERY"
 
 
+class ClearanceStopRelease:
+    """高速净空停车后，用两组更新的观测确认放行。"""
+
+    def __init__(self):
+        self.blocked_at = None
+        self.first_clear = None
+
+    def hold(self, map_stamp, depth_stamp, *, trigger, clear):
+        if trigger or (self.blocked_at is not None and not clear):
+            self.blocked_at = map_stamp, depth_stamp
+            self.first_clear = None
+        if self.blocked_at is None:
+            return False
+        if clear and map_stamp > self.blocked_at[0] and depth_stamp > self.blocked_at[1]:
+            if self.first_clear is None:
+                self.first_clear = map_stamp, depth_stamp
+            elif map_stamp > self.first_clear[0] and depth_stamp > self.first_clear[1]:
+                self.blocked_at = self.first_clear = None
+                return False
+        return True
+
+
 @dataclass
 class Timed:
     received: float = -math.inf

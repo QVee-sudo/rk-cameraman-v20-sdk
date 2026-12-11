@@ -34,7 +34,7 @@ from tf2_ros import Buffer, TransformListener
 from .local_path_guide import Grid, local_guide
 from .motion_command import MOTION_COMMAND_TOPIC, navigation_command
 from .velocity_safety import (CONTROLLER_SPEED_TOPIC, FOLLOW_ARC_SPEED_M_S, ROTATION_FILTER_TOPIC,
-                             InputTimeouts, PACE_LIMITS, State, Timed,
+                             ClearanceStopRelease, InputTimeouts, PACE_LIMITS, State, Timed,
                              VisualReferenceLease, braking_clearance, command_limits,
                              corridor_guide_clearance_m, filter_velocity, obstacle_lookahead_m, planning_speed_cap,
                              rotation_is_blocked, supported_velocity, uses_rotation_zone, visual_velocity_limits)
@@ -196,6 +196,7 @@ class AvoidanceCoordinator(Node):
         self.guide_status = "REFERENCE_CLEAR"
         self.guide_at = self.map_at = self.submitted_at = -math.inf
         self.map_stamp = 0
+        self.clearance_release = ClearanceStopRelease()
         self.guide_mode = None
         self.detour_side = 0.
         self.goal = self.pending = None
@@ -246,7 +247,9 @@ class AvoidanceCoordinator(Node):
             self.create_timer(1/5, self.publish_fixed, clock=self.steady_clock)
 
     def receive_clock(self, message):
-        self.clock_rewound |= ns(message.clock) < ns(self.clock.clock)
+        if ns(message.clock) < ns(self.clock.clock):
+            self.clock_rewound = True
+            self.clearance_release = ClearanceStopRelease()
         self.clock = message
 
     def is_fresh_stamp(self, value, duration):
@@ -296,6 +299,7 @@ class AvoidanceCoordinator(Node):
         self.clear_costmap_future, self.map_cleared_at = None, 0
         self.map = self.pose_xy = None
         self.map_stamp = 0
+        self.clearance_release = ClearanceStopRelease()
         self.depth_pairs.clear()
         self.reference = Timed(valid=False)
         self.path = self.guide_path = self.alignment = None
@@ -803,9 +807,18 @@ class AvoidanceCoordinator(Node):
         filtered, filtered_velocity = (self.rotation_filtered if rotating
                                        else (self.filtered, self.filtered_velocity))
         signal = self.freshness(now, filtered=filtered) if drive_ready else State.FALL_RECOVERY
+        # 原始净空仍用于规划，放行确认只影响最终速度裁决。
+        hold_stop = self.clearance_release.hold(
+            self.map_stamp, min(self.depth_stamp, self.obstacles_stamp),
+            trigger=(dynamic_reason == State.DYNAMIC_CLEARANCE_STOP and clearance is not None
+                     and self.odom_speed >= 2.50),
+            clear=fresh_path and paired and signal == State.READY and dynamic_reason == State.READY,
+        )
         if signal == State.READY:
             if dynamic_reason != State.READY:
                 signal = dynamic_reason
+            elif hold_stop:
+                signal = State.DYNAMIC_CLEARANCE_STOP
             elif not paired:
                 signal = State.REFERENCE_LIMIT_PENDING
             elif not supported_velocity(self.raw_velocity, limits):
