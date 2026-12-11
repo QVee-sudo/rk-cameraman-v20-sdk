@@ -32,8 +32,8 @@ from trajectory_msgs.msg import JointTrajectory
 from rk_cameraman_sim import MotionCommand, Simulation
 from rk_cameraman_sim.camera import CAMERA_HZ as VISUAL_HZ
 from rk_cameraman_sim.worlds import ASSETS, geom_options, world_path
-from .depth_projection import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, DEPTH_HZ, FOV_Y_DEG, HEIGHT,
-                         WIDTH, DepthProjection, point_cloud, stamp, transform)
+from .depth_projection import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, DEPTH_HZ, HEIGHT,
+                               WIDTH, DepthProjection, depth_intrinsics, point_cloud, stamp, transform)
 from .manual_person import ManualPerson
 from rk_cameraman_nav2.motion_command import MOTION_COMMAND_TOPIC
 from .motion_command import NavigationCommandInput
@@ -85,9 +85,14 @@ def make_world(world, scene, directory):
             geom.set("group", "4")
     optical = BASE_FROM_OPTICAL.as_matrix()
     xyaxes = np.r_[optical[:, 0], -optical[:, 1]]
+    fx, _, cx, _, fy, cy, *_ = depth_intrinsics().ravel()
+    # 单位传感器平面与像素内参等价，MuJoCo 主点使用相对于成像中心的偏移。
+    principal_x = ((WIDTH-1)/2-cx)/WIDTH
+    principal_y = (cy-(HEIGHT-1)/2)/HEIGHT
     ET.SubElement(base, "camera", name="navigation_depth",
                   pos=" ".join(map(str, CAMERA_POSITION)), xyaxes=" ".join(map(str, xyaxes)),
-                  fovy=str(FOV_Y_DEG))
+                  resolution=f"{WIDTH} {HEIGHT}", sensorsize="1 1",
+                  focal=f"{fx/WIDTH} {fy/HEIGHT}", principal=f"{principal_x} {principal_y}")
     if scene in ("box", "follow-box"):
         ET.SubElement(worldbody, "geom", name="navigation_box", type="box", group="5",
                       pos="5.5 0 .30", size=".25 .30 .30", rgba=".75 .42 .20 1")
@@ -348,11 +353,11 @@ class MuJoCoBridge(Node):
             self.image_pub.publish(Image(header=header, height=HEIGHT, width=WIDTH, encoding="32FC1",
                                          is_bigendian=0, step=4*WIDTH, data=image.astype("<f4").tobytes()))
         if self.camera_info.get_subscription_count():
-            f, cx, cy = self.depth.focal, self.depth.cx, self.depth.cy
+            intrinsics = self.depth.intrinsics
             self.camera_info.publish(CameraInfo(
                 header=header, width=WIDTH, height=HEIGHT, distortion_model="plumb_bob",
-                d=[0.]*5, k=[f, 0., cx, 0., f, cy, 0., 0., 1.], r=np.eye(3).reshape(-1),
-                p=[f, 0., cx, 0., 0., f, cy, 0., 0., 0., 1., 0.],
+                d=[0.]*5, k=intrinsics.ravel(), r=np.eye(3).ravel(),
+                p=np.column_stack((intrinsics, np.zeros(3))).ravel(),
             ))
         return len(returns), len(obstacles)
 

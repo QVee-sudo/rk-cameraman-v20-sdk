@@ -1,7 +1,5 @@
 """仿真和 ARM64 硬件在环共用的深度投影与 ROS 消息。"""
 
-import math
-
 import numpy as np
 from builtin_interfaces.msg import Time
 from geometry_msgs.msg import Quaternion, Transform, TransformStamped, Vector3
@@ -13,7 +11,10 @@ from .ground_returns import heights_above_floor
 DEPTH_FRAME = "base_depth_optical"
 DEPTH_HZ = 10
 WIDTH, HEIGHT = 160, 120
-FOV_Y_DEG = 65.0
+# 实机双目左侧校正投影 P1，标定分辨率为 1280×1080。
+_P1_SIZE = (1280, 1080)
+_P1_FOCAL = (535.5570658103352, 535.5570658103352)
+_P1_CENTER = (648.0674896240234, 522.5430755615234)
 CAMERA_POSITION = (.140, 0., -.02742)
 # 相机光学坐标轴在机器人坐标系中依次指向右、下、前。相机向下倾斜以观察地面。
 BASE_FROM_OPTICAL = Rotation.from_euler("y", 18., degrees=True) * Rotation.from_matrix(
@@ -23,6 +24,17 @@ XYZ_FIELDS = [
     PointField(name=name, offset=4*i, datatype=PointField.FLOAT32, count=1)
     for i, name in enumerate(("x", "y", "z"))
 ]
+
+
+def depth_intrinsics(width=WIDTH, height=HEIGHT):
+    """全幅缩放校正深度图，保留原有成像角度和像素中心约定。"""
+    sx, sy = width/_P1_SIZE[0], height/_P1_SIZE[1]
+    fx, fy = _P1_FOCAL
+    cx, cy = _P1_CENTER
+    return np.array([[fx*sx, 0., (cx+.5)*sx-.5],
+                     [0., fy*sy, (cy+.5)*sy-.5],
+                     [0., 0., 1.]])
+
 
 def stamp(time_s):
     nanoseconds = round(time_s * 1e9)
@@ -53,10 +65,10 @@ class DepthProjection:
         self.refine_floor = pace == "guided"
         high_speed = self.refine_floor and speed > 1.45
         self.ray_rows, self.ray_cols = (3, 1) if high_speed else ((2, 2) if self.refine_floor else (3, 3))
-        self.focal = height / (2 * math.tan(math.radians(FOV_Y_DEG)/2))
-        self.cx, self.cy = (width - 1)/2, (height - 1)/2
+        self.intrinsics = depth_intrinsics(width, height)
+        fx, _, cx, _, fy, cy, *_ = self.intrinsics.ravel()
         u, v = np.meshgrid(np.arange(width), np.arange(height))
-        self.rays = np.stack(((u-self.cx)/self.focal, (v-self.cy)/self.focal, np.ones_like(u)), axis=-1)
+        self.rays = np.stack(((u-cx)/fx, (v-cy)/fy, np.ones_like(u)), axis=-1)
 
     def project(self, depth, observation):
         valid = np.isfinite(depth) & (depth >= .06) & (depth <= self.max_range)
