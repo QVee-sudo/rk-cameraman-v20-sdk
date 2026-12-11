@@ -255,6 +255,8 @@ class AutomaticBrake:
                   and max(abs(yaw_rate), abs(turn_request)) <= .45
                   and abs(speed)*max(abs(yaw_rate), abs(turn_request)) <= 1.35)
         braking_to_motion = self._plan_goal != 0. and not self._releasing
+        reasserted_stop = (self._releasing and rapid_stop and abs(self._last_request) > .02
+                           and abs(speed) >= 2.2)
         target_changed = not stopping and abs(request-self._plan_goal) > .12
         interrupted = ((constrained or not stopping) if not braking_to_motion else not moving) or target_changed
         anchor = None
@@ -264,13 +266,13 @@ class AutomaticBrake:
                 self._plan, self._releasing = None, False
                 self._plan_goal = 0.
                 self.reason = "handoff"
-            elif braking_to_motion and stopping and straight and not constrained and boost_allowed:
-                # 双零停车直接抢占非零终点，保持上一拍姿态和前馈连续。
+            elif (braking_to_motion or reasserted_stop) and stopping and straight and not constrained and boost_allowed:
+                # 新停令可提前结束回正，从上一拍实际参考接回制动。
                 plan = self._enhanced_plan(applied)
                 if plan is not None and plan.peak_feedforward_nm() <= 2*.85*wheel_budget:
-                    self._plan, self._plan_goal = plan, 0.
+                    self._plan, self._plan_goal, self._releasing = plan, 0., False
                     self.reason = "enhanced"
-                else:
+                elif not self._releasing:
                     self._plan = self._release_plan(wheel_budget)
                     self._releasing = True
                     self.reason = "release"

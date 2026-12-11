@@ -1,5 +1,4 @@
 import math
-import math
 import unittest
 
 from rk_cameraman_sim import MotionCommand, Simulation
@@ -90,6 +89,22 @@ class BrakingTests(unittest.TestCase):
             for start, expected in zip(plan.sample(), applied):
                 self.assertAlmostEqual(start, expected, places=12)
             self.assertAlmostEqual(plan.sample(plan.duration).speed, 0., places=12)
+
+    def test_new_rapid_stop_preempts_release_of_the_previous_stop(self):
+        with Simulation("track") as sim:
+            controller = sim._controller
+            brake = controller.brake
+            applied = BrakeTarget(2., 2.95, -.125, .565, -1.15)
+            brake._plan = brake._enhanced_plan(applied).release(.90)
+            brake._releasing = True
+            brake._last_request = 1.732
+            brake.prepare(controller.ref, 0., (2., 2.95, -.125, .565), True,
+                          stopping=True, supported=True, yaw_rate=0., applied=applied,
+                          wheel_budget=2.42, traction_residual=0., rapid_stop=True)
+            self.assertEqual(brake.reason, "enhanced")
+            self.assertFalse(brake._releasing)
+            for new, old in zip(brake._plan.sample(), applied):
+                self.assertAlmostEqual(new, old, places=12)
 
     def test_zero_linear_speed_keeps_a_valid_turn_command(self):
         with Simulation("track") as sim:
