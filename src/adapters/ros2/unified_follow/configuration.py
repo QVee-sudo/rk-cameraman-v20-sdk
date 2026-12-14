@@ -32,6 +32,11 @@ def validate(v):
   if any(type(x) not in (int,float) or not math.isfinite(x) for x in [near,far]) or not 0<near<far:raise ValueError('RENDER_CLIPPING')
  if v.get('reference_handoff',False) and not uses_ros_time(v):raise ValueError('HANDOFF_REQUIRES_ROS_TIME')
  if v['scheme'] not in ['rgb_2d','native_depth']:raise ValueError('SCHEME_NOT_CONNECTED')
+ backend=v.get('ranging_backend','native_depth')
+ if backend not in ('native_depth','height_prior','learned_depth'):raise ValueError('RANGING_BACKEND')
+ if backend!='native_depth' and v['scheme']!='native_depth':raise ValueError('METRIC_BACKEND_REQUIRES_COMMON_3D_GOAL')
+ height=v.get('subject_height_prior_m',1.7)
+ if type(height) not in (int,float) or not math.isfinite(height) or not .3<=height<=3:raise ValueError('SUBJECT_HEIGHT_PRIOR')
  positive=['observation_sim_ms','observation_wall_ms','reference_sim_ms','reference_wall_ms','execution_lease_ms','candidate_timeout_ms','feedback_timeout_ms','state_sim_ms','clock_timeout_ms','guard_period_ms','native_core_hz','rgb_2d_hz','native_vision_hz','max_speed_m_s','max_yaw_rad_s','stop_speed_m_s','stop_yaw_rad_s','stop_confirm_ms']
  if any(type(v[k]) not in [int,float] or not math.isfinite(v[k]) or v[k]<=0 for k in positive):raise ValueError('POSITIVE_FINITE_PARAMETER')
  if not v['guard_period_ms']<v['execution_lease_ms']<=150 or not v['candidate_timeout_ms']<=150:raise ValueError('EXECUTION_BUDGET')

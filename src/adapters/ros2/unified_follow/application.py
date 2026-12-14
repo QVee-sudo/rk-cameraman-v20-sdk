@@ -14,13 +14,13 @@ from configuration import configure_node
 from policy import ns,digest
 from wire import context_dict,reference_msg,reference_dict,nanos,stamp
 from world import write_png
-from geometry import depth_measurement
+from subject_ranging import subject_range
 from reference_gate import effective_reference
 from native_path import native_forecast_path
 from clock_policy import uses_ros_time,age_valid,business_timer,observation_fresh
 from processing_inputs import native_step_ready,result_ready,processed_input_ros
 from model_transport import request_model
-from inference_startup import model_rpc,require_ready
+from inference_startup import model_rpc,require_backend,require_ready
 from vision_health import VisionHealth
 from rk_cameraman_visual_follow.follow_intent import FollowIntentController,FollowIntentSettings,FollowMode,bearing_from_box
 from rk_cameraman_visual_follow.reference_path import build_reference_path,ReferencePathSettings
@@ -33,7 +33,7 @@ def state_dto(m):
 class Planner:
  def __init__(self,out,ctx,cfg):
   self.init_timeout=cfg.get('planner_init_timeout_s',5.)
-  self.log=(out/'planner.stderr').open('xb');self.process=subprocess.Popen([os.environ.get('CAMERAMAN_NODE','/opt/node-v22.16.0-linux-x64/bin/node'),str(Path(__file__).with_name('planner.mjs'))],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=self.log,env=dict(os.environ,CAMERAMAN_SIM_MAX_SPEED=str(cfg['max_speed_m_s'])))
+  self.log=(out/'planner.stderr').open('xb');self.process=subprocess.Popen([os.environ.get('CAMERAMAN_NODE','/opt/node-v22.16.0-linux-x64/bin/node'),str(Path(__file__).with_name('planner.mjs'))],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=self.log,env=dict(os.environ,CAMERAMAN_SIM_MAX_SPEED=str(cfg['max_speed_m_s']),CAMERAMAN_RANGING_BACKEND=cfg.get('ranging_backend','native_depth')))
   self.request(dict(op='init',context=dict(sessionId=ctx['session'],epoch=ctx['epoch']),delays=dict(odometry=0,imu=0,vision=0)))
  def request(self,row):
   self.process.stdin.write((json.dumps(row,allow_nan=False)+'\n').encode());self.process.stdin.flush()
@@ -49,9 +49,10 @@ class Planner:
 class FollowApplication(Node):
  def __init__(self,args):
   super().__init__('follow_application');self.cfg,cid=configure_node(self,args.config,args.scheme);self.ctx=json.loads(args.context.read_text());assert cid==self.ctx['config'];self.out=args.out;self.scheme=args.scheme;self.sim=0;self.seq=0;self.last=None;self.last_signature=None;self.cache={};self.state=None;self.messages=[];self.feedback=None;self.frame=None;self.pending=None;self.future=None;self.last_capture_sim=-1;self.model_index=0;self.last_core_sim=-1;self.stopped=False;self.dropped=0;self.native_last=None
-  self.startup_readiness=require_ready(model_rpc(os.environ['CAMERAMAN_MODEL_SOCKET'],dict(op='status'),timeout=5),budget_ms=self.cfg['observation_wall_ms'])
+  self.ranging_backend=self.cfg.get('ranging_backend','native_depth')
+  self.startup_readiness=require_ready(model_rpc(os.environ['CAMERAMAN_MODEL_SOCKET'],dict(op='status'),timeout=5),budget_ms=self.cfg['observation_wall_ms'],ranging_backend=self.ranging_backend,operation='status')
   self.vision_health=VisionHealth(self.cfg['observation_sim_ms'],self.cfg['observation_wall_ms'],ros_time=uses_ros_time(self.cfg))
-  self.input_receipts=(self.out/'APP-INPUT-RECEIPTS.jsonl').open('x')
+  self.input_receipts=(self.out/'APP-INPUT-RECEIPTS.jsonl').open('x');self.range_log=(self.out/'RANGING.jsonl').open('x')
   (self.out/'public/rgb').mkdir(parents=True,exist_ok=True);self.log=(self.out/'REFERENCES.jsonl').open('x');self.vision_log=(self.out/'VISION.jsonl').open('x');self.core_log=(self.out/'CORE.jsonl').open('x');self.pool=concurrent.futures.ThreadPoolExecutor(max_workers=1)
   self.model_done=self.create_guard_condition(self.tick) if uses_ros_time(self.cfg) else None
   self.planner=Planner(self.out,self.ctx,self.cfg) if self.scheme=='native_depth' else None
@@ -101,9 +102,13 @@ class FollowApplication(Node):
   request_started=time.monotonic_ns()
   reply=request_model(os.environ['CAMERAMAN_MODEL_SOCKET'],request,self.cfg.get('model_request_timeout_s',20.))
   reply_received=time.monotonic_ns()
+  require_backend(reply,self.ranging_backend,operation='frame')
   result=reply['result'];bbox=result.get('bboxPixels');dto=state_dto(m.state);measurement=None
-  if self.scheme=='native_depth' and bbox:
-   depth=np.frombuffer(bytes(m.depth.data),dtype='<f4').reshape(m.depth.height,m.depth.step//4)[:,:m.depth.width];measurement,_=depth_measurement(depth,np.asarray(m.camera_info.k).reshape(3,3),bbox,dto['self']['camera'],t)
+  if self.scheme=='native_depth':
+   backend=self.ranging_backend;depth=None
+   if backend=='native_depth':depth=np.frombuffer(bytes(m.depth.data),dtype='<f4').reshape(m.depth.height,m.depth.step//4)[:,:m.depth.width]
+   measurement,range_report=subject_range(backend,bbox,np.asarray(m.camera_info.k).reshape(3,3),dto['self']['camera'],t,native_depth=depth,learned=reply.get('learnedDepth'),height_prior_m=self.cfg.get('subject_height_prior_m',1.7),image_shape=(m.rgb.height,m.rgb.width),image_sha=sha)
+   self.range_log.write(json.dumps(dict(captureId=m.capture_id,imageSHA256=sha,bboxPixels=bbox,cameraK=list(m.camera_info.k),imageShape=[m.rgb.height,m.rgb.width],measurement=measurement,**range_report),allow_nan=False)+'\n');self.range_log.flush()
   public_frame={k:v for k,v in frame.items() if k!='imagePath'};public_frame.update(schema='v1-rgb-frame/0.1',colorSpace='sRGB',channelOrder='RGB',captureMode='offline-render-capture',sourceFPS=dict(numerator=15,denominator=1));selection=reply['selection'];selection['initializationSource']='manual'
   timing=dict(queueWaitMs=(worker_started-submitted_wall)/1e6,prepareRequestMs=(request_started-worker_started)/1e6,modelRoundTripMs=(reply_received-request_started)/1e6,postprocessMs=(time.monotonic_ns()-reply_received)/1e6)
   return dict(timing=timing,capture=m,index=index,source_sim=nanos(m.header.stamp),source_wall=m.captured_steady_ns,bbox=bbox,result=result,payload=dict(frame=public_frame,result=result,selection=selection,measurement=measurement,cameraPose=dto['self']['camera']),imageSHA=sha,image=str(path.relative_to(self.out)))
@@ -169,7 +174,7 @@ class FollowApplication(Node):
   self.stop('APPLICATION_CLOSE');self.pool.shutdown(wait=True,cancel_futures=True)
   if self.planner:self.planner.close()
   (self.out/'VISION-HEALTH.json').write_text(json.dumps(self.vision_health.summary(),indent=2))
-  self.log.close();self.vision_log.close();self.core_log.close();self.input_receipts.close();self.destroy_node()
+  self.log.close();self.vision_log.close();self.core_log.close();self.input_receipts.close();self.range_log.close();self.destroy_node()
 def main():
  p=argparse.ArgumentParser();p.add_argument('--config',type=Path,required=True);p.add_argument('--context',type=Path,required=True);p.add_argument('--scheme',required=True);p.add_argument('--out',type=Path,required=True);a=p.parse_args(remove_ros_args()[1:]);rclpy.init(signal_handler_options=SignalHandlerOptions.NO);node=FollowApplication(a);end=False
  def stop(*_):nonlocal end;end=True

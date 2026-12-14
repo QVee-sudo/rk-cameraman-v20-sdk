@@ -11,12 +11,36 @@ import sys
 import time
 
 
+def check_reply(reply, operation, backend):
+    if not isinstance(reply, dict) or reply.get('op') != operation:
+        raise RuntimeError('INVALID_MODEL_REPLY')
+    if reply.get('ranging_backend', 'native_depth') != backend:
+        raise RuntimeError('MODEL_RANGING_BACKEND_MISMATCH: provider disagrees with relay')
+    if backend != 'learned_depth' and reply.get('learnedDepth') is not None:
+        raise RuntimeError('UNEXPECTED_LEARNED_DEPTH')
+
+
+def backend_args(args):
+    # Older providers implement the native default and have no backend flag.
+    if args.ranging_backend == 'native_depth':
+        return []
+    flags = ['--ranging-backend', args.ranging_backend]
+    if args.ranging_backend == 'learned_depth':
+        if not args.metric_source or not args.metric_weights:
+            raise ValueError('Explicit existing metric model source and weights required')
+        flags.extend(['--metric-source', str(args.metric_source), '--metric-weights', str(args.metric_weights)])
+    return flags
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--payload',type=Path,required=True)
     p.add_argument('--work',type=Path,required=True)
     p.add_argument('--out',type=Path,required=True)
     p.add_argument('--runtime',type=Path,help='Existing model environment config; no automatic installation')
+    p.add_argument('--ranging-backend',choices=['native_depth','height_prior','learned_depth'],default='native_depth')
+    p.add_argument('--metric-source',type=Path)
+    p.add_argument('--metric-weights',type=Path)
     a=p.parse_args()
     a.out.mkdir(parents=True,exist_ok=False)
     runtime=json.loads((a.runtime or a.payload/'vision/MODEL-RUNTIME.json').read_text())
@@ -30,6 +54,7 @@ def main():
       '--yolo-weights',runtime['yoloWeights'],'--stark-weights',runtime['starkWeights'],
       '--image-root',str(a.work/'runs'),'--out',str(a.out/'provider'),
       '--max-detector','10','--max-stark','254','--max-forwards','600']
+    command.extend(backend_args(a))
     sockpath=Path(os.environ.get('CAMERAMAN_MODEL_SOCKET',str(a.work/'model.sock')))
     if sockpath.exists():raise FileExistsError(sockpath)
     started=time.monotonic()
@@ -47,7 +72,7 @@ def main():
     try:
         if not select.select([process.stdout],[],[],100)[0]:raise TimeoutError('Model load deadline')
         ready=json.loads(process.stdout.readline(65536))
-        if ready.get('op')!='ready':raise RuntimeError(ready)
+        check_reply(ready, 'ready', a.ranging_backend)
         (a.out/'MODEL-LOADED.json').write_text(json.dumps(ready))
         (a.out/'READY.json').write_text(json.dumps(ready))
         listener=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
@@ -63,6 +88,8 @@ def main():
                 row=json.loads(raw)
                 if row.get('op') not in ('frame','reset','close','status','warmup'):raise ValueError('Public model operation only')
                 reply=request(row,seconds=90 if row['op']=='warmup' else 60)
+                if row['op'] in ('status','warmup','frame'):
+                    check_reply(reply, row['op'], a.ranging_backend)
                 if row['op']=='warmup' and reply.get('readiness',{}).get('inferenceReady'):
                     (a.out/'INFERENCE-READY.json').write_text(json.dumps(reply['readiness']))
                 replies+=1

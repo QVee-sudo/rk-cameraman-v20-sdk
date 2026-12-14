@@ -3,6 +3,22 @@ import readline from 'node:readline';
 import {createAssembly} from '../../../algorithms/pipeline/assembly/index.mjs';
 import {CampInputGateway} from '../../mujoco/camp/input_gateway.mjs';
 
+const rangingBackend=process.env.CAMERAMAN_RANGING_BACKEND??'native_depth';
+const externalRange=['height_prior','learned_depth'].includes(rangingBackend);
+
+// Pass through the identity shipped with this RGB result. Never repair missing
+// or stale identity by substituting the selection retained by the planner.
+function externalDelivery(v,time){
+  const {selection:owner,result,measurement:m}=v;
+  if(!owner||owner.streamId!==v.frame.streamId||v.frame.runId!==sessionId||
+     m.source!=='external-result'||!Number.isFinite(m.deliveredAt)||
+     m.deliveredAt<m.timestamp||m.deliveredAt>time)return null;
+  const {runId,streamId,frameIndex,imageSha256,capturedAtSimSeconds,bboxPixels}=result;
+  return {selectionId:owner.selectionId,logicalSubjectId:owner.logicalSubjectId,
+    sourceFrame:{runId,streamId,frameIndex,imageSha256,capturedAtSimSeconds,bboxPixels},
+    measurement:{...m,deliveredAt:time}};
+}
+
 let gateway=null,core=null,selection=null,lastVision=null,controlActive=false,latched=null;
 let steps=0,references=0,sessionId=null;
 const reset=(context,delays)=>{sessionId=context.sessionId;gateway=new CampInputGateway({...context,delays});core=null;selection=null;lastVision=null;controlActive=false;latched=null;steps=0;references=0;};
@@ -28,13 +44,13 @@ for await(const line of rl){
       const v=vision.value;
       if(!core&&v.selection){
         selection=v.selection;
-        core=createAssembly({sessionId,expectedClass:'person',clockMode:'lockstep-functional',enableSimMeasurement:true});
+        core=createAssembly({sessionId,expectedClass:'person',clockMode:'lockstep-functional',enableSimMeasurement:rangingBackend==='native_depth',enableExternalMeasurement:externalRange});
         core.select(selection);
       }
       if(core){
         core.registerCapture(v.frame,{cameraPose:v.cameraPose,capturedAtClientSeconds:v.frame.capturedAtSimSeconds,clientClockDomain:'p26-simulation'});
         delivery={frame:v.frame,result:v.result};
-        if(v.measurement)measurementDelivery={selectionId:selection.selectionId,logicalSubjectId:selection.logicalSubjectId,
+        if(v.measurement)measurementDelivery=externalRange?externalDelivery(v,t):{selectionId:selection.selectionId,logicalSubjectId:selection.logicalSubjectId,
           measurement:{...v.measurement,deliveredAt:t}};
       }
     }
@@ -55,6 +71,7 @@ for await(const line of rl){
       reason:latched??result?.diagnostics.reason??'awaiting-sensors-or-selection',
       sourceAgeMs:Object.fromEntries(Object.entries(snapshot.fields).map(([id,f])=>[id,f.ageMs])),
       sourceValidity:Object.fromEntries(Object.entries(snapshot.fields).map(([id,f])=>[id,f.valid])),
+      ...(externalRange?{worldSource:result?.diagnostics.worldSource??'none',measurementSource:result?.diagnostics.measurementSource??null}:{}),
       queueCounts:gateway.counts,coreCounters:result?.diagnostics.counters??null}));
   }catch(error){console.log(JSON.stringify({ok:false,error:String(error.message)}));process.exitCode=2;break;}
 }
