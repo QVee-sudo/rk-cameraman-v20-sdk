@@ -29,25 +29,33 @@ def setup_metadata():
 
 
 class NavigationParametersTest(unittest.TestCase):
-    def test_external_follow_arc_keeps_turn_authority_at_walking_speed(self):
+    def test_external_follow_path_uses_lateral_aware_sampling(self):
         from rk_cameraman_nav2.bringup import write_parameters
 
         template = NAV_PACKAGE/'config'/'nav2_params.yaml'
         with TemporaryDirectory() as folder:
             path, _ = write_parameters(template, Path(folder), 3., 9.5, 'external_limited')
             config = yaml.safe_load(Path(path).read_text())['controller_server']['ros__parameters']
-        self.assertIn('FollowArc', config['controller_plugins'])
-        self.assertEqual(config['FollowPath']['max_vel_x'], 3.)
-        self.assertEqual(config['FollowArc']['max_vel_x'], 1.45)
-        self.assertAlmostEqual(config['FollowArc']['max_vel_theta'], 1.6/3.)
+        self.assertEqual(config['controller_plugins'], ['FollowPath', 'Align'])
+        path = config['FollowPath']
+        self.assertEqual(path['max_vel_x'], 3.)
+        self.assertEqual(path['lateral_acceleration_limit'], 1.6)
+        self.assertAlmostEqual(path['spin_transition_yaw_rate'], 1.6/3.)
+        self.assertIn('Braking', path['critics'])
+        self.assertIn('VisualTracking', path['critics'])
+        speeds = path['Braking']['speeds_m_s']
+        distances = path['Braking']['distances_m']
+        self.assertEqual(distances[speeds.index(3.)], 5.90)
+        self.assertEqual(distances[speeds.index(3.15)], 6.45)
 
     def test_external_limited_profile_can_request_high_speed_without_extending_stop_envelope(self):
         from rk_cameraman_nav2.bringup import navigation_limits
-        from rk_cameraman_nav2.velocity_safety import command_limits, speed_for_clearance
+        from rk_cameraman_nav2.velocity_safety import command_limits, motion_yaw_limit, speed_for_clearance
 
         self.assertEqual(navigation_limits('3.50', '', reference='external_limited'), (3.5, 9.5))
         self.assertEqual(command_limits('guided', 1.3, yaw_limit=.70), (1.3, .70))
-        self.assertEqual(command_limits('guided', 3.5, yaw_limit=.70), (3.5, 1.6/3.5))
+        self.assertEqual(command_limits('guided', 3.5, yaw_limit=.70), (3.5, .70))
+        self.assertAlmostEqual(motion_yaw_limit(.70, 3.5), 1.6/3.5)
         self.assertEqual(speed_for_clearance(9.5), 3.)
 
     def test_rated_depth_coverage_is_preserved_after_braking_calibration(self):
@@ -76,10 +84,10 @@ class NavigationParametersTest(unittest.TestCase):
         self.assertEqual(controller['speed_limit_topic'], '/avoidance/controller_speed_limit')
         self.assertEqual(controller['Align']['max_vel_x'], 0.)
         dwb = controller['FollowPath']
-        self.assertEqual(dwb['trajectory_generator_name'], 'dwb_plugins::StandardTrajectoryGenerator')
+        self.assertEqual(dwb['trajectory_generator_name'], 'rk_cameraman_dwb_critics::LateralAwareTrajectoryGenerator')
         self.assertEqual((dwb['sim_time'], horizon), (1.7, 1.7))
         self.assertEqual((dwb['acc_lim_x'], dwb['decel_lim_x']), (.74, -.74))
-        self.assertEqual((dwb['max_vel_x'], dwb['max_speed_xy'], dwb['max_vel_theta']), (speed, speed, .55))
+        self.assertEqual((dwb['max_vel_x'], dwb['max_speed_xy'], dwb['max_vel_theta']), (speed, speed, .80))
         costmap = parameters['local_costmap']['local_costmap']['ros__parameters']
         self.assertTrue(costmap['rolling_window'])
         self.assertTrue(costmap['track_unknown_space'])

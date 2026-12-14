@@ -31,12 +31,14 @@ from trajectory_msgs.msg import JointTrajectory
 
 from rk_cameraman_sim import MotionCommand, Simulation
 from rk_cameraman_sim.camera import CAMERA_HZ as VISUAL_HZ
+from rk_cameraman_sim.control.motion import heading_frame
 from rk_cameraman_sim.worlds import ASSETS, geom_options, world_path
 from .depth_projection import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, DEPTH_HZ, HEIGHT,
                                WIDTH, DepthProjection, depth_intrinsics, point_cloud, stamp, transform)
 from .manual_person import ManualPerson
 from rk_cameraman_nav2.motion_command import MOTION_COMMAND_TOPIC
 from .motion_command import NavigationCommandInput
+from .trajectory_overlay import TrajectoryOverlay
 from rk_cameraman_nav2.velocity_safety import InputTimeouts, PACE_LIMITS, command_limits, supported_velocity
 
 GIMBAL_FRAME = "gimbal_rgb_optical"
@@ -395,6 +397,20 @@ class MuJoCoBridge(Node):
             self.person_pub.publish(msg)
 
 
+def poll_inputs(bridge):
+    """限制每拍回调次数，避免绘制轨迹时导航消息在接收队列里过期。"""
+    nav = bridge.navigation
+    if nav is None:
+        rclpy.spin_once(bridge, timeout_sec=0.)
+        return
+    before = nav.order
+    for _ in range(4):
+        rclpy.spin_once(bridge, timeout_sec=0.)
+        # 每拍只接受一条新指令，停车必须先实际生效，不能被队中下一条前进指令覆盖。
+        if nav.order != before:
+            break
+
+
 def draw_person_command(scene, person):
     # 只写观察窗口叠加场景，箭头随人物移动且由世界坐标指令定向。
     x, y = person.command_velocity
@@ -493,13 +509,20 @@ def main():
             next_depth = 1 / DEPTH_HZ
             previous = MotionCommand()
             viewer = None
+            trajectories = None
             try:
                 if args.viewer:
                     viewer = open_viewer(sim)
+                    if args.command_source == "navigation":
+                        # 只为观察窗口对齐出生位姿，轨迹和导航反馈仍使用估计里程计。
+                        initial = sim.truth().state
+                        _, world_yaw, _ = heading_frame(initial)
+                        trajectories = TrajectoryOverlay(bridge, sim.observation.odometry,
+                                                         initial.base.world_position_m[:2], world_yaw)
                 show_pose = viewer is not None or bridge.person_pub is not None
                 next_visual = 1 / VISUAL_HZ if args.gimbal_rgb or show_pose else math.inf
                 while rclpy.ok() and not stopping and (viewer is None or viewer.is_running()):
-                    rclpy.spin_once(bridge, timeout_sec=0.)
+                    poll_inputs(bridge)
                     depth_frame = gimbal_frame = truth_at_capture = None
                     capture_ms = 0.
                     if args.hil:
@@ -549,14 +572,18 @@ def main():
                     if visual_due and show_pose:
                         bridge.publish_person_pose(observation.time_s, truth.person)
                         if viewer is not None:
-                            if args.manual_person:
-                                # 观察视角同时容纳机器人和人物，不参与导航。
-                                rx, ry = truth.axle_world_m[:2]
-                                px, py = truth.person.x_m, truth.person.y_m
-                                with viewer.lock():
+                            with viewer.lock():
+                                if args.manual_person:
+                                    # 观察视角同时容纳机器人和人物，不参与导航。
+                                    rx, ry = truth.axle_world_m[:2]
+                                    px, py = truth.person.x_m, truth.person.y_m
                                     viewer.cam.lookat[:] = ((rx+px)/2, (ry+py)/2, .85)
                                     viewer.cam.distance = max(7.5, 2.+1.55*math.hypot(px-rx, py-ry))
                                     draw_person_command(viewer.user_scn, sim._person)
+                                else:
+                                    viewer.user_scn.ngeom = 0
+                                if trajectories is not None and observation.odometry_valid:
+                                    trajectories.draw(viewer.user_scn, observation.time_s)
                             viewer.sync()
                     if depth_due:
                         odom = observation.odometry

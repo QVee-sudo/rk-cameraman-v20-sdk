@@ -177,6 +177,7 @@ class VisualSpeedTests(unittest.TestCase):
         path = forward_path(0., 2.)
         coordinator = SimpleNamespace(
             path=path, geometry=navigation.path_geometry(path), pose_xy=(0., 0.), map=object(),
+            odom_twist=(0., 0., 0.),
             map_at=1., alignment=None, visual_reference=VisualReferenceLease(), reference_preplanned=False,
             guide_at=0., guide_clearance=.35, detour_side=0., publish_guide=Mock(), velocity_limits=(1.3, .55),
         )
@@ -246,9 +247,9 @@ class VisualSpeedTests(unittest.TestCase):
         self.assertEqual(lease.received, 1.0)
         self.assertEqual(lease.speed_m_s, .2)
 
-    def test_speed_bounds_mirror_native_dwb_kinematics(self):
+    def test_visual_speed_limit_preserves_yaw_authority(self):
         self.assertEqual(visual_velocity_limits(1.5, (1., .35)), (1., .35))
-        self.assertEqual(visual_velocity_limits(.4, (1., .35)), (.4, .35*.4))
+        self.assertEqual(visual_velocity_limits(.4, (1., .35)), (.4, .35))
         for speed in (0., -.05, math.nan, math.inf):
             self.assertIsNone(visual_velocity_limits(speed, (1., .35)))
 
@@ -289,7 +290,7 @@ class VisualSpeedTests(unittest.TestCase):
             self.assertIsNone(alignment_yaw(geometry))
 
     def test_alignment_final_velocity_is_zero_translation_and_never_uses_stale_wrong_turn(self):
-        state = SimpleNamespace(goal_active=True, pose_yaw=.2, alignment=.55,
+        state = SimpleNamespace(goal_active=True, pose_yaw=.2, alignment=.55, odom_speed=0.,
                                 filtered_velocity=(0., .30), raw_velocity=(0., .30))
         safety = AvoidanceCoordinator.safe_velocity
         self.assertEqual(safety(state, State.READY, (0., .35)), (0., .30))
@@ -387,6 +388,7 @@ class VisualSpeedTests(unittest.TestCase):
         path = forward_path(0., 4., 6., 9.)
         coordinator = SimpleNamespace(
             path=path, geometry=navigation.path_geometry(path), pose_xy=(0., 0.), map=object(),
+            odom_twist=(0., 0., 0.),
             map_at=1., alignment=None, reference_preplanned=False, guide_at=0., guide_clearance=.72,
             velocity_limits=(3., .52), detour_side=0., publish_guide=Mock(),
         )

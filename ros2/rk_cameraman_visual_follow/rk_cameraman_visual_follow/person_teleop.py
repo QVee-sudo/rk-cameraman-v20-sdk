@@ -10,7 +10,9 @@ import rclpy
 from diagnostic_msgs.msg import DiagnosticArray
 from geometry_msgs.msg import PoseStamped, Twist
 from nav_msgs.msg import Odometry
+from rcl_interfaces.srv import GetParameters, SetParametersAtomically
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rclpy.signals import SignalHandlerOptions
 from rclpy.utilities import remove_ros_args
@@ -18,6 +20,8 @@ from sensor_msgs.msg import Image
 from std_msgs.msg import String
 
 from rk_cameraman_sim_bridge.manual_person import ManualPerson
+from rk_cameraman_sim_bridge.trajectory_overlay import PATH_STYLES
+from rk_cameraman_visual_follow.follow_distance import FOLLOW_DISTANCE_PARAMETER, simulation_target_scale
 
 
 COMMAND_TOPIC = "/simulation/person/cmd_vel"
@@ -42,7 +46,7 @@ def keyboard_velocity(keys, speed):
 
 
 class PersonTeleop(Node):
-    def __init__(self, root, speed):
+    def __init__(self, root, speed, follow_distance_control=False):
         super().__init__("v20_person_teleop")
         self.root = root
         self.keys = set()
@@ -53,6 +57,7 @@ class PersonTeleop(Node):
         self.stopping = False
         self.image = None
         self.person_position = None
+        self.follow_distance_control = follow_distance_control
         self.command = self.create_publisher(Twist, COMMAND_TOPIC, 1)
         self.marker = self.create_publisher(String, MARKER_TOPIC, 10)
         latest_sample = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
@@ -68,8 +73,10 @@ class PersonTeleop(Node):
         content = ttk.Frame(root, padding=12)
         content.grid(sticky="nsew")
         ttk.Label(content, text="云台实时跟踪", font=("WenQuanYi Micro Hei", 14)).grid(sticky="w")
-        self.canvas = tk.Canvas(content, width=320, height=240, highlightthickness=0, bg="#172130")
-        self.canvas.grid(row=1, column=0, sticky="nw", pady=(5, 0))
+        left = ttk.Frame(content)
+        left.grid(row=1, column=0, sticky="nw")
+        self.canvas = tk.Canvas(left, width=320, height=240, highlightthickness=0, bg="#172130")
+        self.canvas.grid(sticky="nw", pady=(5, 0))
         self.canvas.create_text(160, 120, text="等待云台图像", fill="#f0f5fe", font=("WenQuanYi Micro Hei", 12),
                                 tags="placeholder")
         self.image_slot = self.canvas.create_image(0, 0, anchor="nw")
@@ -97,11 +104,22 @@ class PersonTeleop(Node):
         tk.Scale(side, label="人物设定速度 (m/s)", from_=MIN_SPEED, to=MAX_SPEED, resolution=.05,
                  orient="horizontal", variable=self.speed, length=230, takefocus=False,
                  font=("WenQuanYi Micro Hei", 11), command=self.change_speed).grid(sticky="w", pady=6)
+        if follow_distance_control:
+            self.add_follow_distance_controls(side)
         for label in (self.command_label, self.person_speed_label, self.robot_speed_label,
                       self.tracking_label, self.navigation_label, self.marker_label):
             ttk.Label(side, textvariable=label, style="Teleop.TLabel").grid(sticky="w")
         self.frame_label = tk.StringVar(root)
-        ttk.Label(content, textvariable=self.frame_label, style="Teleop.TLabel").grid(row=2, column=0, sticky="w")
+        ttk.Label(left, textvariable=self.frame_label, style="Teleop.TLabel").grid(sticky="w")
+        legend = ttk.Frame(left, padding=(0, 8, 0, 0))
+        legend.grid(sticky="nw")
+        ttk.Label(legend, text="MuJoCo 轨迹图例", style="Teleop.TLabel").grid(columnspan=2, sticky="w")
+        for row, path_style in enumerate(PATH_STYLES, start=1):
+            color = "#" + "".join(f"{round(value*255):02x}" for value in path_style.color)
+            swatch = tk.Canvas(legend, width=20, height=9, bg=color, highlightthickness=0)
+            swatch.grid(row=row, column=0, sticky="w")
+            ttk.Label(legend, text=path_style.label, style="Teleop.TLabel").grid(
+                row=row, column=1, sticky="w", padx=(7, 0))
         root.bind("<KeyPress>", self.press)
         root.bind("<KeyRelease>", self.release)
         root.bind("<FocusOut>", lambda _event: root.after_idle(self.stop_if_unfocused))
@@ -148,9 +166,75 @@ class PersonTeleop(Node):
         if status:
             name = {"PLAN_ACCEPTED": "执行路径", "GOAL_REACHED": "到达目标",
                     "COLLISION_MONITOR_STOP": "碰撞保护停车", "REFERENCE_INVALID": "等待有效路径",
+                    "DYNAMIC_CLEARANCE_STOP": "制动净空不足", "COMMAND_STALE": "等待新指令",
                     "TF_UNAVAILABLE": "等待坐标变换", "ALIGNMENT_BLOCKED": "原地对正受阻",
                     "REFERENCE_LIMIT_EXCEEDED": "限速保护停车"}.get(status, status)
             self.navigation_label.set(f"导航 {name}")
+
+    def add_follow_distance_controls(self, parent):
+        self.read_distance = self.create_client(GetParameters, "/follow_application/get_parameters")
+        self.set_distance = self.create_client(SetParametersAtomically, "/follow_application/set_parameters_atomically")
+        self.follow_distance = None
+        self.distance_pending = False
+        self.distance_label = tk.StringVar(self.root, "等待跟随距离")
+        ttk.Label(parent, text="期望跟随距离（m）", style="Teleop.TLabel").grid(sticky="w")
+        row = ttk.Frame(parent)
+        row.grid(sticky="w", pady=(0, 6))
+        self.follow_nearer = ttk.Button(row, text="近一点", command=lambda: self.change_distance(-.1))
+        self.follow_farther = ttk.Button(row, text="远一点", command=lambda: self.change_distance(.1))
+        self.follow_nearer.grid(row=0, column=0)
+        ttk.Label(row, textvariable=self.distance_label, width=15, anchor="center",
+                  style="Teleop.TLabel").grid(row=0, column=1)
+        self.follow_farther.grid(row=0, column=2)
+        self.follow_nearer.state(["disabled"])
+        self.follow_farther.state(["disabled"])
+
+    def refresh_distance(self):
+        if not self.distance_pending and self.read_distance.service_is_ready():
+            self.distance_pending = True
+            request = GetParameters.Request(names=[FOLLOW_DISTANCE_PARAMETER])
+            self.read_distance.call_async(request).add_done_callback(self.receive_distance)
+
+    def receive_distance(self, future):
+        value = future.result().values[0]
+        self.display_distance(value.double_value if value.type == Parameter.Type.DOUBLE.value else None)
+
+    def change_distance(self, delta):
+        if self.distance_pending or self.follow_distance is None or not self.set_distance.service_is_ready():
+            return
+        distance = round(self.follow_distance + delta, 2)
+        try:
+            simulation_target_scale(distance)
+        except ValueError:
+            return
+        parameter = Parameter(FOLLOW_DISTANCE_PARAMETER, value=distance).to_parameter_msg()
+        self.distance_pending = True
+        self.follow_nearer.state(["disabled"])
+        self.follow_farther.state(["disabled"])
+        request = SetParametersAtomically.Request(parameters=[parameter])
+        self.set_distance.call_async(request).add_done_callback(self.distance_changed)
+
+    def distance_changed(self, future):
+        self.distance_pending = False
+        if future.result().result.successful and self.read_distance.service_is_ready():
+            self.refresh_distance()
+        else:
+            self.display_distance(None)
+
+    def display_distance(self, distance):
+        self.distance_pending = False
+        self.follow_distance = distance
+        if distance is None:
+            self.distance_label.set("等待跟随距离")
+            return
+        self.distance_label.set(f"{distance:.2f}")
+        self.follow_farther.state(["!disabled"])
+        try:
+            simulation_target_scale(round(distance - .1, 2))
+        except ValueError:
+            self.follow_nearer.state(["disabled"])
+        else:
+            self.follow_nearer.state(["!disabled"])
 
     def press(self, event):
         key = event.keysym.lower()
@@ -217,6 +301,8 @@ class PersonTeleop(Node):
             self.root.quit()
             return
         rclpy.spin_once(self, timeout_sec=0.)
+        if self.follow_distance_control and self.follow_distance is None:
+            self.refresh_distance()
         if monotonic()-self.last_sent >= .05:
             self.publish_velocity(keep_alive=True)
         self.root.after(10, self.poll)
@@ -225,6 +311,7 @@ class PersonTeleop(Node):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--speed", type=float, default=.50, help="启动时的人物速度 (m/s)")
+    parser.add_argument("--follow-distance-control", action="store_true", help="显示并调整期望跟随距离")
     args = parser.parse_args(remove_ros_args()[1:])
     if not MIN_SPEED <= args.speed <= MAX_SPEED:
         parser.error(f"人物速度应在 {MIN_SPEED:.2f}–{MAX_SPEED:.2f} m/s")
@@ -240,7 +327,7 @@ def main():
     display.report_callback_exception = stop_on_error
     try:
         rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
-        panel = PersonTeleop(display, args.speed)
+        panel = PersonTeleop(display, args.speed, args.follow_distance_control)
         signal.signal(signal.SIGINT, panel.request_stop)
         signal.signal(signal.SIGTERM, panel.request_stop)
         display.mainloop()

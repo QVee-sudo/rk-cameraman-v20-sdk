@@ -8,7 +8,8 @@ import numpy as np
 
 
 # 前进速度单位为 m/s，偏航角速度单位为 rad/s。DWB 和两道指令检查使用同一组上限。
-PACE_LIMITS = {"smoke": (.20, .80), "walking": (1.45, .35), "guided": (1.30, .55)}
+PACE_LIMITS = {"smoke": (.20, .80), "walking": (1.45, .35), "guided": (1.30, .80)}
+NAV_LATERAL_ACCEL_M_S2 = 1.6
 GUIDED_STOP_HALF_WIDTH_M = .60
 NEAR_STOP_M = .57
 CONTROLLER_SPEED_TOPIC = "/avoidance/controller_speed_limit"
@@ -23,7 +24,8 @@ STOPPED_SPEED_M_S = .02
 ROTATION_DRIFT_MAX_SPEED_M_S = .05
 ROTATION_DRIFT_SETTLE_S = 1.2
 ROTATION_DRIFT_MARGIN_M = .015
-FOLLOW_ARC_SPEED_M_S = 1.45
+SPIN_TRANSITION_SPEED_M_S = .60
+SPIN_TRANSITION_YAW_RAD_S = NAV_LATERAL_ACCEL_M_S2/3.
 NAV_LINEAR_ACCEL_M_S2 = .74
 DWB_SPEED_PREVIEW_S = .10
 _MAX_PLANNED_SPEED_M_S = 3.
@@ -37,13 +39,22 @@ def command_limits(pace, speed=None, *, yaw_limit=None):
     default_speed, yaw = PACE_LIMITS[pace]
     speed = default_speed if speed is None else speed
     if yaw_limit is not None:
-        if not 0. < yaw_limit <= PACE_LIMITS['smoke'][1]:
-            raise ValueError('偏航上限须在 (0, 0.80] rad/s 内')
+        if not 0. < yaw_limit <= (1.2 if pace == 'guided' else PACE_LIMITS['smoke'][1]):
+            raise ValueError('偏航上限须在 当前试验档范围内')
         yaw = yaw_limit
-    # 与额定赛道底盘的侧向加速度上限一致，供 DWB 采样和执行端共同使用。
-    if pace == "guided" and speed > 0.:
-        yaw = min(yaw, 1.6/speed)
     return speed, yaw
+
+
+def motion_yaw_limit(yaw_limit, speed, measured_speed=0.):
+    """同时约束侧向加速度与切到原地对正时的余速。"""
+    measured_speed = abs(measured_speed)
+    if abs(speed) <= 1e-6 and measured_speed > ROTATION_DRIFT_MAX_SPEED_M_S:
+        # 余速还在时沿用旧转向试验已覆盖的角速度，近停后逐渐恢复原地转向能力。
+        blend = min(1., (measured_speed-ROTATION_DRIFT_MAX_SPEED_M_S)
+                    /(SPIN_TRANSITION_SPEED_M_S-ROTATION_DRIFT_MAX_SPEED_M_S))
+        yaw_limit -= blend*max(0., yaw_limit-SPIN_TRANSITION_YAW_RAD_S)
+    effective_speed = max(abs(speed), measured_speed)
+    return min(yaw_limit, NAV_LATERAL_ACCEL_M_S2/effective_speed) if effective_speed else yaw_limit
 
 
 def uses_rotation_zone(command, measured_speed):
@@ -172,6 +183,9 @@ def braking_clearance(grid, xy, yaw, odom_twist, command, max_speed, *, alignmen
         return None, 0., 0., True
     if drift:
         return None, max_speed, drift, False
+    # 前向制动由 DWB 候选筛选负责。保留原地对正和转动时的余速检查。
+    if not turning_in_place:
+        return None, max_speed, 0., False
     measured_clearance, measured_reach = None, 0.
     # 即使新指令没有前进，已在运动的车也需要保留原运动方向的制动空间。
     if measured_speed > STOPPED_SPEED_M_S:
@@ -309,19 +323,40 @@ class VisualReferenceLease:
 def visual_velocity_limits(speed_m_s, limits):
     if not math.isfinite(speed_m_s) or speed_m_s <= 0.:
         return None
-    speed = min(speed_m_s, limits[0])
-    # Humble DWB 原生绝对限速按相同比例缩放线速度和角速度。
-    return speed, limits[1]*(speed/limits[0])
+    return min(speed_m_s, limits[0]), limits[1]
 
 
-def supported_velocity(command, limits=PACE_LIMITS["smoke"]):
+def supported_velocity(command, limits=PACE_LIMITS["smoke"], *, measured_speed=0.):
     speed, yaw_rate = command
-    max_speed, max_yaw_rate = limits
-    return 0. <= speed <= max_speed + 1e-6 and abs(yaw_rate) <= max_yaw_rate + 1e-6
+    max_speed, yaw_limit = limits
+    return (0. <= speed <= max_speed + 1e-6 and math.isfinite(measured_speed)
+            and abs(yaw_rate) <= motion_yaw_limit(yaw_limit, speed, measured_speed) + 1e-6)
 
 
-def filter_velocity(state, filtered, raw, limits=PACE_LIMITS["smoke"]):
+def filter_velocity(state, filtered, raw, limits=PACE_LIMITS["smoke"], *, measured_speed=0.):
     # 制动净空按当前原始指令计算。过滤后的有效运动须使用同一组线角速度。
-    if state == State.READY and filtered == raw and supported_velocity(raw, limits):
+    if (state == State.READY and filtered == raw
+            and supported_velocity(raw, limits, measured_speed=measured_speed)):
         return raw
     return 0., 0.
+
+
+def detour_speed(grid, xy, yaw, heading_error, limit):
+    """在绕行入口按当前车头方向留出改向距离。只改变 DWB 采样上限。"""
+    if heading_error is None or abs(heading_error) <= .12 or limit <= .30:
+        return limit
+    # 仅检查当前行进方向上的实占格。旁侧已绕开的箱体不继续限速。
+    cells = grid.centers(np.argwhere(grid.costs >= NAV2_LETHAL_COST))
+    direction = np.array((math.cos(yaw), math.sin(yaw)))
+    offsets = cells - xy
+    along = offsets @ direction
+    lateral = offsets[:, 1]*direction[0] - offsets[:, 0]*direction[1]
+    corner = grid.resolution/math.sqrt(2.)
+    ahead = along[(along > 0.) & (np.abs(lateral) <= ROTATION_STOP_RADIUS_M+corner)]
+    if not len(ahead):
+        return limit
+    # 转弯前不能把即将获得的偏航当成已实现。额外预留角度修正与指令生效时间。
+    distance = float(ahead.min()) - corner
+    margin = min(1., (abs(heading_error)-.12)/.5)
+    approach = speed_for_clearance(distance - .35*margin)
+    return min(limit, max(.30, approach))

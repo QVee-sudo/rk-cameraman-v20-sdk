@@ -27,7 +27,7 @@ class GimbalServo:
 
     def __init__(self, *, kp=(2.3, 2.), center=(.5, .5), deadband=.015, filter_tau_s=.12,
                  angle_limits_rad=(.34, .115), rate_limits_rad_s=(.35, .14),
-                 lead_rad=(.11, .07), loss_strategy="hold"):
+                 lead_rad=(.11, .07), loss_strategy="hold", anticipation=0.):
         # 软限位与速率按 SDK 默认云台控制包络取值。
         for values in (kp, angle_limits_rad, rate_limits_rad_s, lead_rad):
             if len(values) != 2 or any(not math.isfinite(v) or v <= 0. for v in values):
@@ -42,9 +42,17 @@ class GimbalServo:
         self.deadband, self.filter_tau_s = deadband, filter_tau_s
         self.angle_limits_rad, self.rate_limits_rad_s, self.lead_rad = angle_limits_rad, rate_limits_rad_s, lead_rad
         self.loss_strategy = loss_strategy
+        self.anticipation = anticipation
         self.reset()
 
+    @classmethod
+    def tracking(cls, **kwargs):
+        from rk_cameraman_sim.control.gimbal_limits import ANGLES, SLEW
+        return cls(kp=(6., 3.), filter_tau_s=.065, angle_limits_rad=ANGLES, rate_limits_rad_s=SLEW,
+                   lead_rad=(.30,.10), anticipation=.72, **kwargs)
+
     def reset(self):
+        self._relative_rate = 0.
         self._time_s = None
         self._last = None
         self._last_bearing_rad = None
@@ -80,7 +88,7 @@ class GimbalServo:
             direction = -direction
             self._sweeping_back = True
         # 正在触及机械范围内的软限位时等待反馈，避免只凭指令就提前掉头。
-        step = self.rate_limits_rad_s[0]*min(dt, elapsed-SEARCH_HOLD_S)
+        step = min(1.2, self.rate_limits_rad_s[0])*min(dt, elapsed-SEARCH_HOLD_S)
         lead = self.lead_rad[0]
         yaw = _clip(yaw+direction*step, measured_rad[0]-lead, measured_rad[0]+lead)
         return "SEARCHING", (yaw, pitch)
@@ -114,6 +122,14 @@ class GimbalServo:
             state, goal = self._lost_goal(time_s, dt, measured_rad, search_allowed)
         else:
             state = "TRACKING"
+            # 同拍车体系视线差等于世界视线变化减底盘实际转角。
+            # 不能用框中心差代替，否则相机回中会被误判为人物反向。
+            if (self._last_bearing_rad is None or target_bearing_rad is None
+                    or not previous or previous.error is None or frame_gap > .20+1e-9):
+                self._relative_rate = 0.
+            else:
+                rate = math.remainder(target_bearing_rad-self._last_bearing_rad, math.tau)/dt
+                self._relative_rate += -math.expm1(-dt/.10)*(_clip(rate,-2.5,2.5)-self._relative_rate)
             self._last_bearing_rad = target_bearing_rad
             self._lost_at_s = None
             self._sweeping_back = False
@@ -121,16 +137,27 @@ class GimbalServo:
             reanchored = previous is None or previous.error is None
             blend = -math.expm1(-dt/self.filter_tau_s)
             error = raw if reanchored else tuple(e+blend*(r-e) for e, r in zip(previous.error, raw))
-            anchor = measured_rad if reanchored else previous.target_rad
+            anchor = measured_rad if reanchored or self.anticipation else previous.target_rad
             goals = []
             for e, angle, base, kp, rate_cap, lead in zip(
                 error, measured_rad, anchor, self.kp, self.rate_limits_rad_s, self.lead_rad
             ):
                 # 光学 x 向右、y 向下。V20 正 Yaw 向左，正 Pitch 向上。
                 active_error = math.copysign(max(0., abs(e)-self.deadband), e)
-                rate = _clip(-kp*active_error, -rate_cap, rate_cap)
+                ahead = self.anticipation*self._relative_rate if not goals else 0.
+                rate = _clip(ahead-kp*active_error, -rate_cap, rate_cap)
                 # 每帧收回编码器已落后的部分，避免限位或滞后时累计目标。
-                goals.append(_clip(base+rate*dt, angle-lead, angle+lead))
+                step = rate*dt
+                if self.anticipation and not goals and not reanchored:
+                    # 相机 15 Hz、观测 10 Hz，间隔交替为 67/133 ms。以 100 ms 估计
+                    # 下一次修正时刻，仍用真实间隔限斜率。外移未结束时不撤回同向目标。
+                    last = previous.target_rad[0]
+                    desired = angle + rate*.10
+                    if (last-angle)*rate>0. and rate*active_error<0. and rate*ahead>0.:
+                        desired = max(last,desired) if rate>0. else min(last,desired)
+                    base = last
+                    step = _clip(desired-base,-rate_cap*dt,rate_cap*dt)
+                goals.append(_clip(base+step, angle-lead, angle+lead))
             goal = goals
         target = tuple(_clip(a, -limit, limit) for a, limit in zip(goal, self.angle_limits_rad))
         limited = any(abs(a) >= limit for a, limit in zip(target, self.angle_limits_rad))

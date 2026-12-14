@@ -3,6 +3,7 @@
 from rk_cameraman_interfaces.msg import MotionCommand as MotionCommandMessage
 
 from .velocity_safety import State
+from .short_retreat import authorized
 
 
 MOTION_COMMAND_TOPIC = "/avoidance/motion_command"
@@ -13,7 +14,7 @@ REFERENCE_INTERLOCKS = {State.REFERENCE_LIMIT_PENDING.value, State.REFERENCE_LIM
 
 
 def navigation_command(stamp, sequence, velocity, reason):
-    stopped = reason not in ORDINARY_REASONS
+    stopped = reason not in ORDINARY_REASONS and not authorized(velocity, reason)
     speed, yaw_rate = (0., 0.) if stopped else velocity
     return MotionCommandMessage(
         stamp=stamp, sequence=sequence, source=NAVIGATION_SOURCE,

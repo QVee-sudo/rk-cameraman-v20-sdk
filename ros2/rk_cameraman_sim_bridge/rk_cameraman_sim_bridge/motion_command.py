@@ -3,6 +3,7 @@
 import math
 
 from rk_cameraman_nav2.motion_command import NAVIGATION_SOURCE
+from rk_cameraman_nav2.short_retreat import authorized
 from rk_cameraman_nav2.velocity_safety import supported_velocity
 from rk_cameraman_sim import MotionCommand, SafetyStop
 
@@ -34,7 +35,8 @@ class NavigationCommandInput:
                 or stamp.sec < 0 or stamp.nanosec >= 1_000_000_000 or message.sequence == 0
                 or order <= self.order or timestamp <= self.accept_after_ns
                 or not 0 <= round(sim_s*1e9)-timestamp < self.timeout_ns
-                or not supported_velocity(velocity, self.limits)
+                or not (authorized(velocity, message.reason) if message.reason == 'SHORT_RETREAT'
+                        else supported_velocity(velocity, self.limits))
                 or ((message.safety_stop or not message.valid) and velocity != (0., 0.))
                 or (message.rapid_stop and not message.safety_stop)):
             return False

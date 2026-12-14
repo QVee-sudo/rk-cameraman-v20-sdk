@@ -5,6 +5,9 @@ import math
 from .follow_intent import FollowIntent, FollowMode
 
 
+NAV_PREDICTION_HORIZON_S = 1.7
+
+
 @dataclass(frozen=True)
 class ReferencePathSettings:
     horizon_s: float = 3.0
@@ -16,6 +19,8 @@ class ReferencePathSettings:
     spacing_m: float = .10
     max_curvature_rad_m: float = .35/1.30
     max_alignment_yaw_rad: float = .65
+    fast_preview_start: float = .24
+    fast_preview_span: float = .06
 
     def __post_init__(self):
         values = (self.horizon_s, self.min_length_m, self.max_length_m,
@@ -23,11 +28,13 @@ class ReferencePathSettings:
         if (any(not math.isfinite(value) or value <= 0. for value in values)
                 or self.min_length_m > self.max_length_m or not 0. <= self.additional_preview_m < math.inf
                 or not 0. < self.small_box_fraction < self.large_box_fraction < 1.
+                or not 0. < self.fast_preview_span < self.fast_preview_start < 1.
                 or not 0. < self.max_alignment_yaw_rad <= math.pi/2):
             raise ValueError("参考路径时域、长度、采样间隔、曲率或对正角度无效")
 
 
-def build_reference_path(pose: tuple[float, float, float], intent: FollowIntent, settings=ReferencePathSettings()):
+def build_reference_path(pose: tuple[float, float, float], intent: FollowIntent, settings=ReferencePathSettings(),
+                         *, reachable_speed_m_s=None):
     """从 odom 位姿生成原地对正、直线或受限弧线参考，使用米与弧度。"""
     if intent.mode == FollowMode.TURN_ONLY:
         if not intent.bearing_rad or not math.isfinite(intent.bearing_rad) or intent.speed_m_s != 0.:
@@ -53,19 +60,25 @@ def build_reference_path(pose: tuple[float, float, float], intent: FollowIntent,
     # 高速预览只给远小框。中等框仍保持原长度，避免局部引导把前方人物当作绕行目标。
     far_weight = max(0., min(1., (settings.small_box_fraction-height)/.06))
     base_preview = settings.max_length_m+settings.additional_preview_m*max(0., min(1., preview))
-    fast_preview = min(.80, 1.7*max(0., intent.speed_m_s-1.))
+    fast_preview = min(.80, NAV_PREDICTION_HORIZON_S*max(0., intent.speed_m_s-1.))
     if intent.speed_m_s > 1.45:
         # 远处目标的高速参考覆盖 DWB 1.7 s 预测及 0.8 m 前向裁剪余量。
         # 仅在更小的图像尺度平滑启用长预瞄，减少近处人物落入路径终段而被引导绕行。
-        sprint_weight = max(0., min(1., (.24-height)/.06))
-        extra = max(0., intent.speed_m_s*1.7+.80-base_preview-fast_preview)
+        sprint_weight = max(0., min(1., (settings.fast_preview_start-height)/settings.fast_preview_span))
+        extra = max(0., intent.speed_m_s*NAV_PREDICTION_HORIZON_S+.80-base_preview-fast_preview)
         fast_preview += sprint_weight*extra
     length_limit = base_preview+far_weight*fast_preview
     length = min(length_limit, max(settings.min_length_m, intent.speed_m_s*settings.horizon_s))
-    requested_curvature = intent.yaw_rate_rad_s/intent.speed_m_s
-    # Humble 的绝对速度上限同时按比例缩放偏航速度，曲率须落在同一采样包络内。
+    if reachable_speed_m_s is not None and not 0. < reachable_speed_m_s < math.inf:
+        raise ValueError("当拍可达速度无效")
+    # 用预测窗内可达的线速度将偏航意图转换为曲率，低速起步时也能及时转向。
+    curve_speed = min(intent.speed_m_s, reachable_speed_m_s) if reachable_speed_m_s is not None else intent.speed_m_s
+    requested_curvature = intent.yaw_rate_rad_s/curve_speed
     curvature = math.copysign(min(abs(requested_curvature), settings.max_curvature_rad_m), requested_curvature)
     count = max(1, math.ceil(length/settings.spacing_m))
+    # 低速急弯允许更小的半径。截断远端预览，避免路径切线指回车后。
+    if abs(curvature)*length > math.pi/2:
+        length = (math.pi/2)/abs(curvature)
     poses = [(start_x, start_y, heading)]
     for index in range(1, count+1):
         distance = length*index/count

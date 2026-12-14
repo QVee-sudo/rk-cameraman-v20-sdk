@@ -12,11 +12,16 @@ from launch.events import Shutdown
 from launch_ros.actions import Node
 import yaml
 
-from .velocity_safety import (FOLLOW_ARC_SPEED_M_S, NAV_LINEAR_ACCEL_M_S2, NEAR_STOP_M, ROTATION_FILTER_TOPIC,
-                             ROTATION_STOP_RADIUS_M, braking_half_width_m, command_limits, obstacle_lookahead_m)
+from .short_retreat import simulated_box
+from .velocity_safety import (
+    _STOP_ENVELOPE, NAV_LATERAL_ACCEL_M_S2, NAV_LINEAR_ACCEL_M_S2,
+    NEAR_STOP_M, ROTATION_FILTER_TOPIC, ROTATION_STOP_RADIUS_M, SPIN_TRANSITION_YAW_RAD_S, braking_half_width_m,
+    command_limits, obstacle_lookahead_m,
+)
 
 
 PACKAGE = 'rk_cameraman_nav2'
+TRAJECTORY_GENERATOR = 'rk_cameraman_dwb_critics::LateralAwareTrajectoryGenerator'
 
 
 def navigation_limits(speed_arg, depth_arg, *, reference='external'):
@@ -56,19 +61,27 @@ def write_parameters(template, output, speed, depth_range, reference='external',
     )
     # 原地转动使用独立候选集，只采样偏航并检查原足迹绕行范围。
     controller['Align'] = dict(
-        plugin='dwb_core::DWBLocalPlanner', trajectory_generator_name='dwb_plugins::StandardTrajectoryGenerator',
+        plugin='dwb_core::DWBLocalPlanner', trajectory_generator_name=TRAJECTORY_GENERATOR,
         min_vel_x=0., max_vel_x=0., min_vel_y=0., max_vel_y=0., max_vel_theta=yaw_rate,
         min_speed_xy=0., max_speed_xy=0., min_speed_theta=0.,
         acc_lim_x=NAV_LINEAR_ACCEL_M_S2, decel_lim_x=-NAV_LINEAR_ACCEL_M_S2,
-        acc_lim_theta=1.5, decel_lim_theta=-1.5,
+        # 0.35 秒候选窗口内可采到额定 0.8 rad/s，底盘仍遵循自身偏航加速度。
+        acc_lim_theta=2.4, decel_lim_theta=-2.4,
+        lateral_acceleration_limit=NAV_LATERAL_ACCEL_M_S2,
+        spin_transition_yaw_rate=SPIN_TRANSITION_YAW_RAD_S,
         vx_samples=1, vy_samples=1, vtheta_samples=31,
         sim_time=.35, discretize_by_time=True, time_granularity=.05,
         xy_goal_tolerance=alignment_xy_tolerance, trans_stopped_velocity=.08,
-        critics=['ObstacleFootprint', 'RotateToGoal'], RotateToGoal={'scale': 20.},
+        # 原地对正只有偏航自由度。足迹照常淘汰碰撞和未知格，合法候选以转向为主。
+        # 权重须大于零，否则 DWB 会跳过这个判据。0.10 m 栅格上软代价最多约 0.25 分。
+        critics=['ObstacleFootprint', 'RotateToGoal'], ObstacleFootprint={'scale': .01},
+        RotateToGoal={'scale': 20.},
         publish_evaluation=True, publish_local_plan=True,
     )
     planner = controller['FollowPath']
     planner.update(
+        trajectory_generator_name=TRAJECTORY_GENERATOR, lateral_acceleration_limit=NAV_LATERAL_ACCEL_M_S2,
+        spin_transition_yaw_rate=SPIN_TRANSITION_YAW_RAD_S,
         max_vel_x=speed, max_speed_xy=speed, max_vel_theta=yaw_rate,
         acc_lim_x=NAV_LINEAR_ACCEL_M_S2, decel_lim_x=-NAV_LINEAR_ACCEL_M_S2, vx_samples=11,
         forward_prune_distance=round(speed * planner['sim_time'] + .80, 2),
@@ -83,17 +96,17 @@ def write_parameters(template, output, speed, depth_range, reference='external',
         # 已用固定圆弧和营地回放验证的贴线项。原地对正保留自己的代价项。
         planner['critics'].insert(2, 'PathAlign')
         planner['PathAlign'] = dict(scale=28., forward_point_distance=.10)
-        arc_speed = min(speed, FOLLOW_ARC_SPEED_M_S)
-        controller['controller_plugins'].append('FollowArc')
-        controller['FollowArc'] = deepcopy(planner)
-        controller['FollowArc'].update(max_vel_x=arc_speed, max_speed_xy=arc_speed,
-                                       vtheta_samples=25,
-                                       forward_prune_distance=round(arc_speed*planner['sim_time']+.80, 2))
+        planner['vtheta_samples'] = 17
+        # 细分有限制动余量内的可行速度，不改变加减速边界。
+        planner['vx_samples'] = 21
     observations = costmap['obstacles']
     observations['marking']['obstacle_max_range'] = depth_range
     observations['clearing']['raytrace_max_range'] = depth_range
     half = braking_half_width_m(speed)
     monitor = parameters['collision_monitor']['ros__parameters']
+    if simulated_box():
+        # 长时间被拦停时仍需收到新鲜的零速回执，不能从静默推断监督器仍然在线。
+        monitor['stop_pub_timeout'] = 60.0
     monitor['front_stop']['points'] = [
         NEAR_STOP_M, half, NEAR_STOP_M, -half, -.20, -half, -.20, half,
     ]
@@ -102,6 +115,26 @@ def write_parameters(template, output, speed, depth_range, reference='external',
         type='circle', action_type='stop', max_points=0, radius=ROTATION_STOP_RADIUS_M,
     ))
     parameters['rotation_collision_monitor'] = {'ros__parameters': rotation}
+    # 复用制动延迟专项中已实测的 5.90 m 试验参数，原地余动沿用原表。
+    measured_distances = {2.50: 5.20, 2.80: 5.60, 3.00: 5.90, 3.15: 6.45}
+    planner['critics'].insert(1, 'Braking')
+    planner['Braking'] = {
+        'class': 'rk_cameraman_dwb_critics::BrakingCritic',
+        'speeds_m_s': [float(speed) for speed, _ in _STOP_ENVELOPE],
+        'distances_m': [float(measured_distances.get(speed, distance)) for speed, distance in _STOP_ENVELOPE],
+        'preview_s': .15,
+    }
+    if reference == 'external_limited':
+        planner['critics'][2:2] = ['VisualTracking', 'PathCurvature', 'FollowSpeed']
+        planner['VisualTracking'] = {'class': 'rk_cameraman_dwb_critics::VisualTrackingCritic', 'scale': 1.}
+        planner['PathCurvature'] = {
+            'class': 'rk_cameraman_dwb_critics::PathCurvatureCritic',
+            'scale': 20.,
+        }
+        planner['FollowSpeed'] = {
+            'class': 'rk_cameraman_dwb_critics::FollowSpeedCritic',
+            'scale': 6.,
+        }
     path = output / 'nav2_params.yaml'
     path.write_text(yaml.safe_dump(parameters, sort_keys=False))
     return str(path), planner['sim_time']
