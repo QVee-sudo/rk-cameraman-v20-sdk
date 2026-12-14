@@ -151,8 +151,13 @@ class AutomaticBrake:
         _, _, a_pitch, b_pitch = self.coefficients
         # 用上一拍前馈反推起点曲率，使位置、速度、倾角、倾角速度及前馈连续。
         curvature = a_pitch*applied.pitch+b_pitch*applied.torque
-        return self._speed_plan(applied[:4], 0., peak, build*self.enhanced_build_scale, release,
-                                curvature=curvature)
+        # 沿用原速度积分与力矩检查。建立段自身不能越过实测角速度保护门槛。
+        for factor in (1., 1.15, 1.30):
+            plan = self._speed_plan(applied[:4], 0., peak, build*self.enhanced_build_scale*factor, release,
+                                    curvature=curvature)
+            if plan is None or np.max(np.abs(plan.rate(np.linspace(0., plan.duration, 65)))) <= 1.45:
+                return plan
+        return None
 
     def _resume_plan(self, applied, observation, wheel_budget):
         _, speed, pitch, rate = observation

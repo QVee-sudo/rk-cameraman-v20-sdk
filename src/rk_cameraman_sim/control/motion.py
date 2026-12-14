@@ -8,6 +8,7 @@ from scipy.spatial.transform import Rotation
 
 from ..types import MotionSetpoint
 from .braking import BrakeTarget
+from .gimbal_limits import ANGLES, SLEW
 from .control_api import BaseState, State
 
 
@@ -371,7 +372,7 @@ class MotionController:
         pitch = local.joint("gimbal_pitch_joint")
         effort[pitch.name] += (.05-self.gimbal_pitch_kd)*pitch.velocity_rad_s
         for i, (name, goal, cap, slew) in enumerate(zip(
-                ("gimbal_yaw_joint", "gimbal_pitch_joint"), gimbal, (.35, .12), (.35, .14))):
+                ("gimbal_yaw_joint", "gimbal_pitch_joint"), gimbal, ANGLES, SLEW)):
             self.gimbal_setpoints[i] += clip(clip(goal, cap)-self.gimbal_setpoints[i], self.ref.dt*slew)
             effort[name] += 2.*self.gimbal_setpoints[i]
         common = float(drive_torque-self.policy.gain @ error)/2.
