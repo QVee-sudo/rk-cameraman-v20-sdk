@@ -229,10 +229,12 @@ def passing_line(grid, safe, padding, occupied, remaining, yaw, previous, blocke
         direction = np.array((math.cos(yaw), math.sin(yaw)))
         forward = obstacles @ direction
         lateral = (obstacles[:,1]*direction[0] - obstacles[:,0]*direction[1])*np.sign(turn)
-        # 本次转向所需的时间估计只影响引导选择，不调整 DWB 制动距离。
-        rate = min(yaw_limit, NAV_LATERAL_ACCEL_M_S2 / measured_speed)
+        # 出弯时实速可能还低，目标速度已经回升。按较大者预看制动行程和
+        # 换向响应期间的前进量，避免等车头转向下一处障碍才重选通道。
+        # 此处只决定看多远，不放宽 DWB 的制动检查，也不增加运动指令。
+        velocity = max(speed, measured_speed)
         bearing = np.arctan2(lateral, forward)
-        reach = braking_distance_m(measured_speed) + measured_speed * np.clip(bearing / rate, 0., .6)
+        reach = min(7.5, braking_distance_m(velocity) + .60*velocity)
         between = (forward > clearance) & (forward <= reach) & (lateral > 0.) & (bearing < abs(turn))
         if between.any():
             crossing = float(forward[between].min())
@@ -242,6 +244,10 @@ def passing_line(grid, safe, padding, occupied, remaining, yaw, previous, blocke
     horizon = min(5.8, max(3., 1.7*speed+.55))
     if len(ahead):
         horizon = min(5.8, max(horizon, ahead.min()+1.15))
+    route_horizon = horizon
+    if crossing is not None:
+        # 只有实际观测到跨侧障碍才延长检查。保留原引导长度，不把未知当成通道。
+        horizon = max(horizon, crossing + clearance + grid.resolution)
     # 从当前估计轮轴重新发射射线。每条只允许走到第一个不满足条件的格子以前。
     angles = yaw + np.linspace(-1.12,1.12,129)
     steps = np.linspace(0., horizon, math.ceil(horizon/(.32*grid.resolution))+1)
@@ -295,13 +301,14 @@ def passing_line(grid, safe, padding, occupied, remaining, yaw, previous, blocke
             valid = long_enough & (sector == sector[middle])
             keep_side = True
     best = np.argmin(np.where(valid,cost,np.inf))
-    checked = rays[best,:count[best]]
+    end = min(count[best], np.searchsorted(steps, route_horizon, side="right"))
+    checked = rays[best,:end]
     # 只在障碍已经到达回弯一侧、直行引导足以覆盖当前制动包络时再比较回弯。
     # 保留原通道的切入方向，不把尚在接近的障碍当作已经绕过。
     velocity = max(speed, abs(measured_speed))
     bend = wrap(course-angles[best])
     if (not keep_side and yaw_limit > 0. and abs(angles[best]-yaw) < .26 and abs(wrap(course-yaw)) > .34
-            and distance[best] >= braking_distance_m(velocity)):
+            and steps[end-1] >= braking_distance_m(velocity)):
         forward = dirs[best]
         lateral = obstacles @ np.array((-forward[1], forward[0])) * np.sign(bend)
         beside = (np.abs(obstacles @ forward) <= clearance) & (lateral > 0.) & (lateral < clearance+.61)
