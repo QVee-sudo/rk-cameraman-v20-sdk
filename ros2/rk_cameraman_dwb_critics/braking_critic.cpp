@@ -1,0 +1,183 @@
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+#include <vector>
+
+#include "dwb_core/exceptions.hpp"
+#include "dwb_core/trajectory_critic.hpp"
+#include "nav2_costmap_2d/cost_values.hpp"
+#include "pluginlib/class_list_macros.hpp"
+
+namespace rk_cameraman_dwb_critics
+{
+
+class BrakingCritic : public dwb_core::TrajectoryCritic
+{
+public:
+  void onInit() override
+  {
+    const auto node = node_.lock();
+    const auto prefix = dwb_plugin_name_ + "." + name_ + ".";
+    speeds_ = node->declare_parameter(prefix + "speeds_m_s", std::vector<double>{});
+    distances_ = node->declare_parameter(prefix + "distances_m", std::vector<double>{});
+    preview_s_ = node->declare_parameter(prefix + "preview_s", 0.15);
+    if (speeds_.size() < 2 || speeds_.size() != distances_.size() ||
+      speeds_.front() != 0.0 || !std::isfinite(preview_s_) || preview_s_ < 0.0)
+    {
+      throw std::invalid_argument("制动标定必须从 0 m/s 开始，且速度与距离一一对应");
+    }
+    for (std::size_t index = 0; index < speeds_.size(); ++index) {
+      if (!std::isfinite(speeds_[index]) || !std::isfinite(distances_[index]) ||
+        distances_[index] <= 0.0 ||
+        (index > 0 && (speeds_[index] <= speeds_[index - 1] ||
+        distances_[index] <= distances_[index - 1])))
+      {
+        throw std::invalid_argument("制动标定速度和距离必须严格递增");
+      }
+    }
+  }
+
+  bool prepare(
+    const geometry_msgs::msg::Pose2D & pose, const nav_2d_msgs::msg::Twist2D & velocity,
+    const geometry_msgs::msg::Pose2D &, const nav_2d_msgs::msg::Path2D &) override
+  {
+    pose_ = pose;
+    measured_speed_ = std::hypot(velocity.x, velocity.y);
+    costmap_ = costmap_ros_->getCostmap();
+    half_width_ = 0.0;
+    for (const auto & point : costmap_ros_->getRobotFootprint()) {
+      half_width_ = std::max(half_width_, std::abs(point.y));
+    }
+    prepared_ = half_width_ > 0.0 && costmap_ != nullptr &&
+      std::isfinite(measured_speed_) && costmap_->getResolution() > 0.0;
+    residual_motion_blocked_ = prepared_ && hitsObstacleWhileBraking(velocity);
+    return prepared_;
+  }
+
+  double scoreTrajectory(const dwb_msgs::msg::Trajectory2D & trajectory) override
+  {
+    const double speed = trajectory.velocity.x;
+    const bool stop = std::abs(speed) <= 1e-6 && std::abs(trajectory.velocity.theta) <= 1e-6;
+    if (stop) {
+      return 0.0;
+    }
+    if (!prepared_ || residual_motion_blocked_ || !std::isfinite(speed)) {
+      throw dwb_core::IllegalTrajectoryException(name_, "Current velocity requires braking");
+    }
+    if (speed <= 0.02) {
+      return 0.0;  // 零速候选仍由原有足迹检查和停车路径处理。
+    }
+    // 对加速或维持速度的候选多留一段前视，提前选择减速候选。
+    // 已经请求减速时，实速对应的制动距离仍是下限。
+    const double required = std::max(
+      stopDistance(measured_speed_), stopDistance(speed) + preview_s_ * speed);
+    const double step = costmap_->getResolution() * 0.5;
+    double traversed = 0.0;
+    double sample = std::min(0.23, required);
+    auto previous = pose_;
+    for (const auto & point : trajectory.poses) {
+      const auto length = std::hypot(point.x - previous.x, point.y - previous.y);
+      while (length > 1e-8 && sample <= traversed + length) {
+        const double fraction = (sample - traversed) / length;
+        requireClear(
+          previous.x + fraction * (point.x - previous.x),
+          previous.y + fraction * (point.y - previous.y), point.theta);
+        if (sample >= required) {
+          return 0.0;
+        }
+        sample = std::min(sample + step, required);
+      }
+      traversed += length;
+      previous = point;
+    }
+    // 制动距离可能超过跟踪时域。用末端切向延伸，表示制动中偏航先减弱。
+    const double forward_x = std::cos(previous.theta);
+    const double forward_y = std::sin(previous.theta);
+    while (true) {
+      const double tail = sample - traversed;
+      requireClear(previous.x + tail * forward_x, previous.y + tail * forward_y, previous.theta);
+      if (sample >= required) {
+        return 0.0;
+      }
+      sample = std::min(sample + step, required);
+    }
+  }
+
+private:
+  friend class BrakingCriticTest;
+
+  double stopDistance(double speed) const
+  {
+    const auto next = std::upper_bound(speeds_.begin(), speeds_.end(), speed);
+    const auto upper = std::min<std::size_t>(next - speeds_.begin(), speeds_.size() - 1);
+    const auto lower = upper - 1;
+    return distances_[lower] + (distances_[upper] - distances_[lower]) *
+           (speed - speeds_[lower]) / (speeds_[upper] - speeds_[lower]);
+  }
+
+  bool hitsObstacleWhileBraking(const nav_2d_msgs::msg::Twist2D & velocity) const
+  {
+    if (measured_speed_ <= .25) {
+      return false;
+    }
+    // 请求新转向后底盘仍会沿当前速度方向运动，先检查这一段实速制动轨迹。
+    // 未知格由候选扫掠负责，这里只处理点云已经确认的障碍。
+    const double yaw = pose_.theta + std::atan2(velocity.y, velocity.x);
+    const double reach = stopDistance(measured_speed_);
+    const double step = costmap_->getResolution() * 0.5;
+    const double dx = std::cos(yaw);
+    const double dy = std::sin(yaw);
+    for (double along = 0.23; along <= reach; along += step) {
+      if (!crossSectionIsClear(pose_.x + along * dx, pose_.y + along * dy, yaw, false)) {
+        return true;
+      }
+    }
+    return !crossSectionIsClear(pose_.x + reach * dx, pose_.y + reach * dy, yaw, false);
+  }
+
+  void requireClear(double x, double y, double yaw) const
+  {
+    if (!crossSectionIsClear(x, y, yaw, true)) {
+      throw dwb_core::IllegalTrajectoryException(name_, "Insufficient observed braking distance");
+    }
+  }
+
+  bool crossSectionIsClear(double x, double y, double yaw, bool require_observed) const
+  {
+    const double lateral_x = -std::sin(yaw);
+    const double lateral_y = std::cos(yaw);
+    const auto steps = static_cast<int>(std::ceil(2.0 * half_width_ / costmap_->getResolution()));
+    for (int index = -steps; index <= steps; ++index) {
+      const double offset = half_width_ * index / steps;
+      unsigned int mx;
+      unsigned int my;
+      if (!costmap_->worldToMap(x + offset * lateral_x, y + offset * lateral_y, mx, my)) {
+        if (require_observed) {
+          return false;
+        }
+        continue;
+      }
+      const auto cost = costmap_->getCost(mx, my);
+      if (cost == nav2_costmap_2d::LETHAL_OBSTACLE ||
+        (require_observed && cost == nav2_costmap_2d::NO_INFORMATION))
+      {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  nav2_costmap_2d::Costmap2D * costmap_{nullptr};
+  bool prepared_{false};
+  bool residual_motion_blocked_{false};
+  geometry_msgs::msg::Pose2D pose_;
+  double measured_speed_{0.0};
+  double half_width_{0.0};
+  double preview_s_{0.0};
+  std::vector<double> speeds_;
+  std::vector<double> distances_;
+};
+
+}  // namespace rk_cameraman_dwb_critics
+
+PLUGINLIB_EXPORT_CLASS(rk_cameraman_dwb_critics::BrakingCritic, dwb_core::TrajectoryCritic)

@@ -1,0 +1,17 @@
+<library path="rk_cameraman_dwb_critics">
+  <class type="rk_cameraman_dwb_critics::BrakingCritic" base_class_type="dwb_core::TrajectoryCritic">
+    <description>检查 DWB 候选轨迹能否在已知可通行范围内完成制动。</description>
+  </class>
+  <class type="rk_cameraman_dwb_critics::FollowSpeedCritic" base_class_type="dwb_core::TrajectoryCritic">
+    <description>在合法轨迹中优先选择接近当前跟随速度目标的候选。</description>
+  </class>
+  <class type="rk_cameraman_dwb_critics::LateralAwareTrajectoryGenerator" base_class_type="dwb_core::TrajectoryGenerator">
+    <description>独立采样线角速度，并按当前和候选线速约束侧向加速度。</description>
+  </class>
+  <class type="rk_cameraman_dwb_critics::PathCurvatureCritic" base_class_type="dwb_core::TrajectoryCritic">
+    <description>按近处路径曲率和航向误差为候选偏航速度评分。</description>
+  </class>
+  <class type="rk_cameraman_dwb_critics::VisualTrackingCritic" base_class_type="dwb_core::TrajectoryCritic">
+    <description>由已确认的二维人物视线及云台角度估计短时出画风险。</description>
+  </class>
+</library>
