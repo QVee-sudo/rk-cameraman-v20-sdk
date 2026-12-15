@@ -23,12 +23,14 @@ FRONT = RiseAction(32., 58., 1., -1., .24)
 REAR = RiseAction(38., 58., -1., 1., .21)
 SEATED = RiseAction(58., 58., -1., -1., .13)
 MAX_RECOVERY_S = 8.
+# 从可选择起身动作的倾角开始，优先收回云台，不再保持侧向视线。
+UPRIGHT_Z = math.cos(math.radians(35.))
 ZERO_EFFORT = dict.fromkeys(JOINT_NAMES, 0.)
 NEUTRAL = MotionCommand()
 
 
 def select_action(up, *, retry):
-    if up[2] >= math.cos(math.radians(35.)) or up[2] < -.45 or abs(up[1]) > abs(up[0]):
+    if up[2] >= UPRIGHT_Z or up[2] < -.45 or abs(up[1]) > abs(up[0]):
         return None
     if up[0] < 0.:
         return replace(REAR, switch_s=.38) if retry else REAR
@@ -61,6 +63,7 @@ class FallRecovery:
         self.attempts = 0
         self.recovery_started = None
         self.balance_started = None
+        self.gimbal_hold = None
         self.quiet_since = None
         self.steep_ticks = 0
         self.landed_ticks = 0
@@ -77,12 +80,17 @@ class FallRecovery:
             return (yield from self._settle())
         if self.phase == "rise":
             return (yield from self._rise())
-        if self.phase == "neutral":
-            if release_neutral and command is not None and not (command.speed_m_s or command.yaw_rate_rad_s):
+        if self.phase in ("neutral", "balance", "capture"):
+            # 只保留接管前的编码器角度，底盘始终零指令。交接拍也不能让云台跳回正前方。
+            release = self.phase == "neutral" and release_neutral and command is not None and not (
+                command.speed_m_s or command.yaw_rate_rad_s)
+            command = NEUTRAL
+            if self.gimbal_hold is not None:
+                yaw, pitch = self.gimbal_hold
+                command = replace(NEUTRAL, gimbal_yaw_rad=yaw, gimbal_pitch_rad=pitch)
+            if release:
                 self.reset()
-            command = NEUTRAL
         if self.phase in ("balance", "capture"):
-            command = NEUTRAL
             if up_z(sim.observation) >= math.cos(math.radians(15.)):
                 sim._controller.ref.position = sim._controller.position
         try:
@@ -104,6 +112,10 @@ class FallRecovery:
 
     def _begin_balance(self, phase):
         self.phase = phase
+        self.gimbal_hold = None
+        if phase == "balance" and up_z(self.sim.observation) >= UPRIGHT_Z:
+            self.gimbal_hold = tuple(self.sim._sensor_state.joint(name).position_rad
+                                     for name in ("gimbal_yaw_joint", "gimbal_pitch_joint"))
         self.balance_started = self.sim.time_s
         self.quiet_since = None
         self.steep_ticks = 0
@@ -116,6 +128,8 @@ class FallRecovery:
         controller.previous_speed = None
 
     def _check_balance(self, obs, vertical):
+        if vertical < UPRIGHT_Z:
+            self.gimbal_hold = None
         speed = abs(self.sim._controller.previous_speed)
         gravity = math.hypot(*obs.imu.specific_force_m_s2)
         gyro = math.hypot(*obs.imu.angular_velocity_rad_s)
@@ -140,6 +154,7 @@ class FallRecovery:
             self._wait_to_rise("Balance capture timed out")
 
     def _wait_to_rise(self, reason):
+        self.gimbal_hold = None
         self.reason = reason
         if self.attempts >= 2:
             self.phase = "paused"

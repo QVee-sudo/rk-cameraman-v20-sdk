@@ -283,7 +283,9 @@ class MuJoCoBridge(Node):
                 self.navigation.invalidate_through(observation.time_s)
             self.command = MotionCommand(valid=False)
             self.last_command = -math.inf
-            self.gimbal_target = None
+            # neutral 保存了轻微失衡时的实测角。交还控制权后，等新时间戳的云台指令接续。
+            if phase != "drive" or phase_before != "neutral":
+                self.gimbal_target = self.sim._recovery.gimbal_hold
             self.last_gimbal_stamp_ns = round(observation.time_s*1e9)
         reason = self.sim.recovery_reason or ""
         level = {"drive": DiagnosticStatus.OK, "paused": DiagnosticStatus.ERROR}.get(phase, DiagnosticStatus.WARN)
@@ -362,6 +364,11 @@ class MuJoCoBridge(Node):
                 p=np.column_stack((intrinsics, np.zeros(3))).ravel(),
             ))
         return len(returns), len(obstacles)
+
+    def gimbal_stream_enabled(self, observation):
+        # 相机与编码器可独立采样。导航仍需要有效里程计和恢复后的新点云。
+        return (not self.sim.recovery_enabled or observation.odometry_valid
+                or self.sim._recovery.gimbal_hold is not None)
 
     def publish_gimbal(self, frame=None):
         if frame is None:
@@ -564,7 +571,7 @@ def main():
                         capture_ms += (monotonic()-capture_started)*1e3
                     if visual_due:
                         next_visual += 1 / VISUAL_HZ
-                        if args.gimbal_rgb and (observation.odometry_valid or not sim.recovery_enabled):
+                        if args.gimbal_rgb and bridge.gimbal_stream_enabled(observation):
                             bridge.publish_gimbal(gimbal_frame)
                     if depth_due or (visual_due and show_pose):
                         # 机器人真值状态和接触数据只用于显示和评测。

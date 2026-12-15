@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import rclpy
+from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from rk_cameraman_nav2.motion_command import navigation_command
 from rk_cameraman_sim import MotionCommand
@@ -49,6 +50,49 @@ class NavigationRecoveryTests(unittest.TestCase):
         self.depth.render.assert_not_called()
         status = self.bridge.recovery_pub.publish.call_args.args[0].status[0]
         self.assertEqual(status.message, "balance")
+
+    def test_light_balance_holds_view_until_a_new_camera_command(self):
+        self.bridge.gimbal_target = (-1., .08)
+        for _ in range(self.sim.control_hz):
+            self.bridge.step()
+        hold = tuple(self.sim._sensor_state.joint(n).position_rad
+                     for n in ("gimbal_yaw_joint", "gimbal_pitch_joint"))
+        self.assertLess(hold[0], -.9)
+        self.sim._recovery._begin_balance("balance")
+        for _ in range(2*self.sim.control_hz):
+            obs = self.bridge.step()
+            self.assertEqual((obs.command.speed_m_s, obs.command.yaw_rate_rad_s), (0., 0.))
+            self.assertEqual((obs.command.gimbal_yaw_rad, obs.command.gimbal_pitch_rad), hold)
+            self.assertTrue(self.bridge.gimbal_stream_enabled(obs))
+            if self.sim.recovery_phase == "drive":
+                break
+            self.assertFalse(obs.odometry_valid)
+            self.assertEqual(self.bridge.publish_depth(obs), (0, 0))
+        self.assertEqual(self.sim.recovery_phase, "drive")
+        late = JointTrajectory(joint_names=["gimbal_yaw_joint", "gimbal_pitch_joint"],
+                               points=[JointTrajectoryPoint(positions=[.25, .1])])
+        late.header.stamp = stamp(obs.time_s)
+        self.bridge.step()
+        self.bridge.receive_gimbal(late)
+        self.assertEqual(self.bridge.motion_command().gimbal_yaw_rad, hold[0])
+        late.header.stamp = stamp(self.sim.time_s)
+        self.bridge.receive_gimbal(late)
+        self.assertEqual(self.bridge.motion_command().gimbal_yaw_rad, .25)
+
+    def test_fall_discards_held_angles_until_reset_or_new_observation(self):
+        recovery = self.sim._recovery
+        recovery._begin_balance("balance")
+        self.assertTrue(self.bridge.gimbal_stream_enabled(self.bridge.step()))
+        recovery._check_balance(self.sim.observation, .7)
+        self.assertFalse(self.bridge.gimbal_stream_enabled(self.sim.observation))
+        self.assertIsNone(recovery.gimbal_hold)
+        recovery._wait_to_rise("test")
+        self.assertFalse(self.bridge.gimbal_stream_enabled(self.sim.observation))
+        recovery._begin_balance("capture")
+        self.assertIsNone(recovery.gimbal_hold)
+        self.assertFalse(self.bridge.gimbal_stream_enabled(self.sim.observation))
+        self.sim.reset()
+        self.assertIsNone(recovery.gimbal_hold)
 
     def test_neutral_releases_with_fresh_zero_and_discards_pre_recovery_motion(self):
         pending = navigation_command(stamp(self.sim.time_s), 1, (.7, .1), "PLAN_ACCEPTED")
