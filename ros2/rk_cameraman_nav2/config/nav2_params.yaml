@@ -2,8 +2,8 @@ controller_server:
   ros__parameters:
     use_sim_time: true
     controller_frequency: 20.0
-    odom_topic: /odom
-    speed_limit_topic: /avoidance/controller_speed_limit
+    odom_topic: odom
+    speed_limit_topic: navigation/controller_speed_limit
     min_x_velocity_threshold: 0.002
     min_y_velocity_threshold: 0.002
     min_theta_velocity_threshold: 0.002
@@ -82,7 +82,7 @@ local_costmap:
         observation_sources: marking clearing
         marking:
           data_type: PointCloud2
-          topic: /avoidance/depth/obstacles
+          topic: navigation/obstacle_points
           marking: true
           clearing: false
           expected_update_rate: 0.20
@@ -91,7 +91,7 @@ local_costmap:
           obstacle_max_range: 2.50
         clearing:
           data_type: PointCloud2
-          topic: /avoidance/depth/returns
+          topic: navigation/clearing_points
           marking: false
           clearing: true
           expected_update_rate: 0.20
@@ -113,8 +113,8 @@ collision_monitor:
     base_shift_correction: true
     source_timeout: 0.20
     stop_pub_timeout: 2.0
-    cmd_vel_in_topic: /avoidance/cmd_vel_raw
-    cmd_vel_out_topic: /avoidance/cmd_vel_filtered
+    cmd_vel_in_topic: navigation/cmd_vel_raw
+    cmd_vel_out_topic: navigation/cmd_vel_filtered
     polygons: [front_stop]
     observation_sources: [depth]
     front_stop:
@@ -124,10 +124,10 @@ collision_monitor:
       # 近距硬停区。随速度和角速度变化的制动净空由协调器检查。
       points: [0.57, 0.38, 0.57, -0.38, -0.20, -0.38, -0.20, 0.38]
       visualize: true
-      polygon_pub_topic: /avoidance/stop_polygon
+      polygon_pub_topic: navigation/stop_polygon
     depth:
       type: pointcloud
-      topic: /avoidance/depth/obstacles
+      topic: navigation/obstacle_points
       min_height: 0.025
       max_height: 0.65
 

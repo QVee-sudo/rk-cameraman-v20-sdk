@@ -1,0 +1,11 @@
+# 参考按 5 Hz 更新，短时缺帧不刷新参考。速度上限由统一启动配置传入。
+reference_hz: 5
+scale_metric: area
+reference_sim_ms: 600
+reference_wall_ms: 800
+state_sim_ms: 100
+clock_timeout_ms: 250
+feedback_timeout_ms: 250
+stop_speed_m_s: 0.025
+stop_yaw_rad_s: 0.05
+stop_confirm_ms: 500

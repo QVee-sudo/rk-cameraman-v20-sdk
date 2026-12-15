@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from rk_cameraman_nav2.local_path_guide import Grid, local_guide
+from rk_cameraman_nav2.path_guidance import Grid, local_guide
 from rk_cameraman_nav2.velocity_safety import (
     State, braking_clearance, braking_distance_m, command_limits, filter_velocity, observed_forward_clearance,
     motion_yaw_limit, planning_speed_cap, speed_for_clearance,

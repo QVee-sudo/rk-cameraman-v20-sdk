@@ -14,14 +14,14 @@ GUIDED_STOP_HALF_WIDTH_M = .60
 NEAR_STOP_M = .57
 PASSAGE_SPEED_M_S = .80
 PASSAGE_HALF_WIDTH_M = .38
-PASSAGE_FILTER_TOPIC = "/avoidance/cmd_vel_passage_filtered"
-CONTROLLER_SPEED_TOPIC = "/avoidance/controller_speed_limit"
+PASSAGE_FILTER_TOPIC = "navigation/passage/cmd_vel_filtered"
+CONTROLLER_SPEED_TOPIC = "navigation/controller_speed_limit"
 # Nav2 OccupancyGrid 的 99 是内切膨胀代价，100 是实占格。几何检查从实占格计算自身余量。
 NAV2_LETHAL_COST = 100
 # DWB 足迹最远的前角含 1 cm padding。用外接圆覆盖任意原地转角。
 ROTATION_RADIUS_M = math.hypot(.23, .23)
 ROTATION_STOP_RADIUS_M = ROTATION_RADIUS_M + .03
-ROTATION_FILTER_TOPIC = "/avoidance/cmd_vel_rotation_filtered"
+ROTATION_FILTER_TOPIC = "navigation/rotation/cmd_vel_filtered"
 ROTATION_HORIZON_S = .50
 STOPPED_SPEED_M_S = .02
 ROTATION_DRIFT_MAX_SPEED_M_S = .05

@@ -7,7 +7,7 @@ from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from rk_cameraman_nav2.motion_command import navigation_command
 from rk_cameraman_sim import MotionCommand
 from rk_cameraman_sim_bridge.depth_projection import stamp
-from rk_cameraman_sim_bridge.mujoco_bridge import MuJoCoBridge, NavigationSimulation
+from rk_cameraman_sim_bridge.simulation_node import SimulationNode, NavigationSimulation
 
 
 class NavigationRecoveryTests(unittest.TestCase):
@@ -22,8 +22,8 @@ class NavigationRecoveryTests(unittest.TestCase):
     def setUp(self):
         self.sim = NavigationSimulation("flat", "guided", recovery="experimental")
         self.addCleanup(self.sim.close)
-        with patch("rk_cameraman_sim_bridge.mujoco_bridge.NavigationDepth") as depth:
-            self.bridge = MuJoCoBridge(self.sim, navigation_commands=True)
+        with patch("rk_cameraman_sim_bridge.simulation_node.NavigationDepth") as depth:
+            self.bridge = SimulationNode(self.sim, navigation_commands=True)
         self.depth = depth.return_value
         self.addCleanup(self.bridge.destroy_node)
         self.bridge.clock_pub = Mock()

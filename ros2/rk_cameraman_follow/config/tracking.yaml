@@ -1,0 +1,7 @@
+# 云台 RGB 采集 15 Hz，按绝对时基选择送入跟踪器的帧。
+rgb_2d_hz: 10
+min_track_score: 0.35
+max_association_change_rad: 0.45
+loss_strategy: search
+observation_sim_ms: 300
+observation_wall_ms: 800

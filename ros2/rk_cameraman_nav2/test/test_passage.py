@@ -4,7 +4,7 @@ import math
 import numpy as np
 import pytest
 
-from rk_cameraman_nav2.local_path_guide import Grid, local_guide
+from rk_cameraman_nav2.path_guidance import Grid, local_guide
 from rk_cameraman_nav2.velocity_safety import passage_monitor_allowed
 
 

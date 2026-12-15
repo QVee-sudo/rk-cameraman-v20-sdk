@@ -37,5 +37,6 @@ PY
 .venv/bin/python -c 'import rclpy, colcon_core'
 # Humble 工作站的 colcon 与 Ubuntu 自带的 packaging 配套使用。
 .venv/bin/python -m pip install 'setuptools==59.6.0'
-.venv/bin/python -m pip install -e . 'Pillow>=9'
-.venv/bin/python "$(command -v colcon)" build --base-paths ros2 --packages-up-to rk_cameraman_visual_follow
+.venv/bin/python -m pip install -e . 'Pillow>=9' 'opencv-python==4.12.0.88'
+export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
+.venv/bin/python "$(command -v colcon)" build --base-paths ros2 --executor sequential --packages-up-to rk_cameraman_bringup

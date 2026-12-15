@@ -1,4 +1,3 @@
-from glob import glob
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -11,11 +10,10 @@ maintainer = manifest.find('maintainer')
 setup(
     name=package_name,
     version=manifest.findtext('version'),
-    packages=[package_name],
+    packages=[package_name, package_name + '.viewer'],
     data_files=[
         ('share/ament_index/resource_index/packages', [f'resource/{package_name}']),
         (f'share/{package_name}', ['package.xml']),
-        (f'share/{package_name}/launch', sorted(glob('launch/*.py'))),
     ],
     install_requires=['setuptools', 'rk-cameraman-sim>=0.2.0'],
     tests_require=['pytest'],
@@ -25,7 +23,8 @@ setup(
     license=manifest.findtext('license'),
     entry_points={
         'console_scripts': [
-            'mujoco_bridge = rk_cameraman_sim_bridge.mujoco_bridge:main',
+            'simulation = rk_cameraman_sim_bridge.simulation_node:main',
+            'person_teleop = rk_cameraman_sim_bridge.person_teleop:main',
         ],
     },
 )

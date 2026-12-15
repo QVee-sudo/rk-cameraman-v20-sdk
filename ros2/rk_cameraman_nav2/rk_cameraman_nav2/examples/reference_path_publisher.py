@@ -16,7 +16,7 @@ from std_msgs.msg import Header
 class ReferencePathPublisher(Node):
     def __init__(self, x, y, stop_at):
         super().__init__("reference_path_publisher")
-        self.pub = self.create_publisher(Path, "/avoidance/reference_path", 1)
+        self.pub = self.create_publisher(Path, "navigation/reference_path", 1)
         self.create_subscription(Clock, "/clock", self.publish, qos_profile_sensor_data)
         self.last_ns = None
         self.stop_at = stop_at

@@ -15,8 +15,7 @@ setup(
         ('share/ament_index/resource_index/packages', [f'resource/{package_name}']),
         (f'share/{package_name}', ['package.xml']),
         (f'share/{package_name}/config', ['config/nav2_params.yaml']),
-        (f'share/{package_name}/launch', ['launch/navigation_launch.py', 'launch/simulation_launch.py']),
-        (f'share/{package_name}/rviz', ['rviz/avoidance.rviz']),
+        (f'share/{package_name}/rviz', ['rviz/navigation.rviz']),
     ],
     install_requires=['setuptools'],
     tests_require=['pytest'],
@@ -26,7 +25,7 @@ setup(
     license=manifest.findtext('license'),
     entry_points={
         'console_scripts': [
-            'avoidance_coordinator = rk_cameraman_nav2.avoidance_coordinator:main',
+            'local_navigation = rk_cameraman_nav2.navigation_node:main',
             'reference_path_publisher = rk_cameraman_nav2.examples.reference_path_publisher:main',
         ],
     },

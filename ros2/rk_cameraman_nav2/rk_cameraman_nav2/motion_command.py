@@ -3,10 +3,10 @@
 from rk_cameraman_interfaces.msg import MotionCommand as MotionCommandMessage
 
 from .velocity_safety import State
-from .short_retreat import authorized
+from .recovery import authorized
 
 
-MOTION_COMMAND_TOPIC = "/avoidance/motion_command"
+MOTION_COMMAND_TOPIC = "navigation/motion_command"
 NAVIGATION_SOURCE = "nav2_avoidance"
 ORDINARY_REASONS = {"PLAN_ACCEPTED", "PLANNER_ZERO", "GOAL_REACHED"}
 REFERENCE_INTERLOCKS = {State.REFERENCE_LIMIT_PENDING.value, State.REFERENCE_LIMIT_EXCEEDED.value,

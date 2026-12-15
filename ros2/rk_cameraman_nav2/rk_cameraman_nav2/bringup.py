@@ -12,7 +12,7 @@ from launch.events import Shutdown
 from launch_ros.actions import Node
 import yaml
 
-from .short_retreat import simulated_box
+from .recovery import simulated_box
 from .velocity_safety import (
     _STOP_ENVELOPE, NAV_LATERAL_ACCEL_M_S2, NAV_LINEAR_ACCEL_M_S2,
     NEAR_STOP_M, PASSAGE_FILTER_TOPIC, PASSAGE_HALF_WIDTH_M, ROTATION_FILTER_TOPIC,
@@ -48,7 +48,7 @@ def log_directory(value):
 
 
 def write_parameters(template, output, speed, depth_range, reference='external', *, diagnostic_candidates=False,
-                     yaw_limit=None):
+                     yaw_limit=None, namespace=''):
     parameters = yaml.safe_load(template.read_text())
     speed, yaw_rate = command_limits('guided', speed, yaw_limit=yaw_limit)
     controller = parameters['controller_server']['ros__parameters']
@@ -101,6 +101,13 @@ def write_parameters(template, output, speed, depth_range, reference='external',
         # 细分有限制动余量内的可行速度，不改变加减速边界。
         planner['vx_samples'] = 21
     observations = costmap['obstacles']
+    # Nav2 的代价地图运行于 local_costmap 子命名空间。
+    # 用机器人命名空间解析点云名，避免订阅到 local_costmap/navigation 下。
+    prefix = namespace.strip('/')
+    for source in ('marking', 'clearing'):
+        topic = observations[source]['topic']
+        if not topic.startswith('/'):
+            observations[source]['topic'] = '/' + '/'.join(filter(None, (prefix, topic)))
     observations['marking']['obstacle_max_range'] = depth_range
     observations['clearing']['raytrace_max_range'] = depth_range
     half = braking_half_width_m(speed)
@@ -115,7 +122,7 @@ def write_parameters(template, output, speed, depth_range, reference='external',
     # 每条原始速度只使用一个对应的监督回执，不串联、不在拦停后择优切换。
     passage = deepcopy(monitor)
     passage['cmd_vel_out_topic'] = PASSAGE_FILTER_TOPIC
-    passage['front_stop']['polygon_pub_topic'] = '/avoidance/passage_stop_polygon'
+    passage['front_stop']['polygon_pub_topic'] = 'navigation/passage_stop_polygon'
     narrow = PASSAGE_HALF_WIDTH_M
     passage['front_stop']['points'] = [NEAR_STOP_M, narrow, NEAR_STOP_M, -narrow, -.20, -narrow, -.20, narrow]
     parameters['passage_collision_monitor'] = {'ros__parameters': passage}
@@ -151,19 +158,19 @@ def write_parameters(template, output, speed, depth_range, reference='external',
 
 
 def navigation_nodes(output, speed, depth_range, *, reference='external', diagnostic_candidates=False,
-                     yaw_limit=None):
+                     yaw_limit=None, namespace=''):
     template = get_package_share_path(PACKAGE) / 'config/nav2_params.yaml'
     path, horizon = write_parameters(template, output, speed, depth_range, reference,
-                                     diagnostic_candidates=diagnostic_candidates, yaw_limit=yaw_limit)
+                                     diagnostic_candidates=diagnostic_candidates, yaw_limit=yaw_limit, namespace=namespace)
     parameters = [path]
     args = ['--reference', reference, '--pace', 'guided', '--nav-speed', str(speed),
             '--dwb-horizon', str(horizon), '--log', str(output / 'commands.csv')]
     if yaw_limit is not None:
         args.extend(['--nav-yaw', str(yaw_limit)])
     return [
-        Node(package=PACKAGE, executable='avoidance_coordinator', arguments=args, output='log'),
+        Node(package=PACKAGE, executable='local_navigation', arguments=args, output='log'),
         Node(package='nav2_controller', executable='controller_server', parameters=parameters, output='log',
-             remappings=[('cmd_vel', '/avoidance/cmd_vel_raw')]),
+             remappings=[('cmd_vel', 'navigation/cmd_vel_raw')]),
         Node(package='nav2_collision_monitor', executable='collision_monitor', parameters=parameters, output='log'),
         Node(package='nav2_collision_monitor', executable='collision_monitor', name='rotation_collision_monitor',
              parameters=parameters, output='log'),
@@ -174,7 +181,7 @@ def navigation_nodes(output, speed, depth_range, *, reference='external', diagno
 
 
 def rviz_node(config='', *, software=False):
-    config = config or str(get_package_share_path(PACKAGE) / 'rviz/avoidance.rviz')
+    config = config or str(get_package_share_path(PACKAGE) / 'rviz/navigation.rviz')
     environment = {'LIBGL_ALWAYS_SOFTWARE': '1', 'QT_IM_MODULE': 'xim'} if software else {}
     return Node(package='rviz2', executable='rviz2', arguments=['-d', config],
                 parameters=[{'use_sim_time': True}], output='log', additional_env=environment)

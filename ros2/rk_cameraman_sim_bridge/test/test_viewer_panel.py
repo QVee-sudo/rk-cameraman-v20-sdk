@@ -10,9 +10,9 @@ from nav_msgs.msg import OccupancyGrid, Path
 from geometry_msgs.msg import PoseStamped
 import numpy as np
 
-from rk_cameraman_sim_bridge.trajectory_overlay import PATH_STYLES, TrajectoryOverlay
-from rk_cameraman_sim_bridge.viewer_panel import ViewerPanel, COST_COLORS, MAP_TOP, SIDE, PAD, panel_rect
-from rk_cameraman_sim_bridge.simulation_viewer import SimulationViewer
+from rk_cameraman_sim_bridge.viewer.trajectory_overlay import PATH_STYLES, TrajectoryOverlay
+from rk_cameraman_sim_bridge.viewer.viewer_panel import ViewerPanel, COST_COLORS, MAP_TOP, SIDE, PAD, panel_rect
+from rk_cameraman_sim_bridge.viewer.simulation_viewer import SimulationViewer
 
 
 def grid():

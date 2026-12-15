@@ -9,10 +9,10 @@ from nav_msgs.msg import Path
 import numpy as np
 from std_msgs.msg import Header
 
-from rk_cameraman_nav2 import avoidance_coordinator as navigation
+from rk_cameraman_nav2 import navigation_node as navigation
 from rk_cameraman_nav2.bringup import navigation_limits
-from rk_cameraman_nav2.avoidance_coordinator import AvoidanceCoordinator, alignment_yaw
-from rk_cameraman_nav2.local_path_guide import Grid
+from rk_cameraman_nav2.navigation_node import LocalNavigation, alignment_yaw
+from rk_cameraman_nav2.path_guidance import Grid
 from rk_cameraman_nav2.velocity_safety import InputTimeouts, State, Timed, VisualReferenceLease, visual_velocity_limits
 
 
@@ -39,7 +39,7 @@ class VisualSpeedTests(unittest.TestCase):
             pose_xy=(7.26, .12), submitted_geometry=(), pending=None, canceling=set(),
             nav=Mock(), guide_status="REFERENCE_CLEAR", goal_serial=0, accept_goal=Mock(),
         )
-        AvoidanceCoordinator.reconcile_goal(coordinator, True)
+        LocalNavigation.reconcile_goal(coordinator, True)
         submitted = coordinator.nav.send_goal_async.call_args.args[0].path
         self.assertGreaterEqual(submitted.poses[0].pose.position.x, 6.75)
         self.assertLessEqual(submitted.poses[0].pose.position.x, 7.26)
@@ -62,13 +62,13 @@ class VisualSpeedTests(unittest.TestCase):
             freshness=Mock(return_value=State.DEPTH_STALE), switch_alignment=Mock(),
         )
         with patch.object(navigation, "rotation_is_blocked", return_value=True) as blocked:
-            self.assertFalse(AvoidanceCoordinator.update_recovery(coordinator, 1., .10))
+            self.assertFalse(LocalNavigation.update_recovery(coordinator, 1., .10))
             blocked.assert_not_called()
             coordinator.freshness.return_value = State.READY
-            self.assertFalse(AvoidanceCoordinator.update_recovery(coordinator, 1., .10))
+            self.assertFalse(LocalNavigation.update_recovery(coordinator, 1., .10))
             coordinator.switch_alignment.assert_not_called()
             blocked.return_value = False
-            self.assertTrue(AvoidanceCoordinator.update_recovery(coordinator, 1., .10))
+            self.assertTrue(LocalNavigation.update_recovery(coordinator, 1., .10))
         self.assertEqual(coordinator.recovery_reference, coordinator.geometry)
         coordinator.switch_alignment.assert_called_once_with(0.)
 
@@ -79,9 +79,9 @@ class VisualSpeedTests(unittest.TestCase):
             pose_yaw=.75, odom_speed=0., odom_twist=(0., 0., .18),
             freshness=Mock(return_value=State.READY), switch_alignment=Mock(),
         )
-        self.assertFalse(AvoidanceCoordinator.update_recovery(coordinator, 1., 1.))
+        self.assertFalse(LocalNavigation.update_recovery(coordinator, 1., 1.))
         coordinator.odom_twist = (0., 0., .01)
-        self.assertTrue(AvoidanceCoordinator.update_recovery(coordinator, 1., 1.))
+        self.assertTrue(LocalNavigation.update_recovery(coordinator, 1., 1.))
         self.assertEqual(coordinator.recovery_reference, ())
         coordinator.switch_alignment.assert_called_once_with(None)
 
@@ -94,7 +94,7 @@ class VisualSpeedTests(unittest.TestCase):
             freshness=Mock(return_value=State.READY), switch_alignment=Mock(),
         )
         with patch.object(navigation, "rotation_is_blocked", return_value=False):
-            self.assertTrue(AvoidanceCoordinator.update_recovery(coordinator, 1., 0.))
+            self.assertTrue(LocalNavigation.update_recovery(coordinator, 1., 0.))
         coordinator.switch_alignment.assert_called_once_with(0.)
 
     def test_periodic_follow_reference_keeps_recovery_and_heading_in_sync(self):
@@ -107,13 +107,13 @@ class VisualSpeedTests(unittest.TestCase):
             goal_serial=5, reconcile_goal=Mock(), clear_commands=Mock(), publish_motion=Mock(),
             switch_alignment=Mock(),
         )
-        AvoidanceCoordinator.receive_visual_reference(coordinator, 101, path=("moving", geometry))
-        AvoidanceCoordinator.receive_visual_reference(coordinator, 101, speed_m_s=1.)
-        self.assertFalse(AvoidanceCoordinator.update_recovery(coordinator, 1., .1))
+        LocalNavigation.receive_visual_reference(coordinator, 101, path=("moving", geometry))
+        LocalNavigation.receive_visual_reference(coordinator, 101, speed_m_s=1.)
+        self.assertFalse(LocalNavigation.update_recovery(coordinator, 1., .1))
         self.assertEqual(coordinator.alignment, .8)
         coordinator.publish_motion.assert_not_called()
 
-        AvoidanceCoordinator.receive_visual_reference(coordinator, 102)
+        LocalNavigation.receive_visual_reference(coordinator, 102)
         self.assertEqual(coordinator.recovery_reference, ())
         self.assertIsNone(coordinator.alignment)
         coordinator.publish_motion.assert_called_once_with((0., 0.), State.REFERENCE_INVALID.value)
@@ -125,15 +125,15 @@ class VisualSpeedTests(unittest.TestCase):
             pending=None, canceling=set(), alignment=.8, nav=Mock(), guide_status="RECOVERY_ALIGNMENT",
             accept_goal=Mock(),
         )
-        coordinator.cancel_goal = lambda handle: AvoidanceCoordinator.cancel_goal(coordinator, handle)
-        AvoidanceCoordinator.reconcile_goal(coordinator, False)
+        coordinator.cancel_goal = lambda handle: LocalNavigation.cancel_goal(coordinator, handle)
+        LocalNavigation.reconcile_goal(coordinator, False)
         goal.cancel_goal_async.assert_called_once()
-        AvoidanceCoordinator.reconcile_goal(coordinator, True)
+        LocalNavigation.reconcile_goal(coordinator, True)
         coordinator.nav.send_goal_async.assert_not_called()
         task = Mock()
         task.result.return_value.status = GoalStatus.STATUS_CANCELED
-        AvoidanceCoordinator.finish_goal(coordinator, task, 3, goal)
-        AvoidanceCoordinator.reconcile_goal(coordinator, True)
+        LocalNavigation.finish_goal(coordinator, task, 3, goal)
+        LocalNavigation.reconcile_goal(coordinator, True)
         self.assertEqual(coordinator.nav.send_goal_async.call_args.args[0].controller_id, "Align")
 
     def test_arc_switch_clears_motion_until_old_goal_is_terminal(self):
@@ -145,9 +145,9 @@ class VisualSpeedTests(unittest.TestCase):
             goal=goal, pending=None, canceling=set(), goal_serial=9, goal_active=True, nav=Mock(),
             clear_commands=Mock(), visual_reference=VisualReferenceLease(), guide_status="REFERENCE_CLEAR",
         )
-        coordinator.reconcile_goal = lambda fresh: AvoidanceCoordinator.reconcile_goal(coordinator, fresh)
-        coordinator.cancel_goal = lambda handle: AvoidanceCoordinator.cancel_goal(coordinator, handle)
-        ready = AvoidanceCoordinator.ready_for_controller
+        coordinator.reconcile_goal = lambda fresh: LocalNavigation.reconcile_goal(coordinator, fresh)
+        coordinator.cancel_goal = lambda handle: LocalNavigation.cancel_goal(coordinator, handle)
+        ready = LocalNavigation.ready_for_controller
         self.assertFalse(ready(coordinator, "FollowArc"))
         self.assertFalse(coordinator.goal_active)
         self.assertFalse(ready(coordinator, "FollowArc"))
@@ -155,7 +155,7 @@ class VisualSpeedTests(unittest.TestCase):
         goal.cancel_goal_async.assert_called_once()
         task = Mock()
         task.result.return_value.status = GoalStatus.STATUS_CANCELED
-        AvoidanceCoordinator.finish_goal(coordinator, task, 9, goal)
+        LocalNavigation.finish_goal(coordinator, task, 9, goal)
         self.assertTrue(ready(coordinator, "FollowArc"))
 
     def test_visual_guide_only_relays_upstream_path(self):
@@ -164,11 +164,11 @@ class VisualSpeedTests(unittest.TestCase):
                                       map_at=1., alignment=None, visual_reference=VisualReferenceLease(),
                                       reference_preplanned=True, publish_guide=Mock())
         with patch.object(navigation, "local_guide") as guide:
-            AvoidanceCoordinator.update_guide(coordinator, 1.1)
+            LocalNavigation.update_guide(coordinator, 1.1)
         guide.assert_not_called()
         self.assertIs(coordinator.guide_path, path)
         coordinator.publish_guide.assert_called_once()
-        AvoidanceCoordinator.update_guide(coordinator, 1.7)
+        LocalNavigation.update_guide(coordinator, 1.7)
         self.assertIsNone(coordinator.guide_path)
         self.assertEqual(coordinator.guide_status, "MAP_UNAVAILABLE")
 
@@ -182,7 +182,7 @@ class VisualSpeedTests(unittest.TestCase):
             guide_at=0., guide_clearance=.35, detour_side=0., publish_guide=Mock(), velocity_limits=(1.3, .55),
         )
         with patch.object(navigation, "local_guide", return_value=("BLOCKED", None)) as guide:
-            AvoidanceCoordinator.update_guide(coordinator, 1.1)
+            LocalNavigation.update_guide(coordinator, 1.1)
         guide.assert_called_once()
         self.assertIsNone(coordinator.guide_path)
         self.assertEqual(coordinator.guide_status, "BLOCKED")
@@ -207,7 +207,7 @@ class VisualSpeedTests(unittest.TestCase):
                     goal_serial=7, accept_goal=Mock(),
                 )
                 with patch.object(navigation, "monotonic", return_value=1.+elapsed):
-                    AvoidanceCoordinator.reconcile_goal(coordinator, True, speed_limit_m_s=cap)
+                    LocalNavigation.reconcile_goal(coordinator, True, speed_limit_m_s=cap)
                 self.assertEqual(nav.send_goal_async.called, expected)
 
     def test_both_inputs_share_one_stamp_and_preserve_first_reception_time(self):
@@ -263,23 +263,23 @@ class VisualSpeedTests(unittest.TestCase):
             raw=Timed(1.), filtered=Timed(1.), raw_velocity=(.3, 0.), filtered_velocity=(.3, 0.),
             publish_motion=publish_motion, alignment=None, recovery_reference=(), canceling=set(),
         )
-        coordinator.reconcile_goal = lambda fresh: AvoidanceCoordinator.reconcile_goal(coordinator, fresh)
-        coordinator.clear_commands = lambda: AvoidanceCoordinator.clear_commands(coordinator)
-        coordinator.cancel_goal = lambda handle: AvoidanceCoordinator.cancel_goal(coordinator, handle)
-        AvoidanceCoordinator.receive_visual_reference(coordinator, 102, speed_m_s=.3)
-        AvoidanceCoordinator.receive_visual_reference(coordinator, 101)
+        coordinator.reconcile_goal = lambda fresh: LocalNavigation.reconcile_goal(coordinator, fresh)
+        coordinator.clear_commands = lambda: LocalNavigation.clear_commands(coordinator)
+        coordinator.cancel_goal = lambda handle: LocalNavigation.cancel_goal(coordinator, handle)
+        LocalNavigation.receive_visual_reference(coordinator, 102, speed_m_s=.3)
+        LocalNavigation.receive_visual_reference(coordinator, 101)
         goal.cancel_goal_async.assert_called_once()
         self.assertFalse(coordinator.goal_active)
         self.assertFalse(coordinator.reference.valid)
         publish_motion.assert_called_once_with((0., 0.), State.REFERENCE_INVALID.value)
         self.assertEqual(coordinator.raw.received, -math.inf)
 
-        AvoidanceCoordinator.receive_visual_reference(coordinator, 102, path=("new", (point(), point(1.))))
+        LocalNavigation.receive_visual_reference(coordinator, 102, path=("new", (point(), point(1.))))
         self.assertTrue(coordinator.reference.valid)
         coordinator.guide_path, coordinator.submitted_geometry = "new", (1, 2)
         delayed_goal = pending.result()
         delayed_goal.accepted = True
-        AvoidanceCoordinator.accept_goal(coordinator, pending, 7)
+        LocalNavigation.accept_goal(coordinator, pending, 7)
         delayed_goal.cancel_goal_async.assert_called_once()
         self.assertFalse(coordinator.goal_active)
 
@@ -292,7 +292,7 @@ class VisualSpeedTests(unittest.TestCase):
     def test_alignment_final_velocity_is_zero_translation_and_never_uses_stale_wrong_turn(self):
         state = SimpleNamespace(goal_active=True, pose_yaw=.2, alignment=.55, odom_speed=0.,
                                 filtered_velocity=(0., .30), raw_velocity=(0., .30))
-        safety = AvoidanceCoordinator.safe_velocity
+        safety = LocalNavigation.safe_velocity
         self.assertEqual(safety(state, State.READY, (0., .35)), (0., .30))
         for raw_velocity in ((.2, .30), (0., -.30), (0., .40)):
             state.raw_velocity = raw_velocity
@@ -308,7 +308,7 @@ class VisualSpeedTests(unittest.TestCase):
                                       pose_xy=(.22, .02), pose_yaw=.1, odom_speed=.9, map=object(),
                                       map_at=1., alignment=.55, recovery_reference=(),
                                       clock=SimpleNamespace(clock=Header().stamp), publish_guide=Mock())
-        AvoidanceCoordinator.update_guide(coordinator, 1.1)
+        LocalNavigation.update_guide(coordinator, 1.1)
         geometry = navigation.path_geometry(coordinator.guide_path)
         self.assertEqual([pose[:2] for pose in geometry], [coordinator.pose_xy]*2)
         self.assertAlmostEqual(navigation.pose_yaw(geometry[-1]), .55)
@@ -323,7 +323,7 @@ class VisualSpeedTests(unittest.TestCase):
             goal_aborted=False, goal_serial=2, nav=Mock(), accept_goal=Mock(),
         )
         with patch.object(navigation, "monotonic", return_value=1.102):
-            AvoidanceCoordinator.reconcile_goal(coordinator, True)
+            LocalNavigation.reconcile_goal(coordinator, True)
         coordinator.nav.send_goal_async.assert_called_once()
 
     def test_alignment_switch_waits_for_matching_limit_then_clears_motion(self):
@@ -334,10 +334,10 @@ class VisualSpeedTests(unittest.TestCase):
             goal_serial=4, reconcile_goal=Mock(), clear_commands=Mock(), publish_motion=Mock(),
         )
         turn = (point(), point(yaw=.5))
-        AvoidanceCoordinator.receive_visual_reference(coordinator, 101, path=("stationary", turn))
+        LocalNavigation.receive_visual_reference(coordinator, 101, path=("stationary", turn))
         self.assertIsNone(coordinator.alignment)
         coordinator.reconcile_goal.assert_not_called()
-        AvoidanceCoordinator.receive_visual_reference(coordinator, 101, speed_m_s=1.30)
+        LocalNavigation.receive_visual_reference(coordinator, 101, speed_m_s=1.30)
         self.assertAlmostEqual(coordinator.alignment, .5)
         self.assertEqual(coordinator.goal_serial, 5)
         coordinator.reconcile_goal.assert_called_once_with(False)
@@ -358,8 +358,8 @@ class VisualSpeedTests(unittest.TestCase):
             publish_motion=Mock(), odom_twist=(1.1, 0., 0.), velocity_limits=(1.30, .50),
         )
         with patch.object(navigation, "monotonic", return_value=1.1):
-            AvoidanceCoordinator.receive_visual_reference(coordinator, 101, path=("turn", (point(), point(yaw=-.5))))
-            AvoidanceCoordinator.receive_visual_reference(coordinator, 101, speed_m_s=1.)
+            LocalNavigation.receive_visual_reference(coordinator, 101, path=("turn", (point(), point(yaw=-.5))))
+            LocalNavigation.receive_visual_reference(coordinator, 101, speed_m_s=1.)
         self.assertGreater(coordinator.alignment, .4)
         self.assertIs(coordinator.detour_guide, detour)
         self.assertEqual(coordinator.detour_side, 1.)
@@ -380,8 +380,8 @@ class VisualSpeedTests(unittest.TestCase):
             publish_motion=Mock(), odom_twist=(0., 0., 0.), velocity_limits=(1.30, .50),
         )
         with patch.object(navigation, "monotonic", return_value=1.1):
-            AvoidanceCoordinator.receive_visual_reference(coordinator, 101, path=("turn", (point(), point(yaw=-.5))))
-            AvoidanceCoordinator.receive_visual_reference(coordinator, 101, speed_m_s=1.)
+            LocalNavigation.receive_visual_reference(coordinator, 101, path=("turn", (point(), point(yaw=-.5))))
+            LocalNavigation.receive_visual_reference(coordinator, 101, speed_m_s=1.)
         self.assertAlmostEqual(coordinator.alignment, -.5)
 
     def test_long_stopping_envelope_guides_around_an_earlier_obstacle(self):
@@ -393,7 +393,7 @@ class VisualSpeedTests(unittest.TestCase):
             velocity_limits=(3., .52), detour_side=0., publish_guide=Mock(),
         )
         with patch.object(navigation, "local_guide", return_value=("PATH_BLOCKED", None)) as guide:
-            AvoidanceCoordinator.update_guide(coordinator, 1.1)
+            LocalNavigation.update_guide(coordinator, 1.1)
         self.assertGreaterEqual(guide.call_args.kwargs.get("lookahead", 5.), 8.)
 
 

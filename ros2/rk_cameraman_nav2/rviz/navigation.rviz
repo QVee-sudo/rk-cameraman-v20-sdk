@@ -1,0 +1,92 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Enabled: true
+      Name: Ground
+      Cell Size: 0.5
+      Plane Cell Count: 12
+    - Class: rviz_default_plugins/Map
+      Enabled: true
+      Name: Local costmap
+      Alpha: 0.6
+      Color Scheme: costmap
+      Topic:
+        Value: /local_costmap/costmap
+        Durability Policy: Transient Local
+    - Class: rviz_default_plugins/PointCloud2
+      Enabled: true
+      Name: Fixed depth obstacles
+      Topic:
+        Value: /navigation/obstacle_points
+        Reliability Policy: Best Effort
+      Style: Points
+      Size (Pixels): 3
+      Color Transformer: FlatColor
+      Color: 246; 182; 71
+    - Class: rviz_default_plugins/Path
+      Enabled: true
+      Name: Reference path
+      Color: 42; 166; 244
+      Line Style: Billboards
+      Line Width: 0.015
+      Topic:
+        Value: /navigation/reference_path
+    - Class: rviz_default_plugins/Path
+      Enabled: true
+      Name: Local detour
+      Color: 250; 117; 235
+      Line Style: Billboards
+      Line Width: 0.025
+      Topic:
+        Value: /navigation/local_path
+    - Class: rviz_default_plugins/Path
+      Enabled: true
+      Name: Accepted trajectory
+      Color: 50; 230; 120
+      Line Style: Billboards
+      Line Width: 0.02
+      Topic:
+        Value: /navigation/selected_trajectory
+    - Class: rviz_default_plugins/Polygon
+      Enabled: true
+      Name: Stop region
+      Color: 230; 80; 70
+      Topic:
+        Value: /navigation/stop_polygon
+    - Class: rviz_default_plugins/Polygon
+      Enabled: true
+      Name: Robot footprint
+      Color: 245; 245; 245
+      Topic:
+        Value: /local_costmap/published_footprint
+    - Class: rviz_default_plugins/Image
+      Enabled: true
+      Name: Base depth
+      Topic:
+        Value: /camera/depth/image_raw
+        Reliability Policy: Best Effort
+    - Class: rviz_default_plugins/Image
+      Enabled: false
+      Name: Gimbal RGB
+      Topic:
+        Value: /gimbal/camera/image_raw
+        Reliability Policy: Best Effort
+  Global Options:
+    Background Color: 30; 35; 43
+    Fixed Frame: odom
+    Frame Rate: 30
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Top-down
+      Scale: 140
+      X: 0.65
+      Y: 0
+    Saved: ~
+Window Geometry:
+  Width: 1120
+  Height: 760

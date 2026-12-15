@@ -7,13 +7,13 @@ from builtin_interfaces.msg import Time
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from std_msgs.msg import Header
 
-from rk_cameraman_nav2.avoidance_coordinator import AvoidanceCoordinator
+from rk_cameraman_nav2.navigation_node import LocalNavigation
 from rk_cameraman_nav2.velocity_safety import InputTimeouts, Timed, VisualReferenceLease
 
 
 def recovery_phase(phase, stamp):
     return DiagnosticArray(header=Header(stamp=Time(nanosec=stamp)), status=[
-        DiagnosticStatus(name="v20_recovery", message=phase)])
+        DiagnosticStatus(name="recovery", message=phase)])
 
 
 class FallRearmTests(unittest.TestCase):
@@ -24,7 +24,7 @@ class FallRearmTests(unittest.TestCase):
             geometry=((1., 2.),), visual_reference=VisualReferenceLease(), depth_pairs=deque([1]),
             reconcile_goal=Mock(), clear_commands=Mock(), publish_guide=Mock(), guided=True,
         )
-        AvoidanceCoordinator.receive_fall_state(coordinator, recovery_phase("balance", 100))
+        LocalNavigation.receive_fall_state(coordinator, recovery_phase("balance", 100))
         self.assertEqual(coordinator.fall_phase, "balance")
         self.assertIsNone(coordinator.path)
         self.assertIsNone(coordinator.guide_path)
@@ -33,9 +33,9 @@ class FallRearmTests(unittest.TestCase):
         coordinator.reconcile_goal.assert_called_once_with(False)
         coordinator.clear_commands.assert_called_once()
 
-        AvoidanceCoordinator.receive_fall_state(coordinator, recovery_phase("drive", 90))
+        LocalNavigation.receive_fall_state(coordinator, recovery_phase("drive", 90))
         self.assertEqual(coordinator.fall_phase, "balance")
-        AvoidanceCoordinator.receive_fall_state(coordinator, recovery_phase("drive", 150))
+        LocalNavigation.receive_fall_state(coordinator, recovery_phase("drive", 150))
         self.assertEqual(coordinator.fall_phase, "drive")
         self.assertEqual(coordinator.rearm_after, 150)
 
@@ -49,7 +49,7 @@ class FallRearmTests(unittest.TestCase):
             map_stamp=100, odom_stamp=250, odom_valid=Timed(1.), depth_pairs=deque(),
             timeout=InputTimeouts(), tf_buffer=Mock(), is_fresh_stamp=Mock(return_value=True),
         )
-        ready = AvoidanceCoordinator.ready_after_fall
+        ready = LocalNavigation.ready_after_fall
         self.assertFalse(ready(coordinator, 1.))
         self.assertFalse(ready(coordinator, 1.))
         self.assertEqual(coordinator.map_cleared_at, 110)

@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<?xml-model href="https://raw.githubusercontent.com/ros-infrastructure/rep/master/xsd/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>rk_cameraman_bringup</name>
+  <version>0.2.0</version>
+  <description>统一启动场景、视觉跟拍和局部导航。</description>
+  <maintainer email="2812701420@qq.com">QVee</maintainer>
+  <license>LicenseRef-Proprietary</license>
+
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>rk_cameraman_follow</exec_depend>
+  <exec_depend>rk_cameraman_nav2</exec_depend>
+  <exec_depend>rk_cameraman_sim_bridge</exec_depend>
+  <exec_depend>ros2bag</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

@@ -1,0 +1,8 @@
+{
+  "python": "venv/bin/python",
+  "pythonpath": "deps",
+  "frozenDir": "payload/src/adapters/vision/camp-ros/frozen",
+  "starkSource": "stark-source",
+  "yoloWeights": "weights/yolov8n.pt",
+  "starkWeights": "weights/STARKST_ep0050.pth.tar"
+}

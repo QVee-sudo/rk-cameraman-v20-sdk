@@ -3,7 +3,7 @@
 import math
 
 from rk_cameraman_nav2.motion_command import NAVIGATION_SOURCE
-from rk_cameraman_nav2.short_retreat import authorized
+from rk_cameraman_nav2.recovery import authorized
 from rk_cameraman_nav2.velocity_safety import supported_velocity
 from rk_cameraman_sim import MotionCommand, SafetyStop
 

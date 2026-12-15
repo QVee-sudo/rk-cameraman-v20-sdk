@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from rk_cameraman_nav2.local_path_guide import Grid
+from rk_cameraman_nav2.path_guidance import Grid
 from rk_cameraman_nav2.velocity_safety import braking_clearance, uses_rotation_zone
 
 

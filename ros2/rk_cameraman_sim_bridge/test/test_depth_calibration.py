@@ -10,7 +10,7 @@ import mujoco
 import numpy as np
 
 from rk_cameraman_sim_bridge.depth_projection import DepthProjection
-from rk_cameraman_sim_bridge.mujoco_bridge import MuJoCoBridge, make_world
+from rk_cameraman_sim_bridge.simulation_node import SimulationNode, make_world
 
 
 class DepthCalibrationTests(unittest.TestCase):
@@ -30,7 +30,7 @@ class DepthCalibrationTests(unittest.TestCase):
         u, v, z = 126, 31, 2.
         frame = np.full((120, 160), np.nan)
         frame[v, u] = z
-        MuJoCoBridge.publish_depth(bridge, observation, frame)
+        SimulationNode.publish_depth(bridge, observation, frame)
         info = bridge.camera_info.publish.call_args.args[0]
         image = bridge.image_pub.publish.call_args.args[0]
         self.assertEqual((image.width, image.height, image.encoding), (160, 120, "32FC1"))
