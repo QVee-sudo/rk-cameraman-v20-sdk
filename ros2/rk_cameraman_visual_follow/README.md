@@ -47,13 +47,13 @@ python scripts/prepare_visual_tracker.py /path/to/v20-tracker
 
 路径和绝对正速度上限分别使用 ROS 2 消息，并携带相同源图像时戳。协调器将匹配的限速下发给 DWB，并拦截越限输出。小偏差仍通过前向弧线修正。目标在侧面且云台接近偏航限位时，视觉发出同一位置、两个不同朝向的参考，DWB 只采样原地偏航。转向扫过的足迹仍检查局部代价地图。丢失目标时发送空路径，最终速度由安全监督器发布。 [视速租约、时效和停车说明](../rk_cameraman_nav2/README.md#轨迹契约)
 
-在加载共用环境后启动同一时钟下的联合 Demo。
+在加载共用环境后启动同一时钟下的联合 Demo。`viewer:=true` 在一个窗口显示三维仿真、云台 RGB 和局部代价地图。[窗口操作与图例](../rk_cameraman_sim_bridge/README.md#三视图窗口)
 
 ```bash
 export ROS_DOMAIN_ID=79 ROS_LOCALHOST_ONLY=1
 ros2 launch rk_cameraman_visual_follow visual_follow.launch.py \
   model:=/path/to/yolov6n.onnx tracker_root:=/path/to/v20-tracker \
-  viewer:=true rviz:=true rviz_software:=true output_dir:=/tmp/v20-follow-new
+  viewer:=true output_dir:=/tmp/v20-follow-new
 ```
 
 默认开放场景使用脚本人物。自定义人物路线可传入 `person_route:=/path/to/route.json`，格式为按仿真时间严格递增的 `[秒, X 米, Y 米]` 列表，首点时刻为 0。开阔场景只替换房间布置，使用同一机器人和双相机。关闭 `viewer` 和 `rviz` 可无窗口运行，沿用相同感知和控制。使用独立显示资源运行图形界面，以 `rviz_software:=true` 切换 RViz 的软件 OpenGL；MuJoCo 保持 EGL。

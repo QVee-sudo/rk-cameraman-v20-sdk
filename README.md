@@ -4,6 +4,23 @@
 
 [版本更新与升级说明](CHANGELOG.md)
 
+## 三视图联调
+
+左侧看 **MuJoCo 三维仿真**，右上看 **云台 RGB**，右下看 **Nav2 局部代价地图**。三维场景和地图用同一组颜色标出上游参考、局部引导和 DWB 轨迹，无需另开 RViz。
+
+![罗马庭院实跑，左侧为人车和规划轨迹，右侧为云台画面与局部代价地图](docs/images/simulation-viewer.png)
+
+**先看场景。** 按[安装说明](docs/sdk.md#安装与运行)准备工作站并执行 `./scripts/setup.sh`。在仓库根目录运行以下命令即可打开自带房间，无需视觉模型。
+
+```bash
+source /opt/ros/humble/setup.bash
+source .venv/bin/activate
+source install/local_setup.bash
+ros2 launch rk_cameraman_sim_bridge simulation_launch.py scene:=follow-room viewer:=true
+```
+
+**再跑跟随。** 单独启动仿真时，底盘等待上游轨迹。上图来自[罗马庭院与人物遥控](maps/mujoco/courtyard/README.md#接入-ros-2)接入外部跟拍应用的实跑。也可以按[内置视觉示例](ros2/rk_cameraman_visual_follow/README.md#跟随与导航)准备模型并启动跟随。[窗口操作与图例](ros2/rk_cameraman_sim_bridge/README.md#三视图窗口)
+
 ## 当前架构
 
 ```mermaid
@@ -35,7 +52,7 @@ rk-cameraman-v20-sdk/
 │   ├── rk_cameraman_interfaces/  同一消息携带速度目标和安全裁决
 │   ├── rk_cameraman_dwb_critics/  DWB 采样与轨迹评分插件
 │   ├── rk_cameraman_nav2/       参考路径、局部导航与速度裁决
-│   ├── rk_cameraman_sim_bridge/ 仿真时钟、传感器和综合启动
+│   ├── rk_cameraman_sim_bridge/ 仿真时钟、传感器、三视图与综合启动
 │   └── rk_cameraman_visual_follow/  可替换的二维视觉跟随参考
 ├── hil/                        板端打包、连接配置与接入说明
 ├── scripts/setup.sh            工作站统一安装入口

@@ -11,7 +11,9 @@ v20-sim --world /tmp/v20-courtyard.xml
 
 ## 接入 ROS 2
 
-加载工程的 ROS 2 工作区后，在第一个终端启动庭院和导航。此处使用 `follow-room` 保留自定义场地。仿真桥接会添加机身固定深度相机，单独打开 XML 时只有云台 RGB 镜头。
+加载工程的 ROS 2 工作区后，在第一个终端启动庭院和导航。`viewer:=true` 同屏显示三维场景、云台画面和局部代价地图，无需另开 RViz。[窗口操作与图例](../../../ros2/rk_cameraman_sim_bridge/README.md#三视图窗口)
+
+此处使用 `follow-room` 保留自定义场地。仿真桥接会添加机身固定深度相机，单独打开 XML 时只有云台 RGB 镜头。
 
 ```bash
 export ROS_DOMAIN_ID=79 ROS_LOCALHOST_ONLY=1
