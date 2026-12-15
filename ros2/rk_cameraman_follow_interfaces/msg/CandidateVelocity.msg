@@ -1,0 +1,9 @@
+std_msgs/Header header
+RunContext context
+uint64 sequence
+string request_id
+builtin_interfaces/Time reference_stamp
+uint64 issued_steady_ns
+bool goal_active
+float64 linear_m_s
+float64 angular_rad_s

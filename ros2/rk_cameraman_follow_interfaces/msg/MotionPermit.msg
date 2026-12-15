@@ -1,0 +1,12 @@
+std_msgs/Header header
+RunContext context
+uint64 command_sequence
+bool has_reference
+MotionReference reference
+string reference_hash
+builtin_interfaces/Time expires_stamp
+uint64 issued_steady_ns
+uint64 expires_steady_ns
+float64 linear_m_s
+float64 angular_rad_s
+string reason
