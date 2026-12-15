@@ -16,7 +16,7 @@ public:
     const auto node = node_.lock();
     max_speed_ = node->get_parameter(dwb_plugin_name_ + ".max_vel_x").as_double();
     subscription_ = node->create_subscription<nav2_msgs::msg::SpeedLimit>(
-      "/avoidance/controller_speed_limit", 1,
+      "navigation/controller_speed_limit", 1,
       [this](const nav2_msgs::msg::SpeedLimit::SharedPtr limit) {
         const std::lock_guard<std::mutex> lock(mutex_);
         limit_ = *limit;

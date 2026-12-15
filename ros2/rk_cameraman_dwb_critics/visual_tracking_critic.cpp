@@ -2,19 +2,19 @@
 #include "visual_penalty.hpp"
 #include "dwb_core/trajectory_critic.hpp"
 #include "pluginlib/class_list_macros.hpp"
-#include "rk_cameraman_dwb_critics/msg/visual_bearing.hpp"
+#include "rk_cameraman_interfaces/msg/visual_bearing.hpp"
 
 namespace rk_cameraman_dwb_critics
 {
 class VisualTrackingCritic : public dwb_core::TrajectoryCritic
 {
-  using Observation = msg::VisualBearing;
+  using Observation = rk_cameraman_interfaces::msg::VisualBearing;
 
 public:
   void onInit() override
   {
     const auto node = node_.lock();
-    sub_ = node->create_subscription<Observation>("/visual_follow/bearing", 1,
+    sub_ = node->create_subscription<Observation>("follow/bearing", 1,
       [this](Observation::ConstSharedPtr obs) {
         const std::lock_guard<std::mutex> guard(mutex_);
         last_ = obs;
