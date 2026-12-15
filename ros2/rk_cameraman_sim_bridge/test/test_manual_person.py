@@ -25,6 +25,10 @@ class ManualPersonTests(unittest.TestCase):
             )
             ET.SubElement(tree.find("worldbody"), "geom", name="decorative_trail", type="box", group="5",
                           pos="0 0 0", size="20 20 .001", contype="0", conaffinity="0")
+            ET.SubElement(tree.find("worldbody"), "geom", name="canopy", type="box", group="5",
+                          pos="1 3 2.3", size=".5 .5 .6")
+            ET.SubElement(tree.find("worldbody"), "geom", name="low_branch", type="box", group="5",
+                          pos="3 3 2.2", size=".5 .5 .6")
             tree.write(path)
             cls.model = mujoco.MjModel.from_xml_path(str(path))
 
@@ -32,6 +36,10 @@ class ManualPersonTests(unittest.TestCase):
         self.data = mujoco.MjData(self.model)
         self.person = ManualPerson(self.model, self.data)
         self.person.update(0.)
+
+    def test_can_walk_under_canopy_but_not_through_low_branch(self):
+        self.assertFalse(self.person._blocked((0., 3.), (2., 3.)))
+        self.assertTrue(self.person._blocked((2., 3.), (4., 3.)))
 
     def command(self, x, y=0.):
         command = Twist()

@@ -22,11 +22,16 @@ class ManualPerson(Person):
         radius = model.geom_size[self.capsule, 0]
         ground = model.geom("ground")
         self.floor = tuple(zip(ground.pos[:2], ground.size[:2] - radius))
+        # 只投影与人物胶囊有高度交叠的物体。高处树冠、屋檐不能封住脚下通道。
+        capsule_top = (model.body("follow_person").pos[2] + model.geom_pos[self.capsule, 2]
+                       + model.geom_size[self.capsule, 1] + radius)
         self.obstacles = []
         for index in range(model.ngeom):
             if (model.geom_group[index] != ROOM_GROUP or model.geom_bodyid[index] != 0
                     or model.geom_type[index] != mujoco.mjtGeom.mjGEOM_BOX
                     or not (model.geom_contype[index] or model.geom_conaffinity[index])):
+                continue
+            if model.geom_pos[index, 2] - model.geom_size[index, 2] >= capsule_top:
                 continue
             x, y = model.geom_pos[index, :2]
             half_x, half_y = model.geom_size[index, :2] + radius

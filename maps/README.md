@@ -9,6 +9,7 @@
 | L2 视线遮挡 | [l2-sight.usda](isaac/l2-sight.usda) | [l2-sight.xml](mujoco/l2-sight.xml)，遮挡板及立柱 |
 | L3 多人物 | [l3.usda](isaac/l3.usda) | [l3.xml](mujoco/l3.xml)，静态运动场 |
 | Camp-V2 营地 | [camp-v2.usda](isaac/camp-v2.usda) | 原场景无物理碰撞定义，当前用于 Isaac 视觉场景 |
+| 罗马庭院 | 无 | [生成庭院 MJCF](mujoco/courtyard/README.md)，实拍高斯场景烘焙、花池和 1.20 m 通道 |
 
 ## 打开场景
 
@@ -36,6 +37,8 @@ F2 人物验收使用 `visual_follow.launch.py scene:=follow-sight`。该入口�
 
 ## 资产来源
 
-场景来自 `isaac-L1`、`isaac-L2-path`、`isaac-L2-sight`、`isaac-L3` 与 `isaac-Camp-V2` 的 1.0.0 资产包。L1–L3 的公共依赖只保留一份。两个人物行走层由文本 USDA 转为二进制 USDC，并核对了写入前后的 USD 属性与时间采样。作者提供的 GLB 源文件位于 `isaac/sources/`。
+罗马庭院使用 David Fletcher 的 [Capitoline Museum Courtyard](https://superspl.at/scene/5ab604fa)，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可烘焙并重新布置场景。
+
+其余场景来自 `isaac-L1`、`isaac-L2-path`、`isaac-L2-sight`、`isaac-L3` 与 `isaac-Camp-V2` 的 1.0.0 资产包。L1–L3 的公共依赖只保留一份。两个人物行走层由文本 USDA 转为二进制 USDC，并核对了写入前后的 USD 属性与时间采样。作者提供的 GLB 源文件位于 `isaac/sources/`。
 
 L1–L3 保留 CesiumMan 的 CC BY 4.0 署名、修改记录和 Cesium 标识说明，以及 Poly Haven 地面材质的 CC0 说明。Camp-V2 保留人物、家具与植被的 CC0 许可和来源。 [基础场景许可](isaac/licenses/basic/) · [营地场景许可](isaac/licenses/camp-v2/)
