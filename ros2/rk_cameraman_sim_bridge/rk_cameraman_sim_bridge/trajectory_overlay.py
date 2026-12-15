@@ -54,13 +54,13 @@ class TrajectoryOverlay:
             if np.isfinite(xy).all():
                 if len(xy) > MAX_DRAW_POINTS:
                     xy = xy[np.linspace(0, len(xy)-1, MAX_DRAW_POINTS, dtype=int)]
-                world_xy = xy @ self.world_from_odom.T + self.origin
-                points = np.column_stack((world_xy, np.full(len(xy), style.height_m)))
+                points = xy
                 q = path.poses[-1].pose.orientation
-                end_yaw = math.atan2(2*(q.w*q.z + q.x*q.y), 1-2*(q.y*q.y + q.z*q.z)) + self.yaw_offset
+                end_yaw = math.atan2(2*(q.w*q.z + q.x*q.y), 1-2*(q.y*q.y + q.z*q.z))
         self.paths[style] = time_s, points, end_yaw
 
-    def draw(self, scene, now_s):
+    def visible(self, now_s):
+        """两种视图共用 odom 路径和过期判定，仅在三维绘制时转换为世界坐标。"""
         if now_s < self.last_draw_s:
             self.paths.clear()
         self.last_draw_s = now_s
@@ -71,6 +71,13 @@ class TrajectoryOverlay:
             time_s, points, yaw = sample
             if points is None or not -1e-6 <= now_s-time_s <= style.ttl_s:
                 continue
+            yield style, points, yaw
+
+    def draw(self, scene, now_s):
+        for style, xy, yaw in self.visible(now_s):
+            world_xy = xy @ self.world_from_odom.T + self.origin
+            points = np.column_stack((world_xy, np.full(len(xy), style.height_m)))
+            yaw += self.yaw_offset
             moving = np.linalg.norm(np.diff(points, axis=0), axis=1) > .005
             color = np.asarray((*style.color, 1.), dtype=np.float32)
             if moving.any():
@@ -91,3 +98,19 @@ def connect(scene, geom_type, width, color, start, end):
     mujoco.mjv_initGeom(geom, geom_type, np.zeros(3), start, np.eye(3).ravel(), color)
     mujoco.mjv_connector(geom, geom_type, width, start, end)
     scene.ngeom += 1
+
+
+def draw_person_command(scene, person, offset=0):
+    # 只写观察窗口叠加场景，箭头随人物移动且由世界坐标指令定向。
+    x, y = person.command_velocity
+    speed = math.hypot(x, y)
+    scene.ngeom = offset
+    if speed > 0. and offset < scene.maxgeom:
+        geom = scene.geoms[offset]
+        scene.ngeom += 1
+        arrow = mujoco.mjtGeom.mjGEOM_ARROW
+        start = np.array((person.x, person.y, 1.95))
+        end = start + np.array((x, y, 0.))*(.90/speed)
+        color = np.array((.08, .85, 1., 1.), dtype=np.float32)
+        mujoco.mjv_initGeom(geom, arrow, np.zeros(3), start, np.eye(3).ravel(), color)
+        mujoco.mjv_connector(geom, arrow, .045, start, end)

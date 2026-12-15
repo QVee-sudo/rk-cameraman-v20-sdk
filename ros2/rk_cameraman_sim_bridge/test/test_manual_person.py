@@ -10,7 +10,8 @@ import mujoco
 import numpy as np
 
 from rk_cameraman_sim_bridge.manual_person import ManualPerson
-from rk_cameraman_sim_bridge.mujoco_bridge import draw_person_command, make_world
+from rk_cameraman_sim_bridge.mujoco_bridge import make_world
+from rk_cameraman_sim_bridge.trajectory_overlay import draw_person_command
 
 
 class ManualPersonTests(unittest.TestCase):

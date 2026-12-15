@@ -31,14 +31,12 @@ from trajectory_msgs.msg import JointTrajectory
 
 from rk_cameraman_sim import MotionCommand, Simulation
 from rk_cameraman_sim.camera import CAMERA_HZ as VISUAL_HZ
-from rk_cameraman_sim.control.motion import heading_frame
 from rk_cameraman_sim.worlds import ASSETS, geom_options, world_path
 from .depth_projection import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, DEPTH_HZ, HEIGHT,
                                WIDTH, DepthProjection, depth_intrinsics, point_cloud, stamp, transform)
 from .manual_person import ManualPerson
 from rk_cameraman_nav2.motion_command import MOTION_COMMAND_TOPIC
 from .motion_command import NavigationCommandInput
-from .trajectory_overlay import TrajectoryOverlay
 from rk_cameraman_nav2.velocity_safety import InputTimeouts, PACE_LIMITS, command_limits, supported_velocity
 
 GIMBAL_FRAME = "gimbal_rgb_optical"
@@ -394,6 +392,7 @@ class MuJoCoBridge(Node):
             ))
         self.gimbal_image.publish(Image(header=header, height=height, width=width,
                                         encoding="rgb8", step=3*width, data=rgb.tobytes()))
+        return frame
 
     def publish_person_pose(self, time_s, person):
         if self.person_pub is not None:
@@ -416,41 +415,6 @@ def poll_inputs(bridge):
         # 每拍只接受一条新指令，停车必须先实际生效，不能被队中下一条前进指令覆盖。
         if nav.order != before:
             break
-
-
-def draw_person_command(scene, person):
-    # 只写观察窗口叠加场景，箭头随人物移动且由世界坐标指令定向。
-    x, y = person.command_velocity
-    speed = math.hypot(x, y)
-    scene.ngeom = int(speed > 0.)
-    if scene.ngeom:
-        geom = scene.geoms[0]
-        arrow = mujoco.mjtGeom.mjGEOM_ARROW
-        start = np.array((person.x, person.y, 1.95))
-        end = start + np.array((x, y, 0.))*(.90/speed)
-        color = np.array((.08, .85, 1., 1.), dtype=np.float32)
-        mujoco.mjv_initGeom(geom, arrow, np.zeros(3), start, np.eye(3).ravel(), color)
-        mujoco.mjv_connector(geom, arrow, .045, start, end)
-
-
-def open_viewer(sim):
-    from mujoco.viewer import launch_passive
-
-    backend = sim._backend
-    viewer = launch_passive(backend.model, backend.data, show_left_ui=False, show_right_ui=False)
-    with viewer.lock():
-        viewer.opt.geomgroup[:] = geom_options().geomgroup
-        viewer.opt.geomgroup[4] = 1
-        if isinstance(sim._person, ManualPerson):
-            viewer.cam.type = mujoco.mjtCamera.mjCAMERA_FREE
-            # 默认画面与遥控面板同向，W 朝上、A 朝左，仍可用鼠标旋转。
-            viewer.cam.azimuth, viewer.cam.elevation = 0., -55.
-        else:
-            viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
-            viewer.cam.trackbodyid = backend.model.body("base_link").id
-            viewer.cam.azimuth, viewer.cam.elevation = 135., -24.
-        viewer.cam.distance = 6.
-    return viewer
 
 
 def main():
@@ -516,18 +480,12 @@ def main():
             next_depth = 1 / DEPTH_HZ
             previous = MotionCommand()
             viewer = None
-            trajectories = None
             try:
                 if args.viewer:
-                    viewer = open_viewer(sim)
-                    if args.command_source == "navigation":
-                        # 只为观察窗口对齐出生位姿，轨迹和导航反馈仍使用估计里程计。
-                        initial = sim.truth().state
-                        _, world_yaw, _ = heading_frame(initial)
-                        trajectories = TrajectoryOverlay(bridge, sim.observation.odometry,
-                                                         initial.base.world_position_m[:2], world_yaw)
-                show_pose = viewer is not None or bridge.person_pub is not None
-                next_visual = 1 / VISUAL_HZ if args.gimbal_rgb or show_pose else math.inf
+                    from .simulation_viewer import SimulationViewer
+                    viewer = SimulationViewer(bridge, args.manual_person)
+                show_pose = bridge.person_pub is not None
+                next_visual = 1 / VISUAL_HZ if args.gimbal_rgb or show_pose or viewer is not None else math.inf
                 while rclpy.ok() and not stopping and (viewer is None or viewer.is_running()):
                     poll_inputs(bridge)
                     depth_frame = gimbal_frame = truth_at_capture = None
@@ -547,7 +505,7 @@ def main():
                     observation = bridge.step()
                     if sim.recovery_enabled and sim.recovery_phase == "paused" and observation.time_s <= before_s:
                         if viewer is not None:
-                            viewer.sync()
+                            viewer.present(observation, None)
                         sleep(period)
                         deadline = monotonic()
                         continue
@@ -571,27 +529,19 @@ def main():
                         capture_ms += (monotonic()-capture_started)*1e3
                     if visual_due:
                         next_visual += 1 / VISUAL_HZ
-                        if args.gimbal_rgb and bridge.gimbal_stream_enabled(observation):
-                            bridge.publish_gimbal(gimbal_frame)
+                        if not bridge.gimbal_stream_enabled(observation):
+                            gimbal_frame = None
+                        elif args.gimbal_rgb:
+                            gimbal_frame = bridge.publish_gimbal(gimbal_frame)
+                        elif viewer is not None:
+                            gimbal_frame = sim.read_rgbd()
                     if depth_due or (visual_due and show_pose):
                         # 机器人真值状态和接触数据只用于显示和评测。
                         truth = sim.truth() if truth_at_capture is None else truth_at_capture
                     if visual_due and show_pose:
                         bridge.publish_person_pose(observation.time_s, truth.person)
-                        if viewer is not None:
-                            with viewer.lock():
-                                if args.manual_person:
-                                    # 观察视角同时容纳机器人和人物，不参与导航。
-                                    rx, ry = truth.axle_world_m[:2]
-                                    px, py = truth.person.x_m, truth.person.y_m
-                                    viewer.cam.lookat[:] = ((rx+px)/2, (ry+py)/2, .85)
-                                    viewer.cam.distance = max(7.5, 2.+1.55*math.hypot(px-rx, py-ry))
-                                    draw_person_command(viewer.user_scn, sim._person)
-                                else:
-                                    viewer.user_scn.ngeom = 0
-                                if trajectories is not None and observation.odometry_valid:
-                                    trajectories.draw(viewer.user_scn, observation.time_s)
-                            viewer.sync()
+                    if visual_due and viewer is not None:
+                        viewer.present(observation, gimbal_frame)
                     if depth_due:
                         odom = observation.odometry
                         person_xy = (truth.person.x_m, truth.person.y_m) if truth.person else ("", "")
