@@ -6,10 +6,11 @@
 
 `Simulation` 是 MuJoCo 的同步仿真接口。`v20-sim` 默认启动图形界面，`--headless` 用于无窗口步进。Python 版本及依赖见 [项目配置](../setup.cfg)。有图形会话时可使用键盘界面。离屏 RGB-D 可用 `MUJOCO_GL=egl` 运行。
 
-在已配置 ROS 2 Humble 软件源的 Ubuntu 22.04 工作站安装系统依赖。ROS 2 节点和 SDK 使用同一个仓库根目录和 `.venv`。
+在已配置 ROS 2 Humble 软件源的 Ubuntu 22.04 工作站安装系统依赖。ROS 2 节点和 SDK 共用仓库根目录和 `.venv`。完整视觉跟拍还需要[团队模型包与独立推理环境](../models/README.md)。
 
 ```bash
-sudo apt install python3-venv python3-pil fonts-noto-cjk python3-colcon-common-extensions ros-humble-trajectory-msgs \
+sudo apt install build-essential python3-venv python3-pil python3-tk fonts-noto-cjk python3-colcon-common-extensions \
+  ros-humble-ros-base ros-humble-trajectory-msgs ros-humble-ros2bag ros-humble-rosbag2-storage-default-plugins \
   ros-humble-nav2-controller ros-humble-nav2-dwb-controller \
   ros-humble-nav2-collision-monitor ros-humble-nav2-lifecycle-manager
 ./scripts/setup.sh
@@ -29,15 +30,17 @@ v20-sim --headless --seconds 5
 MUJOCO_GL=egl v20-sim --world follow_room --headless --seconds 1 --rgbd
 ```
 
-键盘以 W/S 和 A/D 同时控制运动和转向，Q/E 调整腿姿，松开 W/S 平缓收回速度请求，Space 立即请求停车，按住 C 查看云台相机，R 重置，Esc 退出。默认键盘速度为 0.20 m/s，`--speed` 调整请求上限，最终受所用 World 的速度档约束。
+这里的 `v20-sim` 直接遥控机器人。完整跟拍的[人物遥控窗口](../ros2/rk_cameraman_sim_bridge/README.md#人物遥控)使用同一组按键控制人物。
+
+在 `v20-sim` 中，W/S 和 A/D 可同时控制运动和转向，Q/E 调整腿姿，松开 W/S 平缓收回速度请求，Space 立即请求停车，按住 C 查看云台相机，R 重置，Esc 退出。默认键盘速度为 0.20 m/s，`--speed` 调整请求上限，最终受所用 World 的速度档约束。
 
 ## 相机
 
 | 接口 | 图像 |
 | --- | --- |
 | Python `read_rgbd()` | 云台虚拟相机 `follow_rgbd` 的 RGB 与合成深度，适用于相机接口调试 |
-| ROS 2 `/gimbal_rgb/image` | 云台 RGB，用于上层人物感知与跟拍联调 |
-| ROS 2 `/base_depth/image` | 机身固定导航深度，用于局部代价地图和碰撞监控 |
+| ROS 2 `/gimbal/camera/image_raw` | 云台 RGB，用于上层人物感知与跟拍联调 |
+| ROS 2 `/camera/depth/image_raw` | 机身固定深度图。仿真桥投影后向局部代价地图和碰撞监控发布点云 |
 
 实机的机身深度来源为 RMSL321。ROS 2 中的固定相机已经能用于仿真避障。实机安装外参、视场和近距盲区需以传感器数据验收。
 
@@ -121,7 +124,7 @@ python -m mujoco.viewer --mjcf=src/rk_cameraman_sim/assets/robot/mjcf/rk_cameram
 
 HIL 使用 `hil/transport.py` 管理 ADB 或本机回环进程及消息收发。`hil/client.py` 在主机侧管理每拍时限、观测发布和故障暂停。`hil/wire.py` 定义消息格式，`hil/worker.py` 在板端调用共享控制运行时。
 
-通过 ROS 2 接入上层跟拍时，发布 `/avoidance/reference_path`，并订阅估计里程计、固定深度、云台 RGB 和避障状态。联调入口包含 Nav2、仿真桥、自带箱体场景和独立路径发布示例。 [ROS 2 跟拍轨迹联调](../ros2/rk_cameraman_nav2/README.md)
+完整跟拍由 `follow_planner` 发布 `/follow/reference`，`follow_bridge` 校验后将路径和速度上限交给导航。替换上游算法时，可直接向 `/navigation/reference_path` 与 `/navigation/reference_speed_limit` 发布同一时间戳的消息，使用 `reference:=external_limited`。局部导航通过 `/navigation/status` 反馈状态。详见[轨迹契约](../ros2/rk_cameraman_nav2/README.md#轨迹契约)和[庭院联调](../maps/mujoco/courtyard/README.md#接入-ros-2)。
 
 自行实现其他 ROS 2 桥时，将 `Twist.linear.x`、`Twist.angular.z` 写入 `MotionCommand`，用同步循环推进仿真时钟。二维里程计用 `odom → base_footprint` 表达，`base_in_odom` 提供换算到 `base_link` 的三维估计。CameraInfo 使用对应帧时间和光学坐标。停速、复位与超时沿用 Python 契约。
 
@@ -183,4 +186,4 @@ SDK 复跑入口覆盖安装、步进、指令超时、Reset、相机采样、�
 ## 更新记录
 
 - ROS 2 联调已接入机身固定深度和独立云台 RGB。Python `read_rgbd()` 继续提供云台虚拟 RGB-D，用于仿真相机接口调试。
-- `rk_cameraman_nav2` 使用 `ament_python` 包结构，提供 Nav2 启动配置与独立路径发布节点。
+- `rk_cameraman_bringup` 统一提供启动入口。`rk_cameraman_nav2` 提供局部导航、Nav2 配置和独立路径发布示例。

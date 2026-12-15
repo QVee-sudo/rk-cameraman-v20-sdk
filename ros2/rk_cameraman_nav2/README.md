@@ -18,7 +18,7 @@ flowchart LR
 
 ## 独立验证导航
 
-完成[工作站安装](../../docs/sdk.md#安装与运行)后，打开两个终端并加载同一个 ROS 2 环境。默认跟拍仿真使用 `ros2 launch rk_cameraman_bringup bringup.launch.py`。下面的箱体测试改用穿过箱体的固定直线作为参考，只验证局部绕行与停车。
+完成[工作站安装](../../docs/sdk.md#安装与运行)后，打开两个终端并加载同一个 ROS 2 环境。如需完整视觉跟拍，请先[配置模型](../../models/README.md)，再运行 `ros2 launch rk_cameraman_bringup bringup.launch.py`。下面的箱体测试改用穿过箱体的固定直线作为参考，只验证局部绕行与停车。
 
 **终端一**　启动仿真和导航。箱体中心位于世界坐标 X = 5.50 m，前进速度上限为 1.30 m/s。
 
@@ -44,7 +44,7 @@ ros2 run rk_cameraman_nav2 reference_path_publisher --goal-x 12
 
 视觉跟随联调可用 `scene:=follow-open` 启动带人物的 100×40 m 开阔地，`person_route:=/path/to/route.json` 指定人物路点。每项为 `[时间秒, x米, y米]`，路点时间从零开始且严格递增。用 `viewer:=true` 打开同一仿真的 MuJoCo 视图。遇到 RViz 原生 OpenGL 启动异常时，可加 `rviz_software:=true` 仅为 RViz 切换到软件绘制。
 
-将导航与仿真桥分开运行时，在同一 ROS 域使用 `ros2 launch rk_cameraman_bringup navigation.launch.py`。该入口从外部接收 `/clock`、里程计、深度点云和参考路径，并发布底盘裁决。
+将导航与仿真桥分开运行时，在同一 ROS 域使用 `ros2 launch rk_cameraman_bringup navigation.launch.py`。该入口使用 `external`，从外部接收 `/clock`、里程计及有效标志、TF、深度点云和参考路径，并发布底盘裁决。要同时接收路径与限速，请用下方的外部跟拍联调方式。
 
 ## 轨迹契约
 
@@ -58,6 +58,7 @@ ros2 run rk_cameraman_nav2 reference_path_publisher --goal-x 12
 | `/follow/bearing` | `rk_cameraman_interfaces/VisualBearing` | 可选的视线评分输入。没有新鲜观测时，该评分项返回 0 |
 | `/clock` | `rosgraph_msgs/Clock` | 仿真时间源。路径头和各点的时间戳使用该时钟 |
 | `/odom`、`/tf` | `nav_msgs/Odometry`、`tf2_msgs/TFMessage` | 传感器估计状态，坐标链为 `odom → base_footprint → base_link` |
+| `/navigation/odometry_valid` | `std_msgs/Bool` | 仿真桥发布里程计是否有效，恢复期间暂停按旧参考行驶 |
 | `/camera/depth/image_raw`、`/camera/depth/camera_info` | `sensor_msgs/Image`、`sensor_msgs/CameraInfo` | 机身固定深度，默认 160×120、10 Hz，编码 `32FC1`，单位为米，无效值为 NaN |
 | `/gimbal/camera/image_raw`、`/gimbal/camera/camera_info` | `sensor_msgs/Image`、`sensor_msgs/CameraInfo` | 跟拍场景的 320×240、15 Hz 云台 RGB 与内参。图像编码 `rgb8`。以同帧时间戳查询 `base_link → gimbal_rgb_optical` |
 | `/gimbal/joint_states` | `sensor_msgs/JointState` | 跟拍场景的云台编码器，使用 RGB 时戳，单位 rad 和 rad/s |
@@ -71,12 +72,18 @@ ros2 run rk_cameraman_nav2 reference_path_publisher --goal-x 12
 | `/navigation/motion_command` | `rk_cameraman_interfaces/MotionCommand` | 发给底盘的最终裁决。线速度 m/s、角速度 rad/s，附仿真时戳、发布顺序、来源、有效性、停车等级及原因 |
 | `/cmd_vel` | `geometry_msgs/Twist` | 最终速度的兼容输出，供录包和上层订阅反馈 |
 
-上游提供路径和限速时，根据谁负责局部绕行选择入口。
+完整跟拍中，`follow_planner` 向 `/follow/reference` 发布 [MotionReference](../rk_cameraman_follow_interfaces/msg/MotionReference.msg)。`follow_bridge` 检查会话、序号和时效，再将路径与限速转给导航。
+
+撤销参考后，`follow_bridge` 根据里程计确认停稳，并在 `/follow/execution_feedback` 发送 `STOPPED`。连续的速度指令和裁决原因分别查看 `/cmd_vel` 与 `/navigation/status`。
+
+替换上游时，在 `simulation.launch.py` 选择输入形式，并保证路径只有一个发布者。
+
+- `reference:=external` 只接收路径。上方的箱体示例使用这个入口。
 
 - `reference:=external_limited` 接收外部参考，导航使用滚动代价地图生成局部引导，再交给 DWB。适合[庭院外部跟随联调](../../maps/mujoco/courtyard/README.md)。
 - `reference:=visual` 接收视觉规划器已选好的局部路径。局部导航节点校验滚动地图时效后原样提交路径。
 
-以上两种入口都要求上游向 `/navigation/reference_path` 发布路径，同时向 `/navigation/reference_speed_limit` 发布 `nav2_msgs/SpeedLimit`。两条消息共用同一个递增的 `odom` 头部时戳，限速为正值 m/s，`percentage=false`。失锁、地图过期或规划无解时发送空路径请求停车。缺少同拍限速、限速失效或超时也进入停止状态。
+`external_limited` 和 `visual` 都要求上游向 `/navigation/reference_path` 发布路径，同时向 `/navigation/reference_speed_limit` 发布 `nav2_msgs/SpeedLimit`。两条消息共用同一个递增的 `odom` 头部时戳，限速为正值 m/s，`percentage=false`。失锁、地图过期或规划无解时发送空路径请求停车。缺少同拍限速、限速失效或超时也进入停止状态。
 
 启用仿真人物遥控和导航时，机身倾角超过 20° 会触发平衡恢复。可订阅 `/simulation/recovery_state` 区分 `balance` 和实际起身阶段。进入轻微失衡接管时，底盘忽略旧指令，云台保持接管时的编码器角度，RGB 和云台关节状态继续发布。此时里程计无效，深度暂停，图像仅作观察。估计倾角超过 35°、转入起身或恢复失败时取消视角保持。重新进入 `drive` 后需等待有效里程计、观测和新路径。上层应先重新确认目标再发运动请求。
 

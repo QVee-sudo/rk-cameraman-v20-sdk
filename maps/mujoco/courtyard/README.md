@@ -11,23 +11,29 @@ v20-sim --world /tmp/v20-courtyard.xml
 
 ## 接入 ROS 2
 
-加载工程的 ROS 2 工作区后，在第一个终端启动庭院和导航。`viewer:=true` 同屏显示三维场景、云台画面和局部代价地图，无需另开 RViz。[窗口操作与图例](../../../ros2/rk_cameraman_sim_bridge/README.md#三视图窗口)
+加载[工作站环境](../../../docs/sdk.md#安装与运行)并[配置模型](../../../models/README.md)后，运行完整跟拍。启动器会生成庭院 XML，无需手动运行 `build.py`。仿真桥会添加机身固定深度相机。
 
-此处使用 `follow-room` 保留自定义场地。仿真桥接会添加机身固定深度相机，单独打开 XML 时只有云台 RGB 镜头。
+```bash
+ros2 launch rk_cameraman_bringup bringup.launch.py world:=courtyard
+```
+
+点击人物遥控窗口后，用 W 向前走，A 和 D 横移。三维场景、云台 RGB 和局部代价地图同窗显示。[窗口操作与图例](../../../ros2/rk_cameraman_sim_bridge/README.md#三视图窗口)
+
+## 接入外部跟拍轨迹
+
+如需替换整套上游算法，先退出完整跟拍。第一个终端启动仿真和局部导航，第二个终端启动人物遥控。两个终端及外部跟拍算法需要使用同一 ROS 域并加载相同的工作区。
 
 ```bash
 export ROS_DOMAIN_ID=79 ROS_LOCALHOST_ONLY=1
-ros2 launch rk_cameraman_sim_bridge simulation_launch.py scene:=follow-room world:=/tmp/v20-courtyard.xml manual_person:=true reference:=external_limited max_speed:=3.0 max_yaw:=1.2 viewer:=true
+ros2 launch rk_cameraman_bringup simulation.launch.py scene:=follow-room world:=courtyard manual_person:=true reference:=external_limited max_speed:=3.0 max_yaw:=1.2 viewer:=true
 ```
-
-在加载了相同工作区的第二个终端启动人物遥控。用 W 向前走，A 和 D 横移。
 
 ```bash
 export ROS_DOMAIN_ID=79 ROS_LOCALHOST_ONLY=1
-ros2 run rk_cameraman_visual_follow person_teleop --speed 1.0
+ros2 run rk_cameraman_sim_bridge person_teleop --speed 1.0
 ```
 
-这两个入口只提供场景、人物和导航。机器人会等待上层在 `/avoidance/reference_path` 与 `/avoidance/reference_speed_limit` 发布相同时间戳的路径和速度上限。外部视觉模型及其跟随节点需另行启动。详见[导航接口](../../../ros2/rk_cameraman_nav2/README.md)。
+机器人会等待外部跟拍算法在 `/navigation/reference_path` 与 `/navigation/reference_speed_limit` 发布同一时间戳的路径与速度上限。详见[导航接口](../../../ros2/rk_cameraman_nav2/README.md#轨迹契约)。
 
 ## 来源及改动
 

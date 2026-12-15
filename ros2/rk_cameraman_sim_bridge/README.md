@@ -4,7 +4,7 @@
 
 ## 在工作站启动
 
-按[安装说明](../../docs/sdk.md#安装与运行)准备环境，在仓库根目录运行完整跟拍。
+按[安装说明](../../docs/sdk.md#安装与运行)准备环境并[配置跟拍模型](../../models/README.md)，在仓库根目录运行完整跟拍。
 
 ```bash
 source /opt/ros/humble/setup.bash
@@ -13,23 +13,25 @@ source install/local_setup.bash
 ros2 launch rk_cameraman_bringup bringup.launch.py
 ```
 
-单独检查场景和传感器可用 `ros2 launch rk_cameraman_bringup simulation.launch.py`。没有跟拍应用或其他路径来源时，机器人等待运动指令。
+只看场景和传感器可运行 `ros2 launch rk_cameraman_bringup simulation.launch.py scene:=follow-room viewer:=true`。该入口使用跟拍房间，不加载模型。机器人等待外部参考路径。
 
 ## 三视图窗口
 
 | 位置 | 内容 | 操作与图例 |
 | --- | --- | --- |
 | 左侧 | MuJoCo 三维场景 | 左键拖动旋转、右键拖动平移、滚轮缩放。Home 恢复视角，Esc 关闭仿真窗口 |
-| 右上 | 云台原始 RGB，320 × 240，15 Hz | 与跟拍算法收到的图像同帧。人物遥控面板另行显示检测结果 |
+| 右上 | 云台原始 RGB，320 × 240，15 Hz | 跟拍算法按 10 Hz 取帧。人物遥控面板另行显示跟踪结果 |
 | 右下 | Nav2 局部代价地图 | `odom` 坐标系中 +X 向上、+Y 向左。绿色箭头为机器人估计位姿，蓝灰为未知，浅色为空闲，橙色为膨胀代价，红色为障碍 |
 
-三维场景和地图中，青色为上游参考 `/navigation/reference_path`，橙色为局部引导 `/navigation/local_path`，粉色为 DWB 预测 `/local_plan`。实际下发速度和停车原因见 `/navigation/motion_command`。
+三维场景和地图中，青色为上游参考 `/navigation/reference_path`，橙色为局部引导 `/navigation/local_path`，粉色为 DWB 候选轨迹 `/local_plan`。经导航裁决后的轨迹见 `/navigation/selected_trajectory`，实际下发速度和停车原因见 `/navigation/motion_command`。
 
 参考和引导超过 0.60 s、DWB 预测超过 0.25 s 后隐藏。地图超过 0.60 s 或里程计无效时显示等待提示，时间均按仿真时钟计算。自定义场景缺少云台相机时，右上角也会提示等待。[三视图截图](../../docs/images/simulation-viewer.png)
 
 ## 人物遥控
 
-点击人物面板后按住 WASD 或方向键移动，可同时按两个方向键。空格停车，方括号调速，M 发送 `/simulation/marker`。跟随距离按钮读写 `follow_planner` 的 `follow_distance_m`，下限由跟拍节点提供。该数值用于设定期望的构图尺度。
+点击人物面板后按住 WASD 或方向键移动，可同时按两个方向键。松键或按空格让人物停下，方括号每次调速 0.1 m/s，M 发送 `/simulation/marker`。跟随距离按钮读写 `follow_planner` 的 `follow_distance_m`，下限由跟拍节点提供。该数值用于设定期望的构图尺度。
+
+需要保留标记和传感器数据时，给完整跟拍命令加上 `record:=true`。默认会话保存在 `~/.ros/rk_cameraman/<会话编号>/`，其中 `rosbag/` 为录包目录。关闭人物遥控窗口后等待终端返回。
 
 ## 接口与源码
 

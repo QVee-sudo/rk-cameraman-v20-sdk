@@ -4,11 +4,12 @@
 
 | 场景 | Isaac Sim | MuJoCo |
 | --- | --- | --- |
-| L1 空旷运动场 | [l1.usda](isaac/l1.usda) | [l1.xml](mujoco/l1.xml)，平地物理测试 |
-| L2 路径障碍 | [l2-path.usda](isaac/l2-path.usda) | [l2-path.xml](mujoco/l2-path.xml)，路径挡块及立柱 |
-| L2 视线遮挡 | [l2-sight.usda](isaac/l2-sight.usda) | [l2-sight.xml](mujoco/l2-sight.xml)，遮挡板及立柱 |
-| L3 多人物 | [l3.usda](isaac/l3.usda) | [l3.xml](mujoco/l3.xml)，静态运动场 |
+| L1 空旷运动场 | [l1.usda](isaac/l1.usda) | [l1.xml](mujoco/test_track/l1.xml)，平地物理测试 |
+| L2 路径障碍 | [l2-path.usda](isaac/l2-path.usda) | [l2-path.xml](mujoco/test_track/l2-path.xml)，路径挡块及立柱 |
+| L2 视线遮挡 | [l2-sight.usda](isaac/l2-sight.usda) | [l2-sight.xml](mujoco/test_track/l2-sight.xml)，遮挡板及立柱 |
+| L3 多人物 | [l3.usda](isaac/l3.usda) | [l3.xml](mujoco/test_track/l3.xml)，静态运动场 |
 | Camp-V2 营地 | [camp-v2.usda](isaac/camp-v2.usda) | 原场景无物理碰撞定义，当前用于 Isaac 视觉场景 |
+| 湖滨公园 | 无 | [默认与密集障碍两种布局](mujoco/big_spring_park/README.md)，人物遥控与视觉跟拍 |
 | 罗马庭院 | 无 | [生成庭院 MJCF](mujoco/courtyard/README.md)，实拍高斯场景烘焙、花池和 1.20 m 通道 |
 
 ## 打开场景
@@ -18,16 +19,31 @@ Isaac Sim 可直接打开表里的 `.usda`。机器人资产位于 [`assets/robo
 MuJoCo 在仓库根目录通过 SDK 启动，例如加载 L2 路径障碍场。
 
 ```bash
-v20-sim --world maps/mujoco/l2-path.xml
+v20-sim --world maps/mujoco/test_track/l2-path.xml
 ```
 
 ROS 2 工作区已构建和加载时，可用同一张地图启动。`scene:=flat` 使用地图自带的布置，避免叠加联调入口的默认箱体。
 
 ```bash
-ros2 launch rk_cameraman_nav2 simulation_launch.py scene:=flat world:=maps/mujoco/l2-path.xml
+ros2 launch rk_cameraman_bringup simulation.launch.py scene:=flat world:=maps/mujoco/test_track/l2-path.xml viewer:=true
 ```
 
-F2 人物验收使用 `visual_follow.launch.py scene:=follow-sight`。该入口复用 L2 的遮挡板和立柱，与跟拍用的 V20、双相机和 Rocketbox 人物组装。场景组整体绕竖直轴转 90°，再平移至机器人前方侧边，起步中线保持可通行。遮挡板和立柱继续参与深度渲染和碰撞检查。 [人物遥控验收](../ros2/rk_cameraman_visual_follow/README.md#人物遥控验收)
+上面的入口等待外部路径。只验证导航可使用[固定路径示例](../ros2/rk_cameraman_nav2/README.md#独立验证导航)。
+
+## 完整跟拍场景
+
+[配置模型](../models/README.md)后选择一条命令。每次启动都会打开[三视图与人物遥控窗口](../ros2/rk_cameraman_sim_bridge/README.md#三视图窗口)。
+
+```bash
+# 默认湖滨公园
+ros2 launch rk_cameraman_bringup bringup.launch.py
+# 湖滨公园，增加静态障碍物
+ros2 launch rk_cameraman_bringup bringup.launch.py world:=big_spring_park_dense
+# 罗马庭院，自动生成场景
+ros2 launch rk_cameraman_bringup bringup.launch.py world:=courtyard
+```
+
+若需复查 L2 遮挡板和立柱，在 `simulation.launch.py` 使用 `scene:=follow-sight`。这个独立仿真入口将遮挡组绕竖直轴转 90° 后平移到机器人前方侧边，保留起步通道、深度渲染和碰撞检查，跟拍算法需另行接入。
 
 ## 对齐范围
 
@@ -36,6 +52,8 @@ F2 人物验收使用 `visual_follow.launch.py scene:=follow-sight`。该入口�
 - 在工作站验证了五个 USD 入口能组成完整场景并解析资源路径。Isaac Sim 图形和 PhysX 运行待验证。
 
 ## 资产来源
+
+湖滨公园使用 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 的数据，详见[数据来源与 ODbL 许可](mujoco/big_spring_park/README.md)。
 
 罗马庭院使用 David Fletcher 的 [Capitoline Museum Courtyard](https://superspl.at/scene/5ab604fa)，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可烘焙并重新布置场景。
 
