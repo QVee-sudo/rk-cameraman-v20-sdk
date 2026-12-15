@@ -36,6 +36,7 @@ from tf2_ros import Buffer, TransformListener
 from .local_path_guide import Grid, local_guide
 from .motion_command import MOTION_COMMAND_TOPIC, navigation_command
 from .velocity_safety import (CONTROLLER_SPEED_TOPIC, ROTATION_FILTER_TOPIC,
+                             PASSAGE_FILTER_TOPIC, PASSAGE_SPEED_M_S, passage_monitor_allowed,
                              ClearanceStopRelease, InputTimeouts, PACE_LIMITS, State, Timed,
                              VisualReferenceLease, braking_clearance, command_limits,
                              corridor_guide_clearance_m, filter_velocity, obstacle_lookahead_m, planning_speed_cap,
@@ -189,6 +190,7 @@ class AvoidanceCoordinator(Node):
         self.odom_valid = Timed()
         self.reference = Timed()
         self.filtered = Timed()
+        self.passage_filtered = Timed(), (0., 0.)
         self.rotation_filtered = Timed(), (0., 0.)
         self.raw = Timed()
         self.depth_stamp = self.obstacles_stamp = self.odom_stamp = self.reference_stamp = 0
@@ -244,6 +246,7 @@ class AvoidanceCoordinator(Node):
             self.create_subscription(SpeedLimit, "/avoidance/reference_speed_limit", self.receive_speed_limit, 1)
         self.create_subscription(Twist, "/avoidance/cmd_vel_raw", self.receive_raw, 1)
         self.create_subscription(Twist, "/avoidance/cmd_vel_filtered", self.receive_filtered, 1)
+        self.create_subscription(Twist, PASSAGE_FILTER_TOPIC, lambda msg: self.receive_filtered(msg, passage=True), 1)
         self.create_subscription(Twist, ROTATION_FILTER_TOPIC, lambda msg: self.receive_filtered(msg, rotation=True), 1)
         self.create_subscription(RosPath, "/local_plan", self.receive_selected, 1)
         self.create_subscription(LocalPlanEvaluation, "/evaluation", self.receive_evaluation, 2)
@@ -393,10 +396,12 @@ class AvoidanceCoordinator(Node):
         self.raw_velocity = velocity_pair(msg)
         self.raw = Timed(monotonic(), supported_velocity(self.raw_velocity, self.velocity_limits))
 
-    def receive_filtered(self, msg, *, rotation=False):
+    def receive_filtered(self, msg, *, rotation=False, passage=False):
         velocity = velocity_pair(msg)
         sample = Timed(monotonic(), supported_velocity(velocity, self.velocity_limits))
-        if rotation:
+        if passage:
+            self.passage_filtered = sample, velocity
+        elif rotation:
             self.rotation_filtered = sample, velocity
         else:
             self.filtered, self.filtered_velocity = sample, velocity
@@ -503,6 +508,7 @@ class AvoidanceCoordinator(Node):
     def clear_commands(self):
         self.raw = Timed()
         self.filtered = Timed()
+        self.passage_filtered = Timed(), (0., 0.)
         self.rotation_filtered = Timed(), (0., 0.)
         self.raw_velocity = self.filtered_velocity = (0., 0.)
         self.selected = None
@@ -663,7 +669,8 @@ class AvoidanceCoordinator(Node):
             self.guide_path = None
             self.detour_guide = None
         else:
-            if not self.detour_side and status not in ("CLEARANCE_EXIT", "REFERENCE_TRIMMED"):
+            # 窄道中的轻微横移用于居中，不给下一个障碍预设绕行方向。
+            if not self.detour_side and status not in ("CLEARANCE_EXIT", "REFERENCE_TRIMMED", "PASSAGE"):
                 move, deviation = points[-1]-points[0], detour[len(detour)//3]-detour[0]
                 self.detour_side = math.copysign(1., move[0]*deviation[1]-move[1]*deviation[0])
             header = Header(stamp=self.clock.clock, frame_id="odom")
@@ -825,6 +832,8 @@ class AvoidanceCoordinator(Node):
                         and self.update_recovery(now, cap)):
                     clearance, cap, stop_distance, dynamic_reason = self.dynamic_clearance(now)
             guide_cap = .30 if self.guide_status == "CLEARANCE_EXIT" else limits[0]
+            if self.guide_status == "PASSAGE":
+                guide_cap = PASSAGE_SPEED_M_S
             limits = visual_velocity_limits(min(guide_cap, cap, limits[0]), self.velocity_limits) or (0., 0.)
         else:
             self.detour_guide = None
@@ -854,8 +863,13 @@ class AvoidanceCoordinator(Node):
                 refresh_speed = limits[0]
             self.reconcile_goal(fresh_path, speed_limit_m_s=refresh_speed)
         rotating = uses_rotation_zone(self.raw_velocity, self.odom_speed)
-        filtered, filtered_velocity = (self.rotation_filtered if rotating
-                                       else (self.filtered, self.filtered_velocity))
+        passage = passage_monitor_allowed(self.guide_status, self.odom_speed, self.raw_velocity[0])
+        if rotating:
+            filtered, filtered_velocity = self.rotation_filtered
+        elif passage:
+            filtered, filtered_velocity = self.passage_filtered
+        else:
+            filtered, filtered_velocity = self.filtered, self.filtered_velocity
         signal = self.freshness(now, filtered=filtered) if drive_ready else State.FALL_RECOVERY
         # 原始净空仍用于规划，放行确认只影响最终速度裁决。
         hold_stop = self.clearance_release.hold(
@@ -941,7 +955,7 @@ class AvoidanceCoordinator(Node):
                       trajectory_valid=str(valid).lower(), candidates=candidates, guidance=self.guide_status)
         if lease is not None:
             fields["visual_speed_limit_m_s"] = speed_limit
-        collision_zone = "rotation" if rotating else "forward"
+        collision_zone = "rotation" if rotating else ("passage" if passage else "forward")
         alignment_error = (heading_change(self.pose_yaw, self.alignment) if self.alignment is not None else "")
         fields.update(clearance_m=clearance, dynamic_speed_limit_m_s=cap, dynamic_stop_m=stop_distance,
                       collision_zone=collision_zone, alignment_error_rad=alignment_error,

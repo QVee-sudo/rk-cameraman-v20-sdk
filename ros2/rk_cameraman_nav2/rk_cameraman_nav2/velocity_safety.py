@@ -12,6 +12,9 @@ PACE_LIMITS = {"smoke": (.20, .80), "walking": (1.45, .35), "guided": (1.30, .80
 NAV_LATERAL_ACCEL_M_S2 = 1.6
 GUIDED_STOP_HALF_WIDTH_M = .60
 NEAR_STOP_M = .57
+PASSAGE_SPEED_M_S = .80
+PASSAGE_HALF_WIDTH_M = .38
+PASSAGE_FILTER_TOPIC = "/avoidance/cmd_vel_passage_filtered"
 CONTROLLER_SPEED_TOPIC = "/avoidance/controller_speed_limit"
 # Nav2 OccupancyGrid 的 99 是内切膨胀代价，100 是实占格。几何检查从实占格计算自身余量。
 NAV2_LETHAL_COST = 100
@@ -94,9 +97,15 @@ def planning_speed_cap(clearance, cap, measured_speed, *, commanded_speed=0.):
     return min(cap, max(.05, math.floor(preview*20.+1e-6)/20.))
 
 
+def passage_monitor_allowed(status, measured_speed, requested_speed):
+    # 实速按平移速度模长计算。超过 1 m/s 或指令超限时，继续使用常规前进监控区。
+    return (status == "PASSAGE" and 0. <= measured_speed <= 1.
+            and 0. < requested_speed <= PASSAGE_SPEED_M_S + 1e-6)
+
+
 def braking_half_width_m(max_speed):
     # 低速使用足迹外接圆加约 5 cm 余量。较快工况沿用原制动走廊的宽度。
-    return .38 if max_speed <= 1. else GUIDED_STOP_HALF_WIDTH_M
+    return PASSAGE_HALF_WIDTH_M if max_speed <= 1. else GUIDED_STOP_HALF_WIDTH_M
 
 
 def corridor_guide_clearance_m(max_speed):

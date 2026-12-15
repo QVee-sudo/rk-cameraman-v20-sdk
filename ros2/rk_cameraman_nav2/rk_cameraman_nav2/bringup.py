@@ -15,8 +15,9 @@ import yaml
 from .short_retreat import simulated_box
 from .velocity_safety import (
     _STOP_ENVELOPE, NAV_LATERAL_ACCEL_M_S2, NAV_LINEAR_ACCEL_M_S2,
-    NEAR_STOP_M, ROTATION_FILTER_TOPIC, ROTATION_STOP_RADIUS_M, SPIN_TRANSITION_YAW_RAD_S, braking_half_width_m,
-    command_limits, obstacle_lookahead_m,
+    NEAR_STOP_M, PASSAGE_FILTER_TOPIC, PASSAGE_HALF_WIDTH_M, ROTATION_FILTER_TOPIC,
+    ROTATION_STOP_RADIUS_M, SPIN_TRANSITION_YAW_RAD_S, braking_half_width_m, command_limits,
+    obstacle_lookahead_m,
 )
 
 
@@ -110,6 +111,15 @@ def write_parameters(template, output, speed, depth_range, reference='external',
     monitor['front_stop']['points'] = [
         NEAR_STOP_M, half, NEAR_STOP_M, -half, -.20, -half, -.20, half,
     ]
+    # Humble 只支持静态多边形。窄道、常规前进和原地转动并行读取同一帧，
+    # 每条原始速度只使用一个对应的监督回执，不串联、不在拦停后择优切换。
+    passage = deepcopy(monitor)
+    passage['cmd_vel_out_topic'] = PASSAGE_FILTER_TOPIC
+    passage['front_stop']['polygon_pub_topic'] = '/avoidance/passage_stop_polygon'
+    narrow = PASSAGE_HALF_WIDTH_M
+    passage['front_stop']['points'] = [NEAR_STOP_M, narrow, NEAR_STOP_M, -narrow, -.20, -narrow, -.20, narrow]
+    parameters['passage_collision_monitor'] = {'ros__parameters': passage}
+    parameters['lifecycle_manager']['ros__parameters']['node_names'].insert(1, 'passage_collision_monitor')
     rotation = deepcopy({name: value for name, value in monitor.items() if name != 'front_stop'})
     rotation.update(cmd_vel_out_topic=ROTATION_FILTER_TOPIC, polygons=['rotation_stop'], rotation_stop=dict(
         type='circle', action_type='stop', max_points=0, radius=ROTATION_STOP_RADIUS_M,
@@ -156,6 +166,8 @@ def navigation_nodes(output, speed, depth_range, *, reference='external', diagno
              remappings=[('cmd_vel', '/avoidance/cmd_vel_raw')]),
         Node(package='nav2_collision_monitor', executable='collision_monitor', parameters=parameters, output='log'),
         Node(package='nav2_collision_monitor', executable='collision_monitor', name='rotation_collision_monitor',
+             parameters=parameters, output='log'),
+        Node(package='nav2_collision_monitor', executable='collision_monitor', name='passage_collision_monitor',
              parameters=parameters, output='log'),
         Node(package='nav2_lifecycle_manager', executable='lifecycle_manager', parameters=parameters, output='log'),
     ]

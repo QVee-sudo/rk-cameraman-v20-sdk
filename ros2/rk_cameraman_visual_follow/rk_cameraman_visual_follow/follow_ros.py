@@ -18,7 +18,7 @@ from std_msgs.msg import Header
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from rk_cameraman_nav2.local_path_guide import Grid
-from rk_cameraman_nav2.velocity_safety import corridor_guide_clearance_m
+from rk_cameraman_nav2.velocity_safety import PASSAGE_SPEED_M_S, corridor_guide_clearance_m
 
 from .follow_intent import FollowIntentController, FollowMode
 from .follow_planner import FollowPlanner
@@ -163,6 +163,8 @@ class VisualReference:
             guidance, path = self.planner.plan(frame.pose, nav_intent, grid)
             # 向下量化到 cm/s，防止满速时微小视线变化反复让上一拍 DWB 指令越限。
             speed_cap = math.floor(nav_intent.speed_m_s*100.+1e-9)/100. if path else 0.
+            if guidance == "PASSAGE":
+                speed_cap = min(speed_cap, PASSAGE_SPEED_M_S)
             # 原地对正没有线速度。导航凭静止路径限制采样，正限速保留偏航权限。
             if guidance in ("VISUAL_ALIGNMENT", "DETOUR_ALIGNMENT"):
                 speed_cap = self.navigation_speed_m_s

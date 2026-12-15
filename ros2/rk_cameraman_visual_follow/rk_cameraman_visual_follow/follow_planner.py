@@ -40,7 +40,7 @@ class FollowPlanner:
             return "PATH_BLOCKED", ()
         if detour is None:
             return status, ()
-        if not self.side:
+        if not self.side and status != "PASSAGE":
             forward, deviation = xy[-1]-xy[0], detour[len(detour)//3]-detour[0]
             self.side = math.copysign(1., forward[0]*deviation[1]-forward[1]*deviation[0])
         headings = np.arctan2(*np.diff(detour, axis=0)[:, ::-1].T)

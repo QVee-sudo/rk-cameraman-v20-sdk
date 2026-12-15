@@ -16,7 +16,8 @@ TOPICS = (
     "/avoidance/controller_speed_limit", "/avoidance/guided_path", "/avoidance/selected_trajectory",
     "/local_costmap/costmap", "/avoidance/stop_polygon", "/avoidance/status",
     "/avoidance/cmd_vel_raw", "/avoidance/cmd_vel_filtered", "/avoidance/cmd_vel_rotation_filtered",
-    "/avoidance/motion_command", "/cmd_vel",
+    "/avoidance/passage_stop_polygon", "/avoidance/cmd_vel_passage_filtered",
+    "/avoidance/motion_command", "/cmd_vel", "/simulation/recovery_state",
     "/simulation/person/cmd_vel", "/simulation/person/pose", "/acceptance/event",
 )
 

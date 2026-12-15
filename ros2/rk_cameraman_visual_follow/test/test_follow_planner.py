@@ -21,6 +21,12 @@ class FollowPlannerTests(unittest.TestCase):
         self.assertGreater(path[-1][0], 1.)
         self.assertTrue(all(y == 0. for _, y, _ in path))
 
+    def test_centering_in_passage_does_not_choose_a_side_for_next_obstacle(self):
+        self.costs[:24, 30:40] = self.costs[36:, 30:40] = 100
+        status, _ = self.planner.plan(self.pose, self.forward, self.grid)
+        self.assertEqual(status, "PASSAGE")
+        self.assertEqual(self.planner.side, 0.)
+
     def test_visible_box_changes_geometry_before_dwb(self):
         self.costs[27:33, 36:42] = 100
         _, align = self.planner.plan(self.pose, self.forward, self.grid)

@@ -8,7 +8,7 @@ from scipy.ndimage import distance_transform_edt
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
-from .velocity_safety import (GUIDED_STOP_HALF_WIDTH_M, NAV2_LETHAL_COST, NAV_LATERAL_ACCEL_M_S2,
+from .velocity_safety import (GUIDED_STOP_HALF_WIDTH_M, PASSAGE_HALF_WIDTH_M, NAV2_LETHAL_COST, NAV_LATERAL_ACCEL_M_S2,
                               NEAR_STOP_M, ROTATION_STOP_RADIUS_M, braking_distance_m)
 
 
@@ -322,6 +322,67 @@ def passing_line(grid, safe, padding, occupied, remaining, yaw, previous, blocke
     return route if safe[tuple(grid.indices(route).T)].all() else checked
 
 
+def passage_path(grid, padding, remaining, clearance, *, moving_target=False):
+    """沿已知空间穿过窄道，或从常规余量不足的位置向前退出。"""
+    start = remaining[0]
+    span = np.linalg.norm(remaining-start, axis=1)
+    end = remaining[np.argmin(abs(span-2.5))]
+    length = np.linalg.norm(end-start)
+    if length < .65:
+        return None
+    forward = (end-start)/length
+    lateral = np.array((-forward[1], forward[0]))
+    # 低速停止区半宽 + 半个栅格对角线 + 跟踪余量。不能穿越未知格。
+    margin = PASSAGE_HALF_WIDTH_M + grid.resolution/math.sqrt(2.) + .04
+    anchor = tuple(grid.indices(start))
+    start_gap = padding[anchor]
+    if start_gap < margin:
+        return None
+    # 进入通道后，侧后方的障碍可能已离开相机视野。允许低速向前离开余量区，
+    # 不让一条来自身后的短退出路线反复请求掉头。
+    exiting = moving_target and start_gap < clearance
+    entry = 0.
+    if not exiting:
+        delta = grid.centers(np.argwhere(padding == 0.))-start
+        along, across = delta@forward, delta@lateral
+        nearby = (along >= -.5) & (along <= length+.3) & (abs(across) < 2.*clearance)
+        left = nearby & (across > 0.)
+        right = nearby & (across < 0.)
+        if not left.any() or not right.any():
+            return None
+        # 单侧箱角不能触发收窄。两侧实占点须在同一横截面夹出可容纳车身的间隙。
+        dl = along[left, None] - along[right]
+        width = across[left, None] - across[right]
+        pairs = (abs(dl) < .35) & (width >= 2.*margin) & (width <= 2.*clearance+grid.resolution)
+        if not pairs.any():
+            return None
+        entry = np.min(((along[left, None]+along[right])*.5)[pairs])
+    cells = grid.centers(np.moveaxis(np.indices(padding.shape), 0, -1))-start
+    advance, offset = cells@forward, cells@lateral
+    safe = ((grid.costs >= 0) & (padding >= margin) & (abs(offset) <= clearance)
+            & (advance >= -.1) & (advance <= length+.1))
+    if not safe[anchor]:
+        return None
+    # 靠近两侧时优先走中间，避免擦着一个角前进。必须能越过入口，不能只探到门前。
+    cost = grid.costs.astype(float) + 180.*np.maximum(0., clearance-padding)
+    best, previous = distances(cost, safe, anchor)
+    goals = (safe & np.isfinite(best.reshape(safe.shape)) & (advance >= max(.60, entry+.30)))
+    # 不能仅因能驶入门口就选窄道。路径需接回宽区，或在长通道中走满当前前视段。
+    # 末端留两格给栅格中心取整和斜向投影，不把墙前或未知边缘的短路径当作出口。
+    goals &= (padding >= clearance) | (advance >= length - 2.*grid.resolution)
+    if exiting:
+        goals &= padding >= min(clearance, start_gap+.10)
+    if not goals.any():
+        return None
+    score = advance - 1.2*abs(offset) - 2.*np.maximum(0., clearance-padding)
+    goal = np.argmax(np.where(goals, score, -np.inf))
+    route = recovery_path(grid, safe, previous, goal, start)
+    indices = tuple(grid.indices(sample_path(route, grid.resolution*.25)).T)
+    if not safe[indices].all() or np.min(padding[indices]) >= clearance:
+        return None
+    return route
+
+
 def local_guide(grid, path, position, side=0., lookahead=5., clearance=.34, *, visual_speed=0., after_retreat=False, yaw=None, previous=None,
                 yaw_limit=0., measured_speed=0.):
     """返回路径状态及已观测区域内的绕行路径，保留接回原路径的路段。"""
@@ -341,6 +402,11 @@ def local_guide(grid, path, position, side=0., lookahead=5., clearance=.34, *, v
     blocked[in_map] = padding[tuple(cells[in_map].T)] < clearance
     conflict = (blocked & nearby).any()
     anchor = grid.indices(position)
+    if (conflict and not after_retreat and clearance >= .60
+            and ((anchor >= 0) & (anchor < grid.costs.shape)).all()):
+        route = passage_path(grid, padding, remaining, clearance, moving_target=visual_speed > 0.)
+        if route is not None:
+            return "PASSAGE", route
     if (yaw is not None and visual_speed >= .55 and not after_retreat
             and (conflict or previous is not None)
             and ((anchor >= 0) & (anchor < grid.costs.shape)).all() and safe[tuple(anchor)]):

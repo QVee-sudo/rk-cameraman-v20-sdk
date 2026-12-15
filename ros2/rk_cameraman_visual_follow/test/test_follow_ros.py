@@ -85,6 +85,17 @@ class FollowWireTests(unittest.TestCase):
         self.assertEqual([x.args[0].speed_limit for x in reference.limit_pub.publish.call_args_list], [1.44, 1.44])
         self.assertEqual(reference.path_pub.publish.call_args.args[0].poses, [])
 
+    def test_preplanned_passage_caps_translation_without_raising_a_lower_limit(self):
+        image = SimpleNamespace(header=SimpleNamespace(stamp=Time(sec=3)), width=320, height=240)
+        frame = ReferenceFrame((0., 0., 0.), (190., 190., 160., 120.), None)
+        target = SimpleNamespace(track_id=1, xyxy=(125., 40., 180., 140.))
+        reference = make_reference(Mock(), 1.45)
+        reference.planner.plan = Mock(return_value=("PASSAGE", ((0., 0., 0.), (1., 0., 0.))))
+        for requested, expected in [(1.3, .80), (.35, .35)]:
+            reference.controller.update.return_value = FollowIntent(FollowMode.FOLLOW, requested)
+            reference.update(image, target, (0., 0.), frame, True)
+            self.assertAlmostEqual(reference.limit_pub.publish.call_args.args[0].speed_limit, expected)
+
     def test_alignment_pairs_stationary_geometry_with_positive_system_limit(self):
         reference = make_reference(Mock(), .70)
         reference.controller.update.return_value = FollowIntent(FollowMode.TURN_ONLY, 0., .35, .30)

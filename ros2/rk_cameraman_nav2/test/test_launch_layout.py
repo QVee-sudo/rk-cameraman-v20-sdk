@@ -98,6 +98,12 @@ class NavigationParametersTest(unittest.TestCase):
         self.assertEqual(monitor['cmd_vel_in_topic'], '/avoidance/cmd_vel_raw')
         self.assertEqual(monitor['cmd_vel_out_topic'], '/avoidance/cmd_vel_filtered')
         self.assertEqual(monitor['front_stop']['action_type'], 'stop')
+        passage = parameters['passage_collision_monitor']['ros__parameters']
+        self.assertIn('passage_collision_monitor', parameters['lifecycle_manager']['ros__parameters']['node_names'])
+        self.assertEqual(passage['cmd_vel_in_topic'], monitor['cmd_vel_in_topic'])
+        self.assertEqual(passage['cmd_vel_out_topic'], '/avoidance/cmd_vel_passage_filtered')
+        self.assertEqual(passage['front_stop']['points'], [.57, .38, .57, -.38, -.20, -.38, -.20, .38])
+        self.assertEqual(passage['front_stop']['action_type'], 'stop')
         turn_monitor = parameters['rotation_collision_monitor']['ros__parameters']
         self.assertEqual(turn_monitor['cmd_vel_in_topic'], monitor['cmd_vel_in_topic'])
         self.assertNotEqual(turn_monitor['cmd_vel_out_topic'], monitor['cmd_vel_out_topic'])
