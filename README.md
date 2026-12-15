@@ -2,6 +2,8 @@
 
 开发初期的 V20 仿真工程。工作站使用 MuJoCo，板端可通过硬件在环运行同一套控制模块。Isaac Sim 的机器人 USD 资产随源码提供。
 
+[版本更新与升级说明](CHANGELOG.md)
+
 ## 当前架构
 
 ```mermaid
@@ -31,6 +33,7 @@ rk-cameraman-v20-sdk/
 │       └── profiles/           控制参数
 ├── ros2/
 │   ├── rk_cameraman_interfaces/  同一消息携带速度目标和安全裁决
+│   ├── rk_cameraman_dwb_critics/  DWB 采样与轨迹评分插件
 │   ├── rk_cameraman_nav2/       参考路径、局部导航与速度裁决
 │   ├── rk_cameraman_sim_bridge/ 仿真时钟、传感器和综合启动
 │   └── rk_cameraman_visual_follow/  可替换的二维视觉跟随参考
