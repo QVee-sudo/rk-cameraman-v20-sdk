@@ -1,7 +1,7 @@
 <mujoco model="V20 l2-sight">
   <!-- 随包赛道提供机器人和地面，障碍位置与尺寸来自对应的 Isaac USD。 -->
-  <include file="../../src/rk_cameraman_sim/assets/worlds/track.xml" />
+  <include file="../../../src/rk_cameraman_sim/assets/worlds/track.xml" />
   <worldbody>
-    <include file="../../src/rk_cameraman_sim/assets/worlds/l2_sight_geoms.xml" />
+    <include file="../../../src/rk_cameraman_sim/assets/worlds/l2_sight_geoms.xml" />
   </worldbody>
 </mujoco>

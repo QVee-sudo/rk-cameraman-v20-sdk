@@ -1,6 +1,6 @@
 <mujoco model="V20 l2-path">
   <!-- 随包赛道提供机器人和地面，障碍位置与尺寸来自对应的 Isaac USD。 -->
-  <include file="../../src/rk_cameraman_sim/assets/worlds/track.xml" />
+  <include file="../../../src/rk_cameraman_sim/assets/worlds/track.xml" />
   <worldbody>
     <geom name="map_PathBlock" type="box" pos="3.2 0 0.7" size="0.35 0.6 0.7" group="5" rgba="0.13 0.28 0.48 1" />
     <geom name="map_Column" type="box" pos="-3 2 1" size="0.3 0.3 1" group="5" rgba="0.48 0.49 0.46 1" />
