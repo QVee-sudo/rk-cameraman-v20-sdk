@@ -22,23 +22,23 @@
   <path d="M198 82v25m628-25v25" stroke="#879ab3" stroke-width="3"/>
   <path d="M190 103h16l-8 12zM818 103h16l-8 12z" fill="#879ab3"/>
   <rect x="4" y="118" width="388" height="206" rx="14" fill="#edf4ff" stroke="#b6cff4"/>
-  <text class="heading blue" x="198" y="157">二维视觉跟拍</text>
-  <text class="identifier blue" x="198" y="191">follow_planner · follow_bridge</text>
-  <text x="198" y="233">YOLOv8n 选人 → STARK 跟踪</text>
-  <text x="198" y="265">框尺度与视线角 → 参考路径</text>
-  <text x="198" y="297">校验会话、序号与有效期</text>
+  <text class="heading blue" x="198" y="157">算法部 · 视觉跟拍</text>
+  <text class="identifier blue" x="198" y="191">rk_cameraman_follow</text>
+  <text x="198" y="233">模型启动、检测与跟踪</text>
+  <text x="198" y="265">云台伺服、构图与跟距</text>
+  <text x="198" y="297">生成并校验参考路径与限速</text>
   <rect x="632" y="118" width="388" height="206" rx="14" fill="#e7f7f3" stroke="#9ad8ca"/>
   <text class="heading green" x="826" y="157">局部导航 · 20 Hz</text>
   <text class="identifier green" x="826" y="191">local_navigation</text>
   <text x="826" y="233">滚动代价地图 → 局部引导</text>
-  <text x="826" y="265">DWB 采样与评分</text>
+  <text x="826" y="265">DWB 采样与轨迹评价</text>
   <text x="826" y="297">碰撞监控与最终速度裁决</text>
-  <text class="blue" x="512" y="150">参考路径 + 限速</text>
+  <text class="blue" x="512" y="150">Path + SpeedLimit</text>
   <text class="blue" x="512" y="179">常规更新 5 Hz</text>
   <path d="M392 195H616" stroke="#1751ad" stroke-width="3"/>
   <path d="M614 187v16l14-8z" fill="#1751ad"/>
-  <text x="512" y="241">引导路径与通行状态</text>
-  <text x="512" y="270">供上层订阅</text>
+  <text x="512" y="241">局部路径、轨迹与状态</text>
+  <text x="512" y="270">供上层按需订阅</text>
   <path d="M632 289H406" stroke="#607a96" stroke-width="3" stroke-dasharray="8 5"/>
   <path d="M410 281v16l-14-8z" fill="#607a96"/>
   <path d="M198 324v67" stroke="#1751ad" stroke-width="3"/>

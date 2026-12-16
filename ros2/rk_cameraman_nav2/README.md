@@ -115,6 +115,19 @@ Collision Monitor 的前向停车区向前 0.57 m、向后 0.20 m。配置速度
 
 发布参考路径时使用 Reliable。深度和 RGB 示例接收端可使用 Best Effort，代价地图订阅可使用 Transient Local 获取最新快照。
 
+## DWB 如何选轨迹
+
+完整跟拍使用 `external_limited`。常规行驶每 50 ms 评估一批 1.7 s 短轨迹。DWB 从合法候选中选综合代价最低的一条，全程绕障耗时需通过实测评价。
+
+| 关注点 | FollowPath 的 10 项评价 |
+| --- | --- |
+| 车体足迹、制动空间 | `ObstacleFootprint`、`Braking` |
+| 目标视线、路径曲率、速度偏差 | `VisualTracking`、`PathCurvature`、`FollowSpeed` |
+| 贴近路径、航向对齐 | `PathDist`、`PathAlign` |
+| 靠近终点、终点方向、末端转向 | `GoalDist`、`GoalAlign`、`RotateToGoal` |
+
+制动空间不够会淘汰候选。缺少有效 `/follow/bearing` 时，视线项返回零，其他评价照常工作。原地对正 `Align` 只使用 `ObstacleFootprint` 和 `RotateToGoal`。碰撞监控在 DWB 输出之后独立检查。完整配置见[启动参数生成](rk_cameraman_nav2/bringup.py)和会话内的 `navigation/nav2_params.yaml`。
+
 ## 文件职责与调试
 
 | 文件 | 职责 |

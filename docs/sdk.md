@@ -34,6 +34,23 @@ MUJOCO_GL=egl v20-sim --world follow_room --headless --seconds 1 --rgbd
 
 在 `v20-sim` 中，W/S 和 A/D 可同时控制运动和转向，Q/E 调整腿姿，松开 W/S 平缓收回速度请求，Space 立即请求停车，按住 C 查看云台相机，R 重置，Esc 退出。默认键盘速度为 0.20 m/s，`--speed` 调整请求上限，最终受所用 World 的速度档约束。
 
+## 独立构建导航与仿真
+
+完整安装仍用 `./scripts/setup.sh`。如需验证导航与外部算法的交接，在已准备好 SDK 和系统依赖的工作站开一个新终端，避免加载旧工作区。下面的命令只构建公共接口、DWB 插件、导航、仿真桥和统一启动包。
+
+```bash
+source /opt/ros/humble/setup.bash
+source .venv/bin/activate
+python "$(command -v colcon)" build --base-paths ros2 --executor sequential \
+  --build-base build/navigation --install-base install/navigation \
+  --packages-up-to rk_cameraman_bringup
+source install/navigation/local_setup.bash
+export ROS_DOMAIN_ID=79 ROS_LOCALHOST_ONLY=1
+ros2 launch rk_cameraman_bringup simulation.launch.py scene:=flat reference:=external_limited
+```
+
+此时仿真等候[外部参考](../ros2/rk_cameraman_follow/README.md#接入外部跟拍算法)。同一个 ROS 域只运行一个参考发布方。只想验证固定路线时，使用 `scene:=box reference:=fixed`。
+
 ## 相机
 
 | 接口 | 图像 |

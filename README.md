@@ -36,19 +36,19 @@ ros2 launch rk_cameraman_bringup simulation.launch.py scene:=box reference:=fixe
 
 ![跟拍应用生成参考路径和限速，局部导航裁决底盘指令，云台独立跟踪人物](docs/images/follow-architecture.svg)
 
-算法组可[直接接入外部参考路径和限速](ros2/rk_cameraman_follow/README.md#接入外部跟拍算法)。导航只向底盘下发一份 `/navigation/motion_command`，`/cmd_vel` 供观察同一裁决的速度。
+**算法组维护整套跟拍，导航组维护局部规划与避障。** 双方用[路径和速度上限](ros2/rk_cameraman_follow/README.md#接入外部跟拍算法)交接。导航向底盘下发 `/navigation/motion_command`，`/cmd_vel` 供观察。只做导航时可[独立构建](docs/sdk.md#独立构建导航与仿真)，无需安装跟拍包或模型。
 
 ## 目录结构
 
 ```text
 ros2/
 ├── rk_cameraman_bringup/            启动、默认参数与录包
-├── rk_cameraman_follow/             视觉跟踪、云台与参考路径
-├── rk_cameraman_follow_interfaces/  跟拍消息协议
+├── rk_cameraman_follow/             模型启动、视觉跟踪、云台与参考路径
+├── rk_cameraman_follow_interfaces/  跟拍内部消息
 ├── rk_cameraman_nav2/               局部引导与速度裁决
 ├── rk_cameraman_dwb_critics/        DWB 轨迹采样与评分
 ├── rk_cameraman_sim_bridge/         仿真节点、传感器、三视图与人物遥控
-└── rk_cameraman_interfaces/         运动指令与视线消息
+└── rk_cameraman_interfaces/         运动指令、视线消息与可选调距服务
 src/rk_cameraman_sim/                Python SDK、机器人资产、状态估计与运控
 maps/                                MuJoCo 场景与 Isaac USD 资产
 models/                              模型配置示例与校验信息

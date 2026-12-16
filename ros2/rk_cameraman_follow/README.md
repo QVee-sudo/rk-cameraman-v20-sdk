@@ -2,6 +2,8 @@
 
 [完整启动](../../README.md#启动跟拍) · [外部算法接入](#接入外部跟拍算法) · [模型包](../../models/README.md) · [导航协议](../rk_cameraman_nav2/README.md#轨迹契约)
 
+算法组维护本包、`rk_cameraman_follow_interfaces` 和模型。跟拍内部的图像同步、目标跟踪、云台控制、路径生成和协议桥可以一起替换。双方共同维护下表的跨包接口。完整联调依旧用 `ros2 launch rk_cameraman_bringup bringup.launch.py`。
+
 ## 接入外部跟拍算法
 
 如果已有跟拍规划器，在仓库根目录加载[已安装的工作站环境](../../docs/sdk.md#安装与运行)，只启动仿真和导航。请在参与联调的每个终端使用相同的 ROS 域和本机通信设置。
@@ -34,9 +36,17 @@ ros2 launch rk_cameraman_bringup simulation.launch.py \
 | `/navigation/status`、`/navigation/motion_command` | 导航状态与原因、[最终运动指令](../rk_cameraman_interfaces/msg/MotionCommand.msg)。`/cmd_vel` 提供同一裁决的速度镜像 |
 | `/odom`、`/navigation/odometry_valid` | 估计速度与里程计有效性。底盘恢复期间等待有效里程计后再提交新参考 |
 
+## 可选的面板接口
+
+人物遥控与导航不依赖跟拍节点名。需要显示跟踪画面和锁定状态时，发布 `/follow/tracking_image`（`sensor_msgs/msg/Image`，rgb8）和 `/follow/tracking_status`（`diagnostic_msgs/msg/DiagnosticArray`，状态名 `follow/tracking`）。
+
+面板通过 [`/follow/distance`](../rk_cameraman_interfaces/srv/FollowDistance.srv) 查询或设置期望构图距离。服务类型是 `rk_cameraman_interfaces/srv/FollowDistance`。查询用 `set_distance=false`，写入用 `true` 和 `distance_m`。响应包含当前设定、下限（不含边界）、成功标志和原因。拒绝写入保留原值。服务离线时禁用调距，恢复后只读回当前值。该设定不表示测得的人物距离。
+
 ## 内置跟拍如何工作
 
-完整入口启动 `follow_planner` 和 `follow_bridge` 两个 ROS 节点。`inference_server` 是单独的模型进程，通过本机 Unix 套接字接收推理请求。可在提供相同传感器、TF、有效性和时钟的系统中用 `follow.launch.py` 单独启动跟拍侧。
+[统一入口](../rk_cameraman_bringup/rk_cameraman_bringup/session.py)传入会话目录、机器人参数与运动边界。[跟拍启动文件](launch/follow.launch.py)组装模型配置，依次启动推理服务、`follow_planner` 和 `follow_bridge`。协议桥完成初始化后写入本次会话的 `follow.ready`，统一入口再启动仿真。独立发布参考时无需生成该文件。
+
+`inference_server` 是单独的模型进程，通过本机 Unix 套接字接收推理请求。可在提供相同传感器、TF、有效性和时钟的系统中用 `ros2 launch rk_cameraman_bringup follow.launch.py` 单独启动跟拍侧。
 
 1. [follow_bridge](rk_cameraman_follow/follow_bridge.py) 对齐云台 RGB、内参、编码器、估计里程计和相机变换，发布 `/follow/capture` 和 `/follow/state`。当前实现未填充深度图与 IMU 字段。
 2. [follow_planner](rk_cameraman_follow/follow_node.py) 从 15 Hz 图像中按 10 Hz 取帧。YOLOv8n 选人，STARK-ST50 跟踪。[跟拍意图](rk_cameraman_follow/planning/follow_intent.py)使用框面积的开方尺度和补偿后的视线角，[路径生成](rk_cameraman_follow/planning/reference_path.py)使用机器人估计位姿。[云台伺服](rk_cameraman_follow/gimbal/visual_servo.py)单独发目标角。
