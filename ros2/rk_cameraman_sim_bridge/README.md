@@ -29,7 +29,7 @@ ros2 launch rk_cameraman_bringup bringup.launch.py
 
 ## 人物遥控
 
-点击人物面板后按住 WASD 或方向键移动，可同时按两个方向键。松键或按空格让人物停下，方括号每次调速 0.1 m/s，M 发送 `/simulation/marker`。跟随距离按钮读写 `follow_planner` 的 `follow_distance_m`，下限由跟拍节点提供。该数值用于设定期望的构图尺度。
+点击人物面板后按住 WASD 或方向键移动，可同时按两个方向键。松键或按空格让人物停下，方括号每次调速 0.1 m/s，M 发送 `/simulation/marker`。跟距按钮通过可选服务 `/follow/distance` 读取或设置期望构图距离（米），下限由上层返回。服务离线时按钮禁用，人物遥控和导航仍可独立运行。
 
 需要保留标记和传感器数据时，给完整跟拍命令加上 `record:=true`。默认会话保存在 `~/.ros/rk_cameraman/<会话编号>/`，其中 `rosbag/` 为录包目录。关闭人物遥控窗口后等待终端返回。
 

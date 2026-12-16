@@ -10,12 +10,11 @@ import rclpy
 from diagnostic_msgs.msg import DiagnosticArray
 from geometry_msgs.msg import PoseStamped, Twist
 from nav_msgs.msg import Odometry
-from rcl_interfaces.srv import GetParameters, SetParametersAtomically
 from rclpy.node import Node
-from rclpy.parameter import Parameter
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rclpy.signals import SignalHandlerOptions
 from rclpy.utilities import remove_ros_args
+from rk_cameraman_interfaces.srv import FollowDistance
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
 
@@ -23,8 +22,6 @@ from .person_controller import ManualPerson
 from .viewer.trajectory_overlay import PATH_STYLES
 
 
-FOLLOW_DISTANCE_PARAMETER = "follow_distance_m"
-MINIMUM_DISTANCE_PARAMETER = "minimum_follow_distance_m"
 COMMAND_TOPIC = "simulation/person/cmd_vel"
 MARKER_TOPIC = "simulation/marker"
 IMAGE_TOPIC = "follow/tracking_image"
@@ -173,11 +170,10 @@ class PersonTeleop(Node):
             self.navigation_label.set(f"导航 {name}")
 
     def add_follow_distance_controls(self, parent):
-        self.read_distance = self.create_client(GetParameters, "follow_planner/get_parameters")
-        self.set_distance = self.create_client(SetParametersAtomically, "follow_planner/set_parameters_atomically")
+        self.distance_client = self.create_client(FollowDistance, "follow/distance")
         self.follow_distance = None
-        self.minimum_distance = None
-        self.distance_pending = False
+        self.distance_pending = None
+        self.distance_check = 0.
         self.distance_label = tk.StringVar(self.root, "等待跟随距离")
         ttk.Label(parent, text="期望跟随距离（m）", style="Teleop.TLabel").grid(sticky="w")
         row = ttk.Frame(parent)
@@ -192,47 +188,47 @@ class PersonTeleop(Node):
         self.follow_farther.state(["disabled"])
 
     def refresh_distance(self):
-        if not self.distance_pending and self.read_distance.service_is_ready():
-            self.distance_pending = True
-            # 标定值归跟拍节点管理，遥控面板只读取可调范围。
-            request = GetParameters.Request(names=[FOLLOW_DISTANCE_PARAMETER, MINIMUM_DISTANCE_PARAMETER])
-            self.read_distance.call_async(request).add_done_callback(self.receive_distance)
+        now = monotonic()
+        pending = self.distance_pending
+        if pending is not None:
+            # 仿真暂停也能超时。丢弃迟到应答，重新连接时只查询，不重发写请求。
+            if now >= self.distance_deadline:
+                self.distance_client.remove_pending_request(pending)
+                self.display_distance(None)
+            elif pending.done():
+                self.display_distance(None if pending.exception() else pending.result())
+            return
+        if now >= self.distance_check:
+            self.distance_check = now + .5
+            if not self.distance_client.service_is_ready():
+                self.display_distance(None)
+            elif self.follow_distance is None:
+                self.request_distance(FollowDistance.Request())
 
-    def receive_distance(self, future):
-        values = future.result().values
-        if len(values) != 2 or any(v.type != Parameter.Type.DOUBLE.value or not math.isfinite(v.double_value)
-                                   for v in values):
-            self.display_distance(None)
-            return
-        self.minimum_distance = values[1].double_value
-        self.display_distance(values[0].double_value)
-
-    def change_distance(self, delta):
-        if self.distance_pending or self.follow_distance is None or not self.set_distance.service_is_ready():
-            return
-        distance = round(self.follow_distance + delta, 2)
-        if distance <= self.minimum_distance:
-            return
-        parameter = Parameter(FOLLOW_DISTANCE_PARAMETER, value=distance).to_parameter_msg()
-        self.distance_pending = True
+    def request_distance(self, request):
+        self.distance_pending = self.distance_client.call_async(request)
+        self.distance_deadline = monotonic() + 1.
         self.follow_nearer.state(["disabled"])
         self.follow_farther.state(["disabled"])
-        request = SetParametersAtomically.Request(parameters=[parameter])
-        self.set_distance.call_async(request).add_done_callback(self.distance_changed)
 
-    def distance_changed(self, future):
-        self.distance_pending = False
-        if future.result().result.successful and self.read_distance.service_is_ready():
-            self.refresh_distance()
-        else:
-            self.display_distance(None)
-
-    def display_distance(self, distance):
-        self.distance_pending = False
-        self.follow_distance = distance
-        if distance is None:
-            self.distance_label.set("等待跟随距离")
+    def change_distance(self, delta):
+        if self.distance_pending is not None or self.follow_distance is None:
             return
+        distance = round(self.follow_distance + delta, 2)
+        if distance > self.minimum_distance and self.distance_client.service_is_ready():
+            self.request_distance(FollowDistance.Request(set_distance=True, distance_m=distance))
+
+    def display_distance(self, response):
+        self.distance_pending = None
+        if (response is None or not response.success or not math.isfinite(response.distance_m)
+                or not 0. <= response.minimum_distance_m < response.distance_m):
+            self.follow_distance = None
+            self.distance_label.set("等待跟随距离")
+            self.follow_nearer.state(["disabled"])
+            self.follow_farther.state(["disabled"])
+            return
+        self.minimum_distance = response.minimum_distance_m
+        self.follow_distance = distance = response.distance_m
         self.distance_label.set(f"{distance:.2f}")
         self.follow_farther.state(["!disabled"])
         can_approach = round(distance - .1, 2) > self.minimum_distance
@@ -303,7 +299,7 @@ class PersonTeleop(Node):
             self.root.quit()
             return
         rclpy.spin_once(self, timeout_sec=0.)
-        if self.follow_distance_control and self.follow_distance is None:
+        if self.follow_distance_control:
             self.refresh_distance()
         if monotonic()-self.last_sent >= .05:
             self.publish_velocity(keep_alive=True)

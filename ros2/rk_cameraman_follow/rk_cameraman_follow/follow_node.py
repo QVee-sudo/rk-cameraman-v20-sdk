@@ -25,6 +25,7 @@ from rk_cameraman_follow_interfaces.msg import (
     StateSample,
 )
 from rk_cameraman_interfaces.msg import VisualBearing
+from rk_cameraman_interfaces.srv import FollowDistance
 from rosgraph_msgs.msg import Clock as RosClock
 from sensor_msgs.msg import Image
 from std_msgs.msg import Header
@@ -115,6 +116,7 @@ class FollowPlanner(Node):
             follow_distance.SIM_SCALE_DISTANCE_M / self.cfg["target_height_fraction"],
         )
         self.add_on_set_parameters_callback(self.validate_follow_distance)
+        self.create_service(FollowDistance, "follow/distance", self.handle_distance)
         self.annotated = self.create_publisher(Image, "follow/tracking_image", qos_profile_sensor_data)
         self.tracking_status = self.create_publisher(DiagnosticArray, "follow/tracking_status", 1)
         self.refs = self.create_publisher(MotionReference, "follow/reference", 8)
@@ -265,6 +267,18 @@ class FollowPlanner(Node):
                 self.controller.reset()
                 return False
         return True
+
+    def handle_distance(self, request, response):
+        # 调距和 ROS 参数共用同一份设定及校验，GUI 无需知道跟拍节点名或标定公式。
+        name = follow_distance.FOLLOW_DISTANCE_PARAMETER
+        response.success = True
+        if request.set_distance:
+            result = self.set_parameters_atomically([Parameter(name, value=request.distance_m)])
+            response.success = result.successful
+            response.reason = result.reason
+        response.distance_m = self.get_parameter(name).value
+        response.minimum_distance_m = self.get_parameter("minimum_follow_distance_m").value
+        return response
 
     def validate_follow_distance(self, parameters):
         for parameter in parameters:

@@ -1,0 +1,9 @@
+# 期望构图跟距，单位 m。只读时忽略 distance_m。
+bool set_distance
+float64 distance_m
+---
+# 写入失败时仍返回当前生效的设定值。下限不含边界。
+bool success
+float64 distance_m
+float64 minimum_distance_m
+string reason
