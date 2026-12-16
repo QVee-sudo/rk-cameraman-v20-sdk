@@ -6,7 +6,7 @@
 
 `Simulation` 是 MuJoCo 的同步仿真接口。`v20-sim` 默认启动图形界面，`--headless` 用于无窗口步进。Python 版本及依赖见 [项目配置](../setup.cfg)。有图形会话时可使用键盘界面。离屏 RGB-D 可用 `MUJOCO_GL=egl` 运行。
 
-在已配置 ROS 2 Humble 软件源的 Ubuntu 22.04 工作站安装系统依赖。ROS 2 节点和 SDK 共用仓库根目录和 `.venv`。完整视觉跟拍还需要[团队模型包与独立推理环境](../models/README.md)。
+在已配置 ROS 2 Humble 软件源的 Ubuntu 22.04 工作站安装系统依赖。ROS 2 节点和 SDK 共用仓库根目录和 `.venv`。完整视觉跟拍还需要[模型包与独立推理环境](../models/README.md)。
 
 ```bash
 sudo apt install build-essential python3-venv python3-pil python3-tk fonts-noto-cjk python3-colcon-common-extensions \

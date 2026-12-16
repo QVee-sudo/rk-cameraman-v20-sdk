@@ -22,7 +22,7 @@
   <path d="M198 82v25m628-25v25" stroke="#879ab3" stroke-width="3"/>
   <path d="M190 103h16l-8 12zM818 103h16l-8 12z" fill="#879ab3"/>
   <rect x="4" y="118" width="388" height="206" rx="14" fill="#edf4ff" stroke="#b6cff4"/>
-  <text class="heading blue" x="198" y="157">算法部 · 视觉跟拍</text>
+  <text class="heading blue" x="198" y="157">视觉跟拍 · 10 Hz</text>
   <text class="identifier blue" x="198" y="191">rk_cameraman_follow</text>
   <text x="198" y="233">模型启动、检测与跟踪</text>
   <text x="198" y="265">云台伺服、构图与跟距</text>

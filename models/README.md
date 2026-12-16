@@ -2,9 +2,9 @@
 
 首帧用 YOLOv8n 选择置信度最高的唯一行人，随后用 STARK-ST50 连续跟踪。服务只接收云台 RGB 图像及帧标识。模型依赖在单独的 Python 环境中运行，SDK 无需安装 PyTorch。
 
-## 接入团队已有模型包
+## 接入已有模型包
 
-向算法组取得湖滨版模型资产和匹配的推理环境。设置配置文件路径后，在同一终端运行跟拍启动命令。
+准备湖滨版模型资产和匹配的推理环境。设置配置文件路径后，在同一终端运行跟拍启动命令。
 
 ```bash
 export RK_CAMERAMAN_MODEL_RUNTIME="$HOME/models/cameraman/model-runtime.json"
@@ -21,7 +21,7 @@ export RK_CAMERAMAN_MODEL_RUNTIME="$HOME/models/cameraman/model-runtime.json"
 | yoloWeights、starkWeights | 两个权重文件 |
 | cudaVisibleDevices | 可选，未设置时沿用环境中可见的第一张 CUDA 设备 |
 
-本机验证组合为 Python 3.12、torch 2.7.1+cu118、torchvision 0.22.1+cu118、ultralytics 8.3.203、NumPy 2.2.5、OpenCV 4.13.0、PyYAML 6.0.3 和 easydict 1.15。其他组合尚未验证。启动时校验模型封装、配置、权重和 STARK 源码，禁止自动下载。权重及第三方代码随团队模型包单独管理。
+本机验证组合为 Python 3.12、torch 2.7.1+cu118、torchvision 0.22.1+cu118、ultralytics 8.3.203、NumPy 2.2.5、OpenCV 4.13.0、PyYAML 6.0.3 和 easydict 1.15。其他组合尚未验证。启动时校验模型封装、配置、权重和 STARK 源码，禁止自动下载。权重及第三方代码随模型包单独管理。
 
 ## 核对冻结版本
 

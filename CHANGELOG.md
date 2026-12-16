@@ -15,7 +15,7 @@
 3. 外部跟拍算法可直接发送参考路径和速度上限。导航接入话题改用 `/navigation/`，底盘执行 `/navigation/motion_command`。
 4. 新增密集障碍湖滨场景，原四张 MuJoCo 赛道移至 `maps/mujoco/test_track/`。本次沿用原有底层控制器。
 
-**升级说明**　拉取 `feature/visual-follow-v1` 后请在新终端运行 `./scripts/setup.sh`，按[模型说明](models/README.md)配置团队模型包，再使用[新版启动命令](README.md#启动跟拍)。旧版 `rk_cameraman_visual_follow` 启动命令已移除。[外部算法接入](ros2/rk_cameraman_follow/README.md#接入外部跟拍算法)
+**升级说明**　拉取 `feature/visual-follow-v1` 后请在新终端运行 `./scripts/setup.sh`，按[模型说明](models/README.md)配置模型包，再使用[新版启动命令](README.md#启动跟拍)。旧版 `rk_cameraman_visual_follow` 启动命令已移除。[外部算法接入](ros2/rk_cameraman_follow/README.md#接入外部跟拍算法)
 
 ## 2026-12-15 · 三视图与庭院场景
 

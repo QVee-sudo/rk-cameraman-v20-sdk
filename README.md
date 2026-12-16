@@ -6,7 +6,7 @@
 
 ## 启动跟拍
 
-首次使用请安装[工作站依赖](docs/sdk.md#安装与运行)，并向算法组取得模型包。权重与推理环境单独提供。默认配置路径为 `~/.config/rk_cameraman/model-runtime.json`。
+首次使用请安装[工作站依赖](docs/sdk.md#安装与运行)，并准备好模型包。权重与推理环境单独提供。默认配置路径为 `~/.config/rk_cameraman/model-runtime.json`。
 
 在仓库根目录运行。首次安装或切换版本后执行 `./scripts/setup.sh`，新终端只需重新加载环境。
 
@@ -36,7 +36,7 @@ ros2 launch rk_cameraman_bringup simulation.launch.py scene:=box reference:=fixe
 
 ![跟拍应用生成参考路径和限速，局部导航裁决底盘指令，云台独立跟踪人物](docs/images/follow-architecture.svg)
 
-**算法组维护整套跟拍，导航组维护局部规划与避障。** 双方用[路径和速度上限](ros2/rk_cameraman_follow/README.md#接入外部跟拍算法)交接。导航向底盘下发 `/navigation/motion_command`，`/cmd_vel` 供观察。只做导航时可[独立构建](docs/sdk.md#独立构建导航与仿真)，无需安装跟拍包或模型。
+视觉跟拍提供[参考路径和速度上限](ros2/rk_cameraman_follow/README.md#接入外部跟拍算法)。局部导航结合障碍物和里程计，向底盘下发 `/navigation/motion_command`，`/cmd_vel` 供观察。只做导航时可[独立构建](docs/sdk.md#独立构建导航与仿真)，无需安装跟拍包或模型。
 
 ## 目录结构
 

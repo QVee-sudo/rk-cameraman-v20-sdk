@@ -2,7 +2,7 @@
 
 [完整启动](../../README.md#启动跟拍) · [外部算法接入](#接入外部跟拍算法) · [模型包](../../models/README.md) · [导航协议](../rk_cameraman_nav2/README.md#轨迹契约)
 
-算法组维护本包、`rk_cameraman_follow_interfaces` 和模型。跟拍内部的图像同步、目标跟踪、云台控制、路径生成和协议桥可以一起替换。双方共同维护下表的跨包接口。完整联调依旧用 `ros2 launch rk_cameraman_bringup bringup.launch.py`。
+视觉跟拍负责图像同步、目标跟踪、云台控制和路径生成。`rk_cameraman_follow_interfaces` 仅用于跟拍内部通信。保留下表中的导航接口即可替换整套跟拍实现。完整联调依旧用 `ros2 launch rk_cameraman_bringup bringup.launch.py`。
 
 ## 接入外部跟拍算法
 
