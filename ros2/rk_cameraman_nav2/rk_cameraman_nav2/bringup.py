@@ -39,6 +39,13 @@ def navigation_limits(speed_arg, depth_arg, *, reference='external'):
     return speed, depth_range
 
 
+def prediction_horizon():
+    """向参考路径发布方提供常规行驶的预测时域，单位秒。"""
+    template = get_package_share_path(PACKAGE) / 'config' / 'nav2_params.yaml'
+    params = yaml.safe_load(template.read_text())['controller_server']['ros__parameters']
+    return params['FollowPath']['sim_time']
+
+
 def log_directory(value):
     if not value:
         return Path(mkdtemp(prefix='v20-nav2-'))

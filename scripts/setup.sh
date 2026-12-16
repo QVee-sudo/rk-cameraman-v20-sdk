@@ -39,4 +39,4 @@ PY
 .venv/bin/python -m pip install 'setuptools==59.6.0'
 .venv/bin/python -m pip install -e . 'Pillow>=9' 'opencv-python==4.12.0.88'
 export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
-.venv/bin/python "$(command -v colcon)" build --base-paths ros2 --executor sequential --packages-up-to rk_cameraman_bringup
+.venv/bin/python "$(command -v colcon)" build --base-paths ros2 --executor sequential

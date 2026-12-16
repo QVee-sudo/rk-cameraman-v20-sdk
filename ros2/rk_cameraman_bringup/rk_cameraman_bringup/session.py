@@ -1,8 +1,5 @@
-"""统一分配会话、模型和参数。等待推理服务与跟拍节点就绪后再启动仿真时钟。"""
+"""组装跟拍、导航和仿真。上层自行管理推理进程、跟拍参数与内部通信。"""
 
-import json
-import math
-import os
 from pathlib import Path
 from time import monotonic
 from uuid import uuid4
@@ -13,6 +10,7 @@ from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
     ExecuteProcess,
+    GroupAction,
     IncludeLaunchDescription,
     LogInfo,
     OpaqueFunction,
@@ -23,9 +21,7 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
-from rk_cameraman_follow.configuration import config_id, load_profile
-from rk_cameraman_follow.planning.follow_distance import simulation_target_scale
-from rk_cameraman_nav2.bringup import navigation_limits, shutdown_on_exit
+from rk_cameraman_nav2.bringup import navigation_limits, prediction_horizon, shutdown_on_exit
 from rk_cameraman_nav2.velocity_safety import command_limits, NAV_LINEAR_ACCEL_M_S2
 
 
@@ -33,22 +29,21 @@ FOLLOW = "rk_cameraman_follow"
 BRINGUP = "rk_cameraman_bringup"
 
 
-def config(package, name):
-    path = get_package_share_path(package) / "config" / name
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
+def robot_config():
+    return get_package_share_path(BRINGUP) / "config" / "robot.yaml"
 
 
-def wait_for(ready, timeout, label, actions):
+def after_ready(ready_file, actions):
     """轮询就绪信号时让 launch 事件循环继续处理子进程退出。"""
-    deadline = monotonic() + timeout
+    deadline = monotonic() + 120
 
     def check(context):
         if context.is_shutdown:
             return []
-        if ready():
+        if ready_file.is_file():
             return actions
         if monotonic() > deadline:
-            raise RuntimeError(f"等待{label}超时")
+            raise RuntimeError("等待跟拍应用就绪超时")
         return [TimerAction(period=0.1, actions=[OpaqueFunction(function=check)])]
 
     return OpaqueFunction(function=check)
@@ -58,67 +53,28 @@ def _setup(context, simulation):
     def value(name):
         return LaunchConfiguration(name).perform(context)
 
-    runtime = Path(value("model_config")).expanduser().resolve()
-    if not runtime.is_file():
-        raise FileNotFoundError(f"缺少模型配置 {runtime}，请按 models/README.md 准备模型。")
-    session = uuid4().hex
-    output = Path(value("output_dir")).expanduser().resolve() / session
+    output = Path(value("output_dir")).expanduser().resolve() / uuid4().hex
     output.mkdir(parents=True)
-    channel = Path("/tmp") / f"rk-follow-{session}.sock"
-    profile = config(FOLLOW, "tracking.yaml") | config(FOLLOW, "following.yaml")
+    ready_file = output / "follow.ready"
     speed, _ = navigation_limits(value("max_speed"), None, reference="external_limited")
     speed, yaw = command_limits("guided", speed, yaw_limit=float(value("max_yaw")))
-    planner = config("rk_cameraman_nav2", "nav2_params.yaml")["controller_server"]["ros__parameters"][
-        "FollowPath"
-    ]
-    robot = config(BRINGUP, "robot.yaml")
-    profile.update(
-        max_speed_m_s=speed,
-        max_yaw_rad_s=yaw,
-        manual_session=True,
-        keep_frames=value("record") == "true",
-        target_height_fraction=simulation_target_scale(float(value("follow_distance"))),
-        acceleration_m_s2=NAV_LINEAR_ACCEL_M_S2,
-        prediction_horizon_s=planner["sim_time"],
-        gimbal_limits_rad=[math.radians(v) for v in robot["gimbal_limits_deg"]],
-        gimbal_rates_rad_s=robot["gimbal_rates_rad_s"],
-        publish_turn_visibility=False,
+    follow = get_package_share_path(FOLLOW) / "launch" / "follow.launch.py"
+    arguments = dict(
+        session_dir=str(output),
+        ready_file=str(ready_file),
+        robot_config=str(robot_config()),
+        acceleration_m_s2=str(NAV_LINEAR_ACCEL_M_S2),
+        prediction_horizon_s=str(prediction_horizon()),
+        model_config=value("model_config"),
+        max_speed=str(speed),
+        max_yaw=str(yaw),
+        follow_distance=value("follow_distance"),
+        record=value("record"),
     )
-    settings = output / "profile.yaml"
-    settings.write_text(yaml.safe_dump(profile, sort_keys=False))
-    ctx = output / "context.json"
-    ctx.write_text(
-        json.dumps(
-            dict(session=session, boot=uuid4().hex, epoch=1, config=config_id(load_profile(settings)))
-        )
+    application = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(str(follow)), launch_arguments=arguments.items()
     )
-    shared = ["--config", str(settings), "--context", str(ctx)]
-    server = Node(
-        package=FOLLOW,
-        executable="inference_server",
-        output="screen",
-        arguments=[
-            "--runtime",
-            str(runtime),
-            "--out",
-            str(output / "model"),
-            "--image-root",
-            str(output.parent),
-        ],
-    )
-    follow = Node(
-        package=FOLLOW,
-        executable="follow_planner",
-        output="screen",
-        arguments=shared + ["--out", str(output)],
-    )
-    bridge = Node(
-        package=FOLLOW,
-        executable="follow_bridge",
-        output="screen",
-        arguments=shared + ["--log", str(output / "adapter.csv")],
-    )
-    after = [shutdown_on_exit(bridge), bridge]
+    after = []
     if simulation:
         world = value("world")
         start = get_package_share_path(BRINGUP) / "launch/simulation.launch.py"
@@ -162,35 +118,19 @@ def _setup(context, simulation):
         "OPENBLAS_NUM_THREADS": "1",
         "OMP_NUM_THREADS": "1",
         "LP_NUM_THREADS": "2",
-        "CAMERAMAN_MODEL_SOCKET": str(channel),
     }
     return [
         *(SetEnvironmentVariable(k, v) for k, v in env.items()),
-        LogInfo(msg=f"跟拍会话 {output}，等待推理服务就绪"),
-        shutdown_on_exit(server),
-        server,
-        wait_for(
-            channel.is_socket,
-            90,
-            "推理服务",
-            [
-                shutdown_on_exit(follow),
-                follow,
-                wait_for((output / "planner.ready").is_file, 20, "跟拍应用", after),
-            ],
-        ),
+        LogInfo(msg=f"跟拍会话 {output}，等待上层就绪"),
+        GroupAction(actions=[application]),
+        after_ready(ready_file, after),
     ]
 
 
 def launch_description(simulation):
-    defaults = config(BRINGUP, "robot.yaml")
+    defaults = yaml.safe_load(robot_config().read_text(encoding="utf-8"))
     args = [
-        DeclareLaunchArgument(
-            "model_config",
-            default_value=os.environ.get(
-                "RK_CAMERAMAN_MODEL_RUNTIME", "~/.config/rk_cameraman/model-runtime.json"
-            ),
-        ),
+        DeclareLaunchArgument("model_config", default_value="", description="可选跟拍模型配置"),
         DeclareLaunchArgument("output_dir", default_value="~/.ros/rk_cameraman"),
         DeclareLaunchArgument("max_speed", default_value=str(defaults["max_speed_m_s"])),
         DeclareLaunchArgument("max_yaw", default_value=str(defaults["max_yaw_rad_s"])),

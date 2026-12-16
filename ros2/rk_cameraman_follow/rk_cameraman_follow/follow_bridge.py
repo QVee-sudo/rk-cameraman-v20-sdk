@@ -267,6 +267,7 @@ def main():
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--context", type=Path, required=True)
     parser.add_argument("--log", type=Path, required=True)
+    parser.add_argument("--ready-file", type=Path, help="全部 ROS 接口初始化完成后通知启动方")
     args = parser.parse_args(remove_ros_args()[1:])
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     stopping = False
@@ -280,6 +281,8 @@ def main():
     with args.log.open("x") as log:
         node = FollowBridge(args, log)
         try:
+            if args.ready_file:
+                args.ready_file.touch(exist_ok=False)
             while rclpy.ok() and not stopping:
                 rclpy.spin_once(node, timeout_sec=0.02)
         finally:
