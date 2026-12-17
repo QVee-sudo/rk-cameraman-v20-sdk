@@ -3,5 +3,5 @@ max_speed_m_s: 3.0
 max_yaw_rad_s: 1.2
 follow_distance_m: 3.0
 person_speed_m_s: 2.0
-gimbal_limits_deg: [75.0, 15.0]
-gimbal_rates_rad_s: [3.0, 1.0]
+gimbal_limits_deg: [135.0, 15.0]
+gimbal_rates_rad_s: [6.0, 4.0]

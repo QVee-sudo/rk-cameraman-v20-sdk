@@ -47,10 +47,10 @@ class GimbalServo:
     @classmethod
     def tracking(cls, **kwargs):
         # 独立调用时沿用湖滨标定值。联调时由启动包传入底盘公布的云台能力。
-        angles = kwargs.pop("angle_limits_rad", (math.radians(75), math.radians(15)))
-        rates = kwargs.pop("rate_limits_rad_s", (3., 1.))
+        angles = kwargs.pop("angle_limits_rad", (math.radians(135), math.radians(15)))
+        rates = kwargs.pop("rate_limits_rad_s", (6., 4.))
         return cls(kp=(6., 3.), filter_tau_s=.065, angle_limits_rad=angles, rate_limits_rad_s=rates,
-                   lead_rad=(.30,.10), anticipation=.72, **kwargs)
+                   lead_rad=tuple(rate*.10 for rate in rates), anticipation=.72, **kwargs)
 
     def reset(self):
         self._relative_rate = 0.
@@ -64,6 +64,16 @@ class GimbalServo:
         previous = self._last
         if self._lost_at_s is None:
             self._lost_at_s = time_s
+            # 图像里的编码器角度早于执行时刻。贴边漏检时保留上拍已发出的转动，
+            # 最多转到最后一次看到的视线，不用旧编码器把云台拉回，也不继续预测。
+            if (self.anticipation and previous and previous.error and abs(previous.error[0]) >= .20
+                    and self._last_bearing_rad is not None and self.loss_strategy == "search"):
+                yaw, pitch = measured_rad
+                pending = previous.target_rad[0] - yaw
+                offset = self._last_bearing_rad - yaw
+                if pending * offset > 0.:
+                    step = min(abs(pending), abs(offset), self.lead_rad[0])
+                    return "LOST", (yaw + math.copysign(step, offset), pitch)
             return "LOST", measured_rad
         if (self.loss_strategy == "hold" or not self._last_bearing_rad
                 or previous.state == "SEARCH_EXHAUSTED"):
@@ -154,6 +164,12 @@ class GimbalServo:
                     # 下一次修正时刻，仍用真实间隔限斜率。外移未结束时不撤回同向目标。
                     last = previous.target_rad[0]
                     desired = angle + rate*.10
+                    # 人框离开中心区且视线继续向外时，逐步跟上当前视线，避免滤波滞后到出画。
+                    # 回中或只有细小抖动时保留原伺服，实际步长和编码器前置量仍受限。
+                    if target_bearing_rad is not None and raw[0]*ahead < 0.:
+                        edge = _clip((abs(raw[0])-.20)/.15, 0., 1.)
+                        weight = edge*min(1., abs(self._relative_rate))
+                        desired += weight*(target_bearing_rad + ahead*.10 - desired)
                     if (last-angle)*rate>0. and rate*active_error<0. and rate*ahead>0.:
                         desired = max(last,desired) if rate>0. else min(last,desired)
                     base = last

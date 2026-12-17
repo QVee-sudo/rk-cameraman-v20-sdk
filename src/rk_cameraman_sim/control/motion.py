@@ -8,7 +8,7 @@ from scipy.spatial.transform import Rotation
 
 from ..types import MotionSetpoint
 from .braking import BrakeTarget
-from .gimbal_limits import ANGLES, SLEW
+from .gimbal_limits import ANGLES, SLEW, limit_effort
 from .control_api import BaseState, State
 
 
@@ -249,11 +249,13 @@ class UnifiedMotionReferenceGenerator:
 class MotionController:
     """将经过整形的参考量以前馈方式送入已有的中间腿姿控制器。"""
 
-    def __init__(self, policy, postures, wheel_cap, dt, gimbal_pitch_kd, trim, turn_limits=None, *, brake):
+    def __init__(self, policy, postures, wheel_cap, dt, gimbal_pitch_kd, trim, turn_limits=None, *,
+                 brake, gimbal_damping):
         self.policy, self.postures, self.wheel_cap = policy, postures, wheel_cap
         self.turn_limits = turn_limits
         self.reference = UnifiedMotionReferenceGenerator(dt, brake, trim, turn_limits)
         self.gimbal_pitch_kd = gimbal_pitch_kd
+        self.gimbal_damping = gimbal_damping
         self.position = 0.
         self.previous_speed = None
         self.trim = trim
@@ -374,7 +376,10 @@ class MotionController:
         for i, (name, goal, cap, slew) in enumerate(zip(
                 ("gimbal_yaw_joint", "gimbal_pitch_joint"), gimbal, ANGLES, SLEW)):
             self.gimbal_setpoints[i] += clip(clip(goal, cap)-self.gimbal_setpoints[i], self.ref.dt*slew)
-            effort[name] += 2.*self.gimbal_setpoints[i]
+            effort[name] = limit_effort(
+                effort[name]+2.*self.gimbal_setpoints[i], local.joint(name), i,
+                .05 if i == 0 else self.gimbal_pitch_kd, self.gimbal_damping[name],
+                self.policy.gimbal_feedforward[name])
         common = float(drive_torque-self.policy.gain @ error)/2.
         yaw_error = math.remainder(self.ref.yaw-yaw, math.tau)
         differential = .40*yaw_error + yaw_rate_gain*(self.ref.yaw_rate-rate)

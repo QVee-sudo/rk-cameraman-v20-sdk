@@ -74,9 +74,11 @@ class ControlRuntime:
                                equilibrium["normal_force_n"], gimbal_torque)
         wheel_cap = min(self._torque_caps[name] for name in WHEELS)
         brake = AutomaticBrake(self.profile["analytic"])
+        gimbal_damping = {name: self._dynamics["joints"][name]["viscous_damping_nm_per_rad_s"]
+                          for name in gimbal_torque}
         self._controller = MotionController(policy, self._postures, wheel_cap, 1/self.control_hz,
                                             self.profile["gimbal_pitch_kd_nm_per_rad_s"], self._trim,
-                                            self._turn_limits, brake=brake)
+                                            self._turn_limits, brake=brake, gimbal_damping=gimbal_damping)
         for field, value in self._drive.items():
             setattr(self._controller.ref, field, value)
         self._cycle = 0

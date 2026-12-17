@@ -23,15 +23,18 @@ struct VisualSight
     const double reachable = std::clamp(beta, std::max(-limit, start-slew*t),
       std::min(limit, start+slew*t));
     const double residual = std::abs(beta-reachable);
-    // 画幅边缘前保留 0.17 rad 软余量。优先让云台消化小偏差，临近出画才收速。
-    const auto sq = [](double x) {return x*x;};
-    const double edge = std::max(0., residual-std::max(0., margin-.17));
-    const double reserve = std::max(0., std::abs(beta)-.8*limit);
-    // 随外移速度提前协助云台。余量只影响代价，不放开足迹及制动条件。
-    // 用预测实际转角估计底盘贡献，避免按瞬间达到候选角速度计算。
+    // 云台可转至侧后方，但车头协助仍从 60° 开始。更小行程的设备保留原 80% 阈值。
+    constexpr double deg = M_PI / 180.;
+    const double assist = std::min(60.*deg, .8*limit);
+    const double reserve = std::max(0., std::abs(beta)-assist);
+    // 用候选实际预测转角扣除底盘贡献。画面外移越快，越需要给下一帧留出时间。
     const double outward = std::max(0., (beta >= 0. ? 1. : -1.)*(rate-turn/std::max(.01,t)));
+    const double padding = std::min(15.*deg, 5.*deg + .10*outward);
+    const double edge = std::max(0., residual - std::max(0., margin-padding));
+    // 预估快速外移时还剩多少角度可供追踪，按实际可用行程计算。
     const double room = std::max(0., limit-std::abs(beta)-.08);
     const double deficit = std::max(0., .55*outward-room);
+    const auto sq = [](double x) {return x*x;};
     return 24.*sq(deficit) + 8.*sq(reserve) + 180.*sq(edge) + 32.*edge*speed +
            .35*sq(yaw_rate-measured_yaw_rate);
   }
