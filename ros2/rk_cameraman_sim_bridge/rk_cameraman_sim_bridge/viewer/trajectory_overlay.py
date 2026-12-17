@@ -28,12 +28,7 @@ MAX_DRAW_POINTS = 160
 
 
 class TrajectoryOverlay:
-    def __init__(self, node, initial_odom, initial_world_xy, initial_world_yaw):
-        yaw = initial_world_yaw - initial_odom.yaw_rad
-        c, s = math.cos(yaw), math.sin(yaw)
-        self.world_from_odom = np.array(((c, -s), (s, c)))
-        self.origin = np.asarray(initial_world_xy) - self.world_from_odom @ (initial_odom.x_m, initial_odom.y_m)
-        self.yaw_offset = yaw
+    def __init__(self, node):
         self.paths = {}
         self.last_draw_s = -math.inf
         for style in PATH_STYLES:
@@ -73,11 +68,16 @@ class TrajectoryOverlay:
                 continue
             yield style, points, yaw
 
-    def draw(self, scene, now_s):
-        for style, xy, yaw in self.visible(now_s):
-            world_xy = xy @ self.world_from_odom.T + self.origin
-            points = np.column_stack((world_xy, np.full(len(xy), style.height_m)))
-            yaw += self.yaw_offset
+    @staticmethod
+    def draw(scene, paths, odom, world_xy, world_yaw):
+        # 保留轨迹相对车身的位置和朝向，包括规划与执行之间的偏差。
+        offset = world_yaw - odom.yaw_rad
+        c, s = math.cos(offset), math.sin(offset)
+        rotation = np.array(((c, -s), (s, c)))
+        for style, xy, yaw in paths:
+            projected = (xy - (odom.x_m, odom.y_m)) @ rotation.T + world_xy
+            points = np.column_stack((projected, np.full(len(xy), style.height_m)))
+            yaw += offset
             moving = np.linalg.norm(np.diff(points, axis=0), axis=1) > .005
             color = np.asarray((*style.color, 1.), dtype=np.float32)
             if moving.any():

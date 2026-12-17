@@ -101,7 +101,7 @@ class PanelTests(unittest.TestCase):
         self.assertIs(viewer.sidebar, first)
 
     def test_2d_paths_remain_in_odom_and_expire_with_3d_paths(self):
-        overlay = TrajectoryOverlay(Mock(), self.odom, (-8., 3.), math.pi/2)
+        overlay = TrajectoryOverlay(Mock())
         path = Path()
         path.header.frame_id = "odom"
         path.header.stamp.sec = 1
@@ -112,7 +112,12 @@ class PanelTests(unittest.TestCase):
         _, xy, _ = next(overlay.visible(1.1))
         np.testing.assert_allclose(xy, [[2., 0.]])
         scene = mujoco.MjvScene(mujoco.MjModel.from_xml_string("<mujoco/>"), maxgeom=2)
-        overlay.draw(scene, 1.1)
+        overlay.draw(scene, overlay.visible(1.1), self.odom, (-8., 3.), math.pi/2)
         self.assertEqual(scene.ngeom, 1)
         np.testing.assert_allclose(scene.geoms[0].pos[:2], [-8., 5.], atol=1e-6)
+        # 本帧里程计原点和航向改变时，只重投影三维箭头，保留它距车身 1 m 的偏移。
+        self.odom.x_m, self.odom.yaw_rad = 1., math.pi/2
+        overlay.draw(scene, overlay.visible(1.2), self.odom, (-8., 3.), math.pi/2)
+        np.testing.assert_allclose(scene.geoms[1].pos[:2], [-7., 3.], atol=1e-6)
+        np.testing.assert_array_equal(xy, [[2., 0.]])
         self.assertEqual(list(overlay.visible(1.7)), [])

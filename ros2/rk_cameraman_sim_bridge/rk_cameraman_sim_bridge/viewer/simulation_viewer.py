@@ -6,7 +6,6 @@ import glfw
 import mujoco
 import numpy as np
 
-from rk_cameraman_sim.control.motion import heading_frame
 from rk_cameraman_sim.worlds import geom_options
 from .trajectory_overlay import TrajectoryOverlay, draw_person_command
 from .viewer_panel import ViewerPanel, panel_rect
@@ -19,13 +18,7 @@ class SimulationViewer:
         self.model, self.data = sim._backend.model, sim._backend.data
         self.person = sim._person
         self.manual = manual
-        self.trajectories = None
-        if bridge.navigation is not None:
-            # 仅用于三维显示的出生坐标变换。代价地图和导航始终使用估计里程计。
-            initial = sim.truth().state
-            _, yaw, _ = heading_frame(initial)
-            self.trajectories = TrajectoryOverlay(bridge, sim.observation.odometry,
-                                                  initial.base.world_position_m[:2], yaw)
+        self.trajectories = TrajectoryOverlay(bridge) if bridge.navigation is not None else None
         self.scene = mujoco.MjvScene(self.model, maxgeom=10000)
         self.opt = geom_options()
         self.opt.geomgroup[4] = 1
@@ -79,7 +72,8 @@ class SimulationViewer:
             return
         data, person = self.data, self.person
         self.camera.azimuth, self.camera.elevation = self.angles
-        rx, ry = data.body("base_link").xpos[:2]
+        base = data.body("base_link")
+        rx, ry = base.xpos[:2]
         if person is None:
             self.camera.lookat[:] = (rx, ry, .35)
             self.camera.distance = 6.*self.zoom
@@ -94,8 +88,10 @@ class SimulationViewer:
             draw_person_command(self.scene, person, self.scene.ngeom)
         paths = ()
         if self.trajectories is not None and observation.odometry_valid:
-            self.trajectories.draw(self.scene, observation.time_s)
-            paths = self.trajectories.visible(observation.time_s)
+            paths = tuple(self.trajectories.visible(observation.time_s))
+            # 三维窗口按本帧基座真值对齐。侧栏和导航继续使用原始 odom 路径。
+            yaw = math.atan2(base.xmat[3], base.xmat[0])
+            self.trajectories.draw(self.scene, paths, observation.odometry, (rx, ry), yaw)
         self.sidebar = self.panel.compose(observation, frame.rgb if frame is not None else None, paths)
         self.pending.set()
 
