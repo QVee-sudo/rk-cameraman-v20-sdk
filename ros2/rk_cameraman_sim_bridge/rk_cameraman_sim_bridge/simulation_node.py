@@ -25,12 +25,13 @@ from rclpy.utilities import remove_ros_args
 from rosgraph_msgs.msg import Clock
 from scipy.spatial.transform import Rotation
 from sensor_msgs.msg import CameraInfo, Image, JointState, PointCloud2
-from std_msgs.msg import Bool, Header
+from std_msgs.msg import Bool, Header, String
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 from trajectory_msgs.msg import JointTrajectory
 
 from rk_cameraman_sim import MotionCommand, Simulation
 from rk_cameraman_sim.camera import CAMERA_HZ as VISUAL_HZ
+from rk_cameraman_sim.control.recovery import UPRIGHT_Z, up_z
 from rk_cameraman_sim.worlds import ASSETS, geom_options, world_path
 from .depth_projection import (BASE_FROM_OPTICAL, CAMERA_POSITION, DEPTH_FRAME, DEPTH_HZ, HEIGHT,
                                WIDTH, DepthProjection, depth_intrinsics, point_cloud, stamp, transform)
@@ -181,10 +182,16 @@ class NavigationSimulation(Simulation):
             self._recovery_anchor = None
             return observation
         if self._recovery_anchor is None:
-            self._recovery_anchor = before.odometry
-        anchor = self._recovery_anchor
-        # 保留扶正所需的姿态和轮速反馈，倒地期间的轮胎空转不累加到导航坐标。
-        self._estimator.axle_position[:] = axle_position
+            self._recovery_anchor = before.odometry, axle_position
+            self._rolling_recovery = True
+        anchor, start_axle = self._recovery_anchor
+        # 对外始终暂停导航。内部仅在平面估计有效的轻微失衡期间保留轮速积分。
+        # 一旦升级为倒地或起身，整段撤回到接管前，防止轮胎空转带入导航坐标。
+        upright = up_z(observation) >= UPRIGHT_Z
+        if self.recovery_phase not in ("balance", "neutral") or not observation.odometry_valid or not upright:
+            self._rolling_recovery = False
+        if not self._rolling_recovery:
+            self._estimator.axle_position[:] = start_axle
         odometry = replace(anchor, time_s=observation.time_s, forward_speed_m_s=0.,
                            left_speed_m_s=0., yaw_rate_rad_s=0.)
         pose = replace(observation.base_in_odom,
@@ -205,6 +212,7 @@ class SimulationNode(Node):
         self.odom_pub = self.create_publisher(Odometry, "odom", 5)
         self.valid_pub = self.create_publisher(Bool, "navigation/odometry_valid", 1)
         self.last_recovery_phase = None
+        self._event_path = None
         self.recovery_pub = self.create_publisher(DiagnosticArray, RECOVERY_TOPIC, 10)
         self.return_pub = self.create_publisher(PointCloud2, "navigation/clearing_points", qos_profile_sensor_data)
         self.obstacle_pub = self.create_publisher(PointCloud2, "navigation/obstacle_points", qos_profile_sensor_data)
@@ -236,6 +244,24 @@ class SimulationNode(Node):
             self.create_subscription(MotionCommandMessage, MOTION_COMMAND_TOPIC, self.receive_motion, 10)
         else:
             self.create_subscription(Twist, "cmd_vel", self.receive_velocity, 1)
+
+    def record_events(self, path):
+        """人工验收时单独留存标记和接管时刻，不依赖 rosbag。"""
+        self._event_path = path
+        with path.open("w", newline="") as stream:
+            csv.writer(stream).writerow(("sim_s", "marker", "phase", "odometry_valid", "tilt_deg", "reason"))
+        self.create_subscription(String, "simulation/marker", self.record_marker, 10)
+
+    def record_marker(self, msg):
+        self._record_event(self.sim.observation, msg.data)
+
+    def _record_event(self, observation, marker=""):
+        if self._event_path is None:
+            return
+        tilt = math.degrees(math.acos(max(-1., min(1., up_z(observation)))))
+        with self._event_path.open("a", newline="") as stream:
+            csv.writer(stream).writerow((observation.time_s, marker, self.sim.recovery_phase,
+                                        int(observation.odometry_valid), tilt, self.sim.recovery_reason or ""))
 
     def receive_velocity(self, msg):
         velocity = msg.linear.x, msg.angular.z
@@ -294,6 +320,7 @@ class SimulationNode(Node):
         if phase == self.last_recovery_phase:
             return False
         self.last_recovery_phase = phase
+        self._record_event(observation)
         if phase != "drive" or phase_before != "drive":
             if self.navigation is not None:
                 self.navigation.invalidate_through(observation.time_s)
@@ -483,6 +510,8 @@ def main():
                 sim.reset()
             sim.nav_speed, sim.nav_yaw, sim.depth_range = args.nav_speed, args.nav_yaw, args.depth_range
             bridge = SimulationNode(sim, args.gimbal_rgb, navigation_commands=args.command_source == "navigation")
+            if args.manual_person:
+                bridge.record_events(args.log.with_name("events.csv"))
             log_rows = csv.writer(log)
             stops = csv.writer(stop_log)
             stops.writerow(("received_s", "applied_s", "source", "planned_brake",
@@ -492,7 +521,8 @@ def main():
                                "x_odom", "y_odom", "x_truth", "y_truth", "v_truth",
                                "room_contacts", "returns", "obstacles", "depth_ms",
                                "person_x_truth", "person_y_truth", "person_contacts", "person_clearance_m",
-                               "person_odom_x_truth", "person_odom_y_truth"))
+                               "person_odom_x_truth", "person_odom_y_truth", "odometry_valid",
+                               "base_odom_x_truth", "base_odom_y_truth"))
             started = deadline = monotonic()
             period = 1 / sim.control_hz
             next_depth = 1 / DEPTH_HZ
@@ -567,12 +597,16 @@ def main():
                         if truth.person:
                             dx, dy = np.asarray(person_xy)-sim._origin_xy
                             person_odom = sim._odom_from_initial.apply((dx, dy, 0.))[:2]
+                        # /odom 的参考点是基座。与轮轴真值分列，避免将倾斜造成的偏移算成漂移。
+                        base_xy = np.asarray(truth.state.base.world_position_m[:2])-sim._origin_xy
+                        base_odom = sim._odom_from_initial.apply((*base_xy, 0.))[:2]
                         log_rows.writerow((observation.time_s, monotonic()-started, bridge.command.speed_m_s,
                                            bridge.command.yaw_rate_rad_s, odom.forward_speed_m_s,
                                            odom.yaw_rate_rad_s, odom.x_m, odom.y_m,
                                            *truth.axle_world_m[:2], truth.axle_forward_speed_m_s,
                                            truth.room_contacts, *count, capture_ms, *person_xy,
-                                           truth.person_contacts, truth.person_clearance_m, *person_odom))
+                                           truth.person_contacts, truth.person_clearance_m, *person_odom,
+                                           int(observation.odometry_valid), *base_odom))
                         log.flush()
                     deadline += period
                     delay = deadline-monotonic()
