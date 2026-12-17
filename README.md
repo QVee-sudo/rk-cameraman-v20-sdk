@@ -1,6 +1,6 @@
 # RK-Cameraman V20 仿真 SDK
 
-在 MuJoCo 里遥控人物，用云台 RGB 做二维跟拍，用机身固定深度相机做局部避障。默认场景为湖滨公园，工作站运行 ROS 2 Humble 和 Nav2。
+在 MuJoCo 里遥控人物，默认用云台 RGB 做二维跟拍，用机身固定深度相机做局部避障。默认场景为湖滨公园，工作站运行 ROS 2 Humble 和 Nav2。
 
 [更新说明](CHANGELOG.md) · [安装依赖](docs/sdk.md#安装与运行) · [模型配置](models/README.md) · [跟拍接口](ros2/rk_cameraman_follow/README.md) · [导航接口](ros2/rk_cameraman_nav2/README.md)
 
@@ -18,7 +18,9 @@ source install/local_setup.bash
 ros2 launch rk_cameraman_bringup bringup.launch.py
 ```
 
-点击**人物遥控**窗口，按 **WASD** 移动人物，`[` 和 `]` 调速，松键或按空格让人物停下。点「近一点」或「远一点」可调整跟拍构图。需要复盘时，在启动命令末尾加 `record:=true`，按 **M** 标记问题。
+点击**人物遥控**窗口，按 **WASD** 移动人物，`[` 和 `]` 调速，松键或按空格让人物停下。点「近一点」或「远一点」可调整跟拍构图。按 **M** 保存事件标记。需要完整录包时，在启动命令末尾加 `record:=true`。
+
+可选[主体运动跟拍与预热选人](ros2/rk_cameraman_follow/SUBJECT_FOLLOW.md)。主体运动模式额外使用机身深度，加载环境后运行 `python3 -B -m rk_cameraman_follow.subject_launch`，与默认入口二选一。
 
 ## 三视图联调
 

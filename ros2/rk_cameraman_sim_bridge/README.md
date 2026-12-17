@@ -25,13 +25,15 @@ ros2 launch rk_cameraman_bringup bringup.launch.py
 
 三维场景和地图中，青色为上游参考 `/navigation/reference_path`，橙色为局部引导 `/navigation/local_path`，粉色为 DWB 候选轨迹 `/local_plan`。经导航裁决后的轨迹见 `/navigation/selected_trajectory`，实际下发速度和停车原因见 `/navigation/motion_command`。
 
+三维路径按当前仿真车身的真值位置和航向对齐，仅用于显示。右侧地图与导航仍使用估计里程计。评估漂移时，在 `navigation/simulation.csv` 中筛选 `odometry_valid=1` 的行，对比基座估计 `x_odom, y_odom` 与同点真值 `base_odom_x_truth, base_odom_y_truth`。
+
 参考和引导超过 0.60 s、DWB 预测超过 0.25 s 后隐藏。地图超过 0.60 s 或里程计无效时显示等待提示，时间均按仿真时钟计算。自定义场景缺少云台相机时，右上角也会提示等待。[三视图截图](../../docs/images/simulation-viewer.png)
 
 ## 人物遥控
 
 点击人物面板后按住 WASD 或方向键移动，可同时按两个方向键。松键或按空格让人物停下，方括号每次调速 0.1 m/s，M 发送 `/simulation/marker`。跟距按钮通过可选服务 `/follow/distance` 读取或设置期望构图距离（米），下限由上层返回。服务离线时按钮禁用，人物遥控和导航仍可独立运行。
 
-需要保留标记和传感器数据时，给完整跟拍命令加上 `record:=true`。默认会话保存在 `~/.ros/rk_cameraman/<会话编号>/`，其中 `rosbag/` 为录包目录。关闭人物遥控窗口后等待终端返回。
+人工遥控期间，`navigation/events.csv` 自动保存 M 键标记、仿真时间、恢复阶段、里程计有效性和倾角。需要同时录制传感器数据时，给完整跟拍命令加上 `record:=true`。默认会话保存在 `~/.ros/rk_cameraman/<会话编号>/`，其中 `rosbag/` 为录包目录。关闭人物遥控窗口后等待终端返回。
 
 ## 接口与源码
 
