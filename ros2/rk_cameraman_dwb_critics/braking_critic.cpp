@@ -51,6 +51,9 @@ public:
     prepared_ = half_width_ > 0.0 && costmap_ != nullptr &&
       std::isfinite(measured_speed_) && costmap_->getResolution() > 0.0;
     residual_motion_blocked_ = prepared_ && hitsObstacleWhileBraking(velocity);
+    if (prepared_ && !residual_motion_blocked_) {
+      cacheObstacles();
+    }
     return prepared_;
   }
 
@@ -65,7 +68,7 @@ public:
       throw dwb_core::IllegalTrajectoryException(name_, "Current velocity requires braking");
     }
     if (speed <= 0.02) {
-      return 0.0;  // 零速候选仍由原有足迹检查和停车路径处理。
+      return previewCost(trajectory);  // 转向时仍可能有纵向余速。
     }
     // 对加速或维持速度的候选多留一段前视，提前选择减速候选。
     // 已经请求减速时，实速对应的制动距离仍是下限。
@@ -83,7 +86,7 @@ public:
           previous.x + fraction * (point.x - previous.x),
           previous.y + fraction * (point.y - previous.y), point.theta);
         if (sample >= required) {
-          return 0.0;
+          return previewCost(trajectory);
         }
         sample = std::min(sample + step, required);
       }
@@ -97,7 +100,7 @@ public:
       const double tail = sample - traversed;
       requireClear(previous.x + tail * forward_x, previous.y + tail * forward_y, previous.theta);
       if (sample >= required) {
-        return 0.0;
+        return previewCost(trajectory);
       }
       sample = std::min(sample + step, required);
     }
@@ -105,6 +108,86 @@ public:
 
 private:
   friend class BrakingCriticTest;
+
+  // 只为前视评分缓存本拍实测占用格。当前余速、实际候选的硬检查仍逐格执行。
+  void cacheObstacles()
+  {
+    obstacles_.clear();
+    const auto nx = costmap_->getSizeInCellsX();
+    const auto ny = costmap_->getSizeInCellsY();
+    const auto * cells = costmap_->getCharMap();
+    for (unsigned int y = 0; y < ny; ++y) {
+      for (unsigned int x = 0; x < nx; ++x) {
+        if (cells[y * nx + x] == nav2_costmap_2d::LETHAL_OBSTACLE) {
+          Obstacle point;
+          costmap_->mapToWorld(x, y, point.x, point.y);
+          obstacles_.push_back(point);
+        }
+      }
+    }
+  }
+
+  // 假设在预测位姿收到双零，底盘会很快收回偏航。用直线停车带评估风险，
+  // 越接近占用格风险越高。同一时刻取最严重的一格，避免随障碍面积重复计分。
+  double stoppingRisk(double x, double y, double heading, double speed) const
+  {
+    const double dx = std::cos(heading), dy = std::sin(heading);
+    const double res = costmap_->getResolution();
+    const double reach = stopDistance(speed) + preview_s_ * speed;
+    const double width = half_width_ + res;
+    double risk = 0.0;
+    for (const auto & cell : obstacles_) {
+      const double rx = cell.x - x, ry = cell.y - y;
+      const double along = dx * rx + dy * ry;
+      if (along < 0.23 || along >= reach) {
+        continue;
+      }
+      const double side = std::abs(dx * ry - dy * rx);
+      const double margin = std::min((width - side) / res, (reach - along) / width);
+      risk = std::max(risk, margin);
+      if (risk >= 1.0) {
+        return 1.0;
+      }
+    }
+    return risk;
+  }
+
+  double previewCost(const dwb_msgs::msg::Trajectory2D & trajectory) const
+  {
+    // Humble 可能额外附带一个末端位姿，仅使用有对应时刻的前缀。
+    const auto n = std::min(trajectory.time_offsets.size(), trajectory.poses.size());
+    if (obstacles_.empty() || n < 2) {
+      return 0.0;
+    }
+    // DWB 的点距近似固定但时间间隔不同。由含加减速约束的预测位姿求速，
+    // 在相同的未来时刻比较各候选。风险只参与排序，不触发停车。
+    constexpr double step_s = 0.15;
+    // 让预警总分保持在偏离引导路径约一米的量级，避免为远端风险改道。
+    constexpr double horizon_s = 0.80;
+    constexpr double weight = 6.0;
+    double sample = 0.20;
+    double cost = 0.0;
+    for (size_t i = 1; i < n && sample <= horizon_s + 1e-6; ++i) {
+      const double t = rclcpp::Duration(trajectory.time_offsets[i]).seconds();
+      if (t < sample) {
+        continue;
+      }
+      const double t0 = rclcpp::Duration(trajectory.time_offsets[i - 1]).seconds();
+      if (t0 >= t) {
+        continue;
+      }
+      const auto & a = trajectory.poses[i - 1];
+      const auto & b = trajectory.poses[i];
+      const double speed = std::hypot(b.x - a.x, b.y - a.y) / (t - t0);
+      while (sample <= t && sample <= horizon_s + 1e-6) {
+        const double u = (sample - t0) / (t - t0);
+        const double heading = a.theta + u * std::remainder(b.theta - a.theta, 2.0 * M_PI);
+        cost += stoppingRisk(a.x + u * (b.x - a.x), a.y + u * (b.y - a.y), heading, speed);
+        sample += step_s;
+      }
+    }
+    return weight * cost;
+  }
 
   double stopDistance(double speed) const
   {
@@ -167,6 +250,8 @@ private:
     return true;
   }
 
+  struct Obstacle {double x, y;};
+  std::vector<Obstacle> obstacles_;
   nav2_costmap_2d::Costmap2D * costmap_{nullptr};
   bool prepared_{false};
   bool residual_motion_blocked_{false};

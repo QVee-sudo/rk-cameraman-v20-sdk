@@ -170,6 +170,8 @@ class LocalNavigation(Node):
         self.dwb_horizon_s = args.dwb_horizon
         self.reference_preplanned = args.reference == "visual"
         self.submitted_controller = "FollowPath"
+        self.planned_speed = 0.
+        self.limit_retry = None
         self.visual_reference = VisualReferenceLease() if args.reference in ("visual", "external_limited") else None
         self.guided = args.pace == "guided"
         self.guide_clearance = corridor_guide_clearance_m(self.velocity_limits[0])
@@ -397,6 +399,7 @@ class LocalNavigation(Node):
     def receive_raw(self, msg):
         self.raw_velocity = velocity_pair(msg)
         self.raw = Timed(monotonic(), supported_velocity(self.raw_velocity, self.velocity_limits))
+        self.retry_after_limit()
 
     def receive_filtered(self, msg, *, rotation=False, passage=False):
         velocity = velocity_pair(msg)
@@ -407,6 +410,31 @@ class LocalNavigation(Node):
             self.rotation_filtered = sample, velocity
         else:
             self.filtered, self.filtered_velocity = sample, velocity
+        if not rotation:
+            self.retry_after_limit()
+
+    def retry_after_limit(self):
+        """只在降限停车后，用新到的候选和监控回执补做一次完整裁决，保持原周期不变。"""
+        if self.limit_retry is None:
+            return
+        stamp, since, limit = self.limit_retry
+        if (self.reference_stamp != stamp or self.visual_reference.stamp != stamp
+                or not self.visual_reference.matched or not self.goal_active or self.canceling
+                or self.alignment is not None or self.submitted_controller != "FollowPath"):
+            self.limit_retry = None
+            return
+        v = self.raw_velocity[0]
+        if passage_monitor_allowed(self.guide_status, self.odom_speed, v):
+            sample, velocity = self.passage_filtered
+        else:
+            sample, velocity = self.filtered, self.filtered_velocity
+        # 两个无时间戳的 Twist 到达顺序不固定。拒绝沿用旧回执，零速和不一致均不放行。
+        if (min(self.raw.received, sample.received) <= since or not self.raw.valid or not sample.valid
+                or velocity != self.raw_velocity or v <= 0.
+                or not supported_velocity(velocity, (limit, self.velocity_limits[1]), measured_speed=self.odom_speed)):
+            return
+        self.limit_retry = None
+        self.tick(retry_since=since)
 
     def publish_fixed(self):
         if ns(self.clock.clock) <= 0:
@@ -506,8 +534,19 @@ class LocalNavigation(Node):
             self.reference_stamp = lease.stamp
             self.reference = Timed(lease.received)
             self.path, self.geometry, self.alignment = path, geometry, alignment
+            # 路径和限速配齐即通知 DWB 收速。提速和控制器切换仍由正常周期处理。
+            if (alignment is None and 0. < lease.speed_m_s < self.planned_speed
+                    and self.goal_active and not self.canceling and self.submitted_controller == "FollowPath"):
+                self.publish_limit(lease.speed_m_s)
+
+    def publish_limit(self, speed):
+        percent = 100.*(speed/self.velocity_limits[0])
+        self.speed_limit_pub.publish(SpeedLimit(header=self.path.header, percentage=True, speed_limit=percent))
+        self.planned_speed = speed
 
     def clear_commands(self):
+        self.limit_retry = None
+        self.planned_speed = 0.
         self.raw = Timed()
         self.filtered = Timed()
         self.passage_filtered = Timed(), (0., 0.)
@@ -728,16 +767,23 @@ class LocalNavigation(Node):
         if (self.alignment is not None or self.guide_path is None or self.odom_speed > .06
                 or self.freshness(now, check_commands=False) != State.READY):
             return False
+        detour = self.guide_status in ("DETOUR", "DETOUR_VISIBLE", "PASSAGE")
         if cap > .20 and self.guide_status != "CLEARANCE_EXIT":
-            # DWB 允许前进时，前向碰撞监督仍可拦停。只在两端指令均新鲜且
-            # 底盘已停稳时沿现有引导尝试原地对正，绝不转发被拦的前进指令。
-            if (self.guide_status not in ("DETOUR", "DETOUR_VISIBLE") or abs(self.odom_twist[2]) > .10
-                    or self.raw_velocity[0] <= .05 or any(self.filtered_velocity)
-                    or self.freshness(now) != State.READY):
+            # 确认拦停的是当前平移指令所用的监控区。短对正只提交转向目标，
+            # 实际出力仍需新一轮 DWB 规划、扫掠检查和相应监控回执。
+            v = self.raw_velocity[0]
+            # 停滞已由里程计判定，窄道内的最小正向采样也表示前进请求。
+            if not detour or abs(self.odom_twist[2]) > .10 or v <= 0.:
+                return False
+            if passage_monitor_allowed(self.guide_status, self.odom_speed, v):
+                sample, velocity = self.passage_filtered
+            else:
+                sample, velocity = self.filtered, self.filtered_velocity
+            if any(velocity) or self.freshness(now, filtered=sample) != State.READY:
                 return False
         points = np.asarray(path_geometry(self.guide_path))[:, :2]
         error = guide_heading_error(points, self.pose_xy, self.pose_yaw)
-        threshold = .18 if self.guide_status in ("DETOUR", "DETOUR_VISIBLE", "CLEARANCE_EXIT") else .45
+        threshold = .18 if detour or self.guide_status == "CLEARANCE_EXIT" else .45
         if error is None or abs(error) < threshold:
             return False
         turn_rate = math.copysign(self.velocity_limits[1], error)
@@ -806,7 +852,7 @@ class LocalNavigation(Node):
             alignment=self.alignment is not None)
         return clearance, cap, reach, State.DYNAMIC_CLEARANCE_STOP if stop else State.READY
 
-    def tick(self):
+    def tick(self, *, retry_since=None):
         now = monotonic()
         drive_ready = self.ready_after_fall(now)
         fresh_path = (drive_ready and self.reference.valid
@@ -853,8 +899,7 @@ class LocalNavigation(Node):
                 planned_speed = min(planned_speed, planning_speed_cap(
                     clearance, cap, self.odom_speed, commanded_speed=commanded_speed))
             # 所有移动控制器共用百分比限速通道。新候选生成器只收紧线速度。
-            percent = 100.*(planned_speed/self.velocity_limits[0])
-            self.speed_limit_pub.publish(SpeedLimit(header=self.path.header, percentage=True, speed_limit=percent))
+            self.publish_limit(planned_speed)
         if self.alignment is not None:
             limits = (0., limits[1])
         if ready and (paired or not fresh_path):
@@ -887,8 +932,17 @@ class LocalNavigation(Node):
                 signal = State.DYNAMIC_CLEARANCE_STOP
             elif not paired:
                 signal = State.REFERENCE_LIMIT_PENDING
+            elif (retry_since is not None and filtered_velocity == self.raw_velocity
+                  and min(self.raw.received, filtered.received) <= retry_since):
+                # 引导重算可能切换窄道和常规监控区。新选中的回执也必须晚于本次降限停车。
+                signal = State.REFERENCE_LIMIT_PENDING
             elif not supported_velocity(self.raw_velocity, limits, measured_speed=self.odom_speed):
                 signal = State.REFERENCE_LIMIT_EXCEEDED
+        self.limit_retry = None
+        if (signal == State.REFERENCE_LIMIT_EXCEEDED and lease is not None and self.goal_active
+                and self.alignment is None and self.submitted_controller == "FollowPath"
+                and 0. < limits[0] < self.raw_velocity[0] - 1e-6):
+            self.limit_retry = (self.reference_stamp, now, limits[0])
         final = self.safe_velocity(signal, limits, filtered_velocity)
         reason = signal.value
         state = "STOPPED"

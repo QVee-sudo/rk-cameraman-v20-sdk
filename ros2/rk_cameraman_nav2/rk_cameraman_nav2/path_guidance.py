@@ -267,15 +267,8 @@ def passing_line(grid, safe, padding, occupied, remaining, yaw, previous, blocke
     look = min(2.2, max(1.35, speed*.85))
     near = remaining[np.argmin(np.abs(np.linalg.norm(remaining-start,axis=1)-look))]-start
     course = math.atan2(near[1], near[0])
-    # 达到短时行驶所需长度后仅微弱偏好长射线，避免为追求远端可见距离绕到门外。
+    # 近端长度由速度决定。远端可见性只作弱偏好，避免一条长射线抬高所有方向的要求。
     needed = min(horizon, 4.1, 1.25*speed+.55)
-    # 续接已选通道时，短指令可能把车头引到两团占用之间。
-    # 对到不了下一处障碍侧面的射线增加代价。未知仍不通行，不外推路线。
-    beyond = min(horizon, ahead.min()+clearance) if len(ahead) else horizon
-    if previous is not None and len(ahead):
-        # 只有能近似直行通过才做此偏好，不能为了看得远而绕到门外。
-        if np.any((np.abs(angles-yaw)<.25) & (distance>=beyond)):
-            needed = max(needed, beyond)
     deficit = np.maximum(0., needed-distance)
     cost = (.75*np.abs(wrap(angles-course)) + .22*np.abs(wrap(angles-goal))
             + .32*np.abs(angles-yaw) + .55*deficit + .11*(horizon-distance)
@@ -286,6 +279,7 @@ def passing_line(grid, safe, padding, occupied, remaining, yaw, previous, blocke
         # 两个可通行角区之间夹着箱体时，立即换边意味着横穿不可通行区域。
         # 仅在原方向复核可用且底盘正沿该方向运动时，给跨区切换计入转向代价。
         if len(ahead) and abs(wrap(prior-yaw)) < .35:
+            beyond = min(horizon, ahead.min()+clearance)
             reach = distance >= beyond
             center = int(np.argmin(change))
             if reach[center]:

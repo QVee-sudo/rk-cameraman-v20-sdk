@@ -126,7 +126,9 @@ Collision Monitor 的前向停车区向前 0.57 m、向后 0.20 m。配置速度
 | 贴近路径、航向对齐 | `PathDist`、`PathAlign` |
 | 靠近终点、终点方向、末端转向 | `GoalDist`、`GoalAlign`、`RotateToGoal` |
 
-制动空间不够会淘汰候选。缺少有效 `/follow/bearing` 时，视线项返回零，其他评价照常工作。原地对正 `Align` 只使用 `ObstacleFootprint` 和 `RotateToGoal`。碰撞监控在 DWB 输出之后独立检查。完整配置见[启动参数生成](rk_cameraman_nav2/bringup.py)和会话内的 `navigation/nav2_params.yaml`。
+制动检查分两步。先检查按当前速度停车的空间和每条前进轨迹的制动空间，淘汰无法安全停车的候选。再对通过检查的候选，沿预测轨迹取未来 0.20 至 0.80 秒的 5 个位置，按各处的预测速度和朝向检查停车带。越接近已观测障碍，附加代价越高，合计最多 30 分。该分数只影响排序，前视范围内的未知格仍由原轨迹检查处理。
+
+缺少有效 `/follow/bearing` 时，视线项返回零，其他评价照常工作。原地对正 `Align` 只使用 `ObstacleFootprint` 和 `RotateToGoal`。碰撞监控在 DWB 输出之后独立检查。完整配置见[启动参数生成](rk_cameraman_nav2/bringup.py)和会话内的 `navigation/nav2_params.yaml`。
 
 ## 文件职责与调试
 

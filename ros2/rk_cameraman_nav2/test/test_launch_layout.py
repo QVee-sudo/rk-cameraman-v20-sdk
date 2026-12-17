@@ -29,6 +29,18 @@ def setup_metadata():
 
 
 class NavigationParametersTest(unittest.TestCase):
+    def test_monitors_keep_publishing_stops_without_extending_depth_freshness(self):
+        from rk_cameraman_nav2.bringup import write_parameters
+
+        template = NAV_PACKAGE/'config'/'nav2_params.yaml'
+        with TemporaryDirectory() as folder:
+            path, _ = write_parameters(template, Path(folder), 3., 9.5, 'external_limited')
+            params = yaml.safe_load(Path(path).read_text())
+        for name in ('collision_monitor', 'passage_collision_monitor', 'rotation_collision_monitor'):
+            monitor = params[name]['ros__parameters']
+            self.assertGreaterEqual(monitor['stop_pub_timeout'], 10.)
+            self.assertEqual(monitor['source_timeout'], .20)
+
     def test_external_follow_path_uses_lateral_aware_sampling(self):
         from rk_cameraman_nav2.bringup import write_parameters
 

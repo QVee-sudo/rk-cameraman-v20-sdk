@@ -12,7 +12,6 @@ from launch.events import Shutdown
 from launch_ros.actions import Node
 import yaml
 
-from .recovery import simulated_box
 from .velocity_safety import (
     _STOP_ENVELOPE, NAV_LATERAL_ACCEL_M_S2, NAV_LINEAR_ACCEL_M_S2,
     NEAR_STOP_M, PASSAGE_FILTER_TOPIC, PASSAGE_HALF_WIDTH_M, ROTATION_FILTER_TOPIC,
@@ -119,9 +118,6 @@ def write_parameters(template, output, speed, depth_range, reference='external',
     observations['clearing']['raytrace_max_range'] = depth_range
     half = braking_half_width_m(speed)
     monitor = parameters['collision_monitor']['ros__parameters']
-    if simulated_box():
-        # 长时间被拦停时仍需收到新鲜的零速回执，不能从静默推断监督器仍然在线。
-        monitor['stop_pub_timeout'] = 60.0
     monitor['front_stop']['points'] = [
         NEAR_STOP_M, half, NEAR_STOP_M, -half, -.20, -half, -.20, half,
     ]

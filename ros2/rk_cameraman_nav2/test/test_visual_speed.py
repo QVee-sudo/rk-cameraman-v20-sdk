@@ -97,6 +97,55 @@ class VisualSpeedTests(unittest.TestCase):
             self.assertTrue(LocalNavigation.update_recovery(coordinator, 1., 0.))
         coordinator.switch_alignment.assert_called_once_with(0.)
 
+    def test_lower_limit_retry_requires_a_fresh_matching_monitor_reply(self):
+        node = SimpleNamespace(
+            limit_retry=(105, 12., 1.2), reference_stamp=105,
+            visual_reference=SimpleNamespace(stamp=105, matched=True),
+            goal_active=True, canceling=False, alignment=None, submitted_controller="FollowPath",
+            raw=Timed(12.05), raw_velocity=(1.1, .25), guide_status="REFERENCE_CLEAR",
+            odom_speed=1.2, velocity_limits=(3., 1.2), tick=Mock(),
+        )
+        for stamp, velocity in ((12., node.raw_velocity), (12.05, (0., 0.)), (12.05, (1.1, .20))):
+            node.filtered, node.filtered_velocity = Timed(stamp), velocity
+            LocalNavigation.retry_after_limit(node)
+            node.tick.assert_not_called()
+        node.filtered_velocity = node.raw_velocity
+        LocalNavigation.retry_after_limit(node)
+        LocalNavigation.retry_after_limit(node)
+        node.tick.assert_called_once_with(retry_since=12.)
+
+    def test_blocked_passage_uses_its_own_stop_and_checks_the_turn(self):
+        path = forward_path(0., 2.)
+        grid = Grid(np.zeros((80, 80), dtype=np.int16), (-2., -2.), .05)
+        stop = Timed(.97)
+        node = SimpleNamespace(
+            guide_status="PASSAGE", guide_path=path, geometry=navigation.path_geometry(path),
+            recovery_reference=(), alignment=None, pose_xy=(0., 0.), map=grid,
+            odom_speed=.01, odom_twist=(.01, 0., 0.), velocity_limits=(3., 1.2),
+            raw_velocity=(.68, -.30), filtered=Timed(), filtered_velocity=(0., 0.),
+            passage_filtered=(stop, (0., 0.)), switch_alignment=Mock(),
+            freshness=lambda now, *, check_commands=True, filtered=None: (
+                State.READY if not check_commands or filtered is stop else State.COMMAND_STALE),
+        )
+        for yaw, speed in ((.31, .68), (-.31, .04)):
+            node.pose_yaw = yaw
+            node.raw_velocity = (0., 0.)
+            self.assertFalse(LocalNavigation.update_recovery(node, 1., 3.))
+            node.raw_velocity = (speed, -yaw)
+            node.passage_filtered = (stop, node.raw_velocity)
+            self.assertFalse(LocalNavigation.update_recovery(node, 1., 3.))
+            node.passage_filtered = (Timed(), (0., 0.))
+            self.assertFalse(LocalNavigation.update_recovery(node, 1., 3.))
+            node.passage_filtered = (stop, (0., 0.))
+            grid.costs[40, 45] = 100
+            self.assertFalse(LocalNavigation.update_recovery(node, 1., 3.))
+            node.switch_alignment.assert_not_called()
+            grid.costs[40, 45] = 0
+            self.assertTrue(LocalNavigation.update_recovery(node, 1., 3.))
+            node.switch_alignment.assert_called_once_with(0.)
+            node.recovery_reference = ()
+            node.switch_alignment.reset_mock()
+
     def test_periodic_follow_reference_keeps_recovery_and_heading_in_sync(self):
         geometry = (point(), point(2.))
         coordinator = SimpleNamespace(

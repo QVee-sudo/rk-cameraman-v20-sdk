@@ -55,3 +55,41 @@ def test_short_blind_alley_cannot_use_passage_monitor(barrier):
     status, _ = local_guide(grid, np.array([[0., 0.], [4., 0.]]), (0., 0.),
                             clearance=.72, visual_speed=2., yaw=0., yaw_limit=1.2)
     assert status != 'PASSAGE'
+
+
+@pytest.mark.parametrize("side", [-1, 1])
+def test_distant_gap_does_not_reverse_reference_turn(side):
+    """近端可走且有余量时，远端射线更长不应导致反向绕门。"""
+    grid = Grid(np.zeros((160, 160), dtype=np.int16), (-8.05, -8.05), .1)
+    y, x = np.indices(grid.costs.shape)
+    x, y = (x - 80) / 10, side * (y - 80) / 10
+    grid.costs[(x >= 5.4) & (x <= 5.8) & (y >= -1.2) & (y <= -1.)] = 100
+    grid.costs[(x == 6.3) & (y >= -.4) & (y <= 1.1)] = 100
+    yaw = .08 * side
+    reference = np.array([[0., 0.], [2., -.1 * side], [3.8, -1.4 * side]])
+    previous = np.array([[0., 0.], [4., .32 * side]])
+    status, path = local_guide(grid, reference, (0., 0.), clearance=.72,
+                               visual_speed=2.31, yaw=yaw, previous=previous,
+                               yaw_limit=1.2, measured_speed=2.28)
+    assert status == "DETOUR_VISIBLE"
+    assert side * (math.atan2(path[-1, 1], path[-1, 0]) - yaw) < 0.
+    assert np.linalg.norm(path[-1] - path[0]) >= 3.44
+
+
+@pytest.mark.parametrize("side", [-1, 1])
+@pytest.mark.parametrize("barrier", [-1, 100])
+def test_only_observed_exit_can_turn_away_from_reference(side, barrier):
+    """参考侧遇墙或缺少观测，仍应向相反方向绕行。"""
+    grid = Grid(np.zeros((160, 160), dtype=np.int16), (-8.05, -8.05), .1)
+    y, x = np.indices(grid.costs.shape)
+    x, y = (x - 80) / 10, side * (y - 80) / 10
+    wall = (x >= 1.7) & (x < 2.5)
+    grid.costs[wall & (y <= .2)] = barrier
+    grid.costs[wall & (abs(y) < .11)] = 100
+    reference = np.array([[0., 0.], [2., -.25 * side], [4., -1. * side]])
+    status, path = local_guide(grid, reference, (0., 0.), clearance=.72,
+                               visual_speed=2., yaw=0., previous=np.array([[0., 0.], [4., 0.]]),
+                               yaw_limit=1.2, measured_speed=1.5)
+    assert status == "DETOUR_VISIBLE"
+    assert path[-1, 0] > 2.5 and side * path[-1, 1] > 0.
+    assert (grid.costs[tuple(grid.indices(path).T)] == 0).all()

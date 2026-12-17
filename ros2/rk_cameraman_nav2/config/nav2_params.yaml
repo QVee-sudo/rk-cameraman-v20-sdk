@@ -112,7 +112,8 @@ collision_monitor:
     transform_tolerance: 0.15
     base_shift_correction: true
     source_timeout: 0.20
-    stop_pub_timeout: 2.0
+    # 持续拦停期间重复发送零速，便于区分受阻与断流。接收端仍逐帧检查时效。
+    stop_pub_timeout: 60.0
     cmd_vel_in_topic: navigation/cmd_vel_raw
     cmd_vel_out_topic: navigation/cmd_vel_filtered
     polygons: [front_stop]

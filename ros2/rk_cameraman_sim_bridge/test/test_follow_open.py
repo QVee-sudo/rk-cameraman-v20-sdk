@@ -10,6 +10,24 @@ from rk_cameraman_sim_bridge.simulation_node import make_world, read_person_rout
 
 
 class FollowOpenTests(unittest.TestCase):
+    def test_park_layouts_load_with_shared_assets_and_distinct_obstacles(self):
+        obstacles = []
+        for name in ("big_spring_park", "big_spring_park_dense"):
+            with self.subTest(world=name), TemporaryDirectory() as directory:
+                path = make_world(name, "follow-room", directory)
+                model = mujoco.MjModel.from_xml_path(str(path))
+                self.assertEqual(model.body("follow_person").name, "follow_person")
+                for camera in ("follow_rgbd", "navigation_depth"):
+                    self.assertEqual(model.camera(camera).name, camera)
+                obstacles.append({
+                    model.geom(i).name for i in range(model.ngeom)
+                    if model.geom_bodyid[i] == 0 and model.geom_group[i] == 5
+                    and model.geom_contype[i] and model.geom_conaffinity[i]
+                })
+        self.assertEqual(len(obstacles), 2)
+        self.assertTrue(obstacles[0])
+        self.assertLess(obstacles[0], obstacles[1])
+
     def test_open_fixture_reuses_body_and_enlarges_floor(self):
         with TemporaryDirectory() as directory:
             root = ET.parse(make_world("follow_room", "follow-open", directory)).getroot()

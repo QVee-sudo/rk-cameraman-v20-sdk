@@ -26,7 +26,14 @@ ros2 launch rk_cameraman_bringup bringup.launch.py
 
 青色是跟拍参考路径，橙色是绕障引导，粉色是 DWB 候选轨迹。[窗口操作与图例](ros2/rk_cameraman_sim_bridge/README.md#三视图窗口)
 
-换场景可在命令末尾加 `world:=big_spring_park_dense` 或 `world:=courtyard`。没有模型包时，可用固定路径单独验证导航。
+[湖滨公园](maps/mujoco/big_spring_park/README.md)的两种布局都随仓库提供。加载环境后任选一条命令，默认启动简化版。
+
+| 场景 | 启动命令 |
+| --- | --- |
+| 简化版，沿湖跟拍 | `ros2 launch rk_cameraman_bringup bringup.launch.py world:=big_spring_park` |
+| 多障碍版，路桩、花池与凉亭 | `ros2 launch rk_cameraman_bringup bringup.launch.py world:=big_spring_park_dense` |
+
+换到罗马庭院可用 `world:=courtyard`。没有模型包时，可用固定路径单独验证导航。
 
 ```bash
 ros2 launch rk_cameraman_bringup simulation.launch.py scene:=box reference:=fixed viewer:=true

@@ -46,6 +46,34 @@ protected:
     }
     return critic.scoreTrajectory(t);
   }
+  double arc(double target, double rate, int stride = 1, bool duplicate_end = false)
+  {
+    // 与 DWB 一样从当前速度出发，速度和时间戳都由轨迹点给出。
+    nav_2d_msgs::msg::Twist2D odom;
+    critic.cacheObstacles();
+    odom.x = critic.measured_speed_ = 2.26;
+    critic.residual_motion_blocked_ = critic.hitsObstacleWhileBraking(odom);
+    dwb_msgs::msg::Trajectory2D t;
+    t.velocity.x = target;
+    t.velocity.theta = rate;
+    geometry_msgs::msg::Pose2D p;
+    double v = odom.x;
+    for (int i = 0; i <= 170; ++i) {
+      if (i % stride == 0) {
+        t.poses.push_back(p);
+        t.time_offsets.push_back(rclcpp::Duration::from_seconds(.01*i));
+      }
+      v += std::clamp(target - v, -.0074, .0074);
+      p.x += v * .01 * std::cos(p.theta);
+      p.y += v * .01 * std::sin(p.theta);
+      p.theta += rate * .01;
+    }
+    if (duplicate_end) {
+      // 本机 Humble 轨迹最后多一个无时间戳的末点。
+      t.poses.push_back(p);
+    }
+    return critic.scoreTrajectory(t);
+  }
 };
 
 TEST_F(BrakingCriticTest, UnknownPastTrajectoryEndRestrictsSpeed)
@@ -83,5 +111,35 @@ TEST_F(BrakingCriticTest, LethalAndInflatedCellsAreDistinct)
   EXPECT_DOUBLE_EQ(score(1., .14), 0.);
   mark(.41, .20);
   EXPECT_THROW(score(1., .14), dwb_core::IllegalTrajectoryException);
+}
+
+// 只在预测位姿的切线上有障碍，当前余速带与整条弧线均无碰撞。
+TEST_F(BrakingCriticTest, PreferTurningCandidatesWithStoppingRoom)
+{
+  mark(5.47, -.76);
+  const double fast = arc(2.5, -.32);
+  EXPECT_GT(fast, 0.);
+  EXPECT_DOUBLE_EQ(fast, arc(2.5, -.32, 1, true));
+  EXPECT_GT(fast, arc(1.95, -.32));
+  EXPECT_GT(fast, arc(2.5, -.60));
+  EXPECT_NEAR(fast, arc(2.5, -.32, 2), 2.);
+}
+
+TEST_F(BrakingCriticTest, ReflectingTheTurnKeepsItsRisk)
+{
+  mark(5.47, -.76);
+  const double right = arc(2.5, -.32);
+  EXPECT_DOUBLE_EQ(arc(2.5, .32), 0.);
+  mark(5.47, .76);
+  EXPECT_NEAR(arc(2.5, .32), right, 2.);
+}
+
+TEST_F(BrakingCriticTest, AFreePathKeepsItsScore)
+{
+  EXPECT_DOUBLE_EQ(arc(2.5, -.32), 0.);
+  mark(5.47, -.76, nav2_costmap_2d::NO_INFORMATION);
+  EXPECT_DOUBLE_EQ(arc(2.5, -.32), 0.);
+  mark(5.47, -.76, nav2_costmap_2d::INSCRIBED_INFLATED_OBSTACLE);
+  EXPECT_DOUBLE_EQ(arc(2.5, -.32), 0.);
 }
 }  // namespace rk_cameraman_dwb_critics
