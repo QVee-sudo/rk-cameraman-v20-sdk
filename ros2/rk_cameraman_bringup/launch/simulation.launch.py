@@ -77,6 +77,16 @@ def _setup(context):
     ]
     if yaw_limit is not None:
         bridge_args.extend(["--nav-yaw", str(yaw_limit)])
+    session = context.environment.get("RK_FOLLOW_LOCKSTEP_SESSION")
+    lockstep = context.environment.get("RK_FOLLOW_LOCKSTEP") == "1"
+    if lockstep:
+        if (scene != "follow-room" or reference != "external_limited" or value("hil")
+                or value("manual_person") == "true" or not value("person_route")
+                or context.environment.get("RK_FOLLOW_FLOW_MODE") != "fix"
+                or not session or len(session) != 32 or any(c not in "0123456789abcdef" for c in session)
+                or session != output.resolve().parent.name):
+            raise ValueError("Visual lockstep requires a dedicated, non-HIL simulator session")
+        bridge_args.append("--visual-lockstep")
     if value("hil"):
         bridge_args.extend(["--hil", value("hil")])
     manual_person = value("manual_person") == "true"
@@ -98,7 +108,7 @@ def _setup(context):
         output,
         speed,
         depth_range,
-        reference=reference,
+        reference=reference, visual_lockstep=lockstep,
         diagnostic_candidates=value("diagnostic_candidates") == "true",
         yaw_limit=yaw_limit,
         namespace=context.launch_configurations.get("ros_namespace", ""),
@@ -113,7 +123,10 @@ def _setup(context):
         SetEnvironmentVariable("LP_NUM_THREADS", context.environment.get("LP_NUM_THREADS", "2")),
         LogInfo(msg=f"V20 Nav2 · ROS_DOMAIN_ID={domain} · {output}"),
     ]
-    actions.append(shutdown_on_exit(bridge, success_reason="MuJoCo 窗口已关闭" if show_viewer else None))
+    success_reason = "MuJoCo 窗口已关闭" if show_viewer else None
+    if lockstep:
+        success_reason = "Lockstep ROS horizon settled"
+    actions.append(shutdown_on_exit(bridge, success_reason=success_reason))
     actions.extend(shutdown_on_exit(process) for process in processes)
     actions.extend([bridge, *processes])
     if value("rviz") == "true":

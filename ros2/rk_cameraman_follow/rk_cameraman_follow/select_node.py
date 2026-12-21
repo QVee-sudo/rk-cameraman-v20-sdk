@@ -12,7 +12,7 @@ from rclpy.utilities import remove_ros_args
 from std_srvs.srv import Trigger
 
 from .follow_node import FollowPlanner
-from .reference_policy import ns
+from .reference_policy import observation_fresh
 from .subject_node import SubjectFollowPlanner
 from .wire import nanos
 
@@ -63,6 +63,7 @@ class SelectOnce:
         else:
             # capture_barrier 同时约束 RGB 和机身深度。保留更晚的恢复屏障。
             self.capture_barrier = max(self.capture_barrier, self.sim)
+            self.previous_model_accepted = False
             self.pending = self.state = None
             if hasattr(self, "depth_input"):
                 self.depth_input.cache.clear()
@@ -77,13 +78,15 @@ class SelectOnce:
     def capture(self, m):
         # captured_steady_ns 是桥接节点接到原 RGB 的时刻，不能用本回调到达时间替代。
         if self._selected_steady_ns is None or m.captured_steady_ns <= self._selected_steady_ns:
+            self.flow_event("receive", m)
+            self.flow_event("reject", m, reason="before_selection")
             return
-        if self.model_index == 0:
-            if not (
-                0 <= self.sim - nanos(m.header.stamp) <= ns(self.cfg["observation_sim_ms"])
-                and 0 <= time.monotonic_ns() - m.captured_steady_ns <= ns(self.cfg["observation_wall_ms"])
-            ):
-                return
+        if self.model_index == 0 and not observation_fresh(
+            self.cfg, self.sim - nanos(m.header.stamp), time.monotonic_ns() - m.captured_steady_ns
+        ):
+            self.flow_event("receive", m)
+            self.flow_event("reject", m, reason="first_frame_time")
+            return
         super().capture(m)
 
     def start(self, m):

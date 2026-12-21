@@ -32,6 +32,7 @@ from tf2_ros import Buffer, TransformException, TransformListener
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from .configuration import config_id, load_profile
+from .vision_flow import Flow
 from .reference_policy import ReferenceAuthority, StopObserver, ns
 from .wire import context_msg, nanos, path_msg, reference_dict
 
@@ -44,6 +45,8 @@ class FollowBridge(Node):
         if context["config"] != config_id(self.cfg):
             raise ValueError("参考协议参数与上下文不一致")
         self.run_context = context_msg(context)
+        self.flow = Flow("BRIDGE", context["session"])
+        self.cfg["visual_lockstep"] = self.flow.lockstep
         self.authority = ReferenceAuthority(context, self.cfg)
         self.stop_observer = StopObserver(self.cfg)
         self.clock = self.clock_wall = self.last_frame = self.sequence = 0
@@ -66,7 +69,7 @@ class FollowBridge(Node):
         self.limit = self.create_publisher(SpeedLimit, "navigation/reference_speed_limit", 1)
         self.gimbal = self.create_publisher(JointTrajectory, "gimbal/command", 1)
         self.create_subscription(MotionReference, "follow/reference", self.receive, 8)
-        self.create_subscription(Clock, "/clock", self.on_clock, qos_profile_sensor_data)
+        self.create_subscription(Clock, "/clock", self.on_clock, 10 if self.flow.lockstep else qos_profile_sensor_data)
         self.create_subscription(Bool, "navigation/odometry_valid", self.on_odom_valid, 1)
         self.create_subscription(DiagnosticArray, "simulation/recovery_state", self.on_recovery, 10)
         for kind, msg, topic in (
@@ -76,12 +79,14 @@ class FollowBridge(Node):
             ("odom", Odometry, "odom"),
         ):
             self.create_subscription(
-                msg, topic, lambda message, key=kind: self.cache(key, message), qos_profile_sensor_data
+                msg, topic, lambda message, key=kind: self.cache(key, message),
+                12 if self.flow.fixed else qos_profile_sensor_data
             )
         self.create_timer(0.01, self.tick)
 
     def on_odom_valid(self, msg):
         self.odom_valid = msg.data
+        self.flow.write("valid", self.clock, self.clock, value=msg.data)
 
     def on_recovery(self, message):
         timestamp = nanos(message.header.stamp)
@@ -106,12 +111,15 @@ class FollowBridge(Node):
         if value < self.clock:
             self.terminal = True
         self.clock, self.clock_wall = value, monotonic_ns()
+        self.flow.write("clock", value, value)
 
     def cache(self, key, msg):
         timestamp = nanos(msg.header.stamp)
         if self.recovery_phase != "drive" or timestamp <= self.recovery_epoch:
+            self.flow.write("blocked", timestamp, self.clock, channel=key)
             return
         arrival = monotonic_ns()
+        self.flow.write(key, timestamp, self.clock, arrival=arrival)
         if key == "odom":
             self.latest_odom = (msg, arrival)
         samples = self.samples[key]
@@ -166,10 +174,14 @@ class FollowBridge(Node):
     def send_capture(self, wall):
         common = set.intersection(*(set(samples) for samples in self.samples.values()))
         tick = max((t for t in common if self.last_frame < t <= self.clock), default=0)
-        if not tick or self.clock - tick > ns(self.cfg["observation_sim_ms"]) or not self.odom_valid:
+        if not tick:
+            return
+        if self.clock - tick > ns(self.cfg["observation_sim_ms"]) or not self.odom_valid:
+            self.flow.write("sim_expired" if self.odom_valid else "odom_invalid", tick, self.clock)
             return
         rgb, arrival = self.samples["rgb"][tick]
-        if wall - arrival > ns(self.cfg["observation_wall_ms"]):
+        if not self.flow.lockstep and wall - arrival > ns(self.cfg["observation_wall_ms"]):
+            self.flow.write("wall_expired", tick, self.clock, age_ns=wall-arrival)
             return
         info = self.samples["info"][tick][0]
         joints = self.samples["joints"][tick][0]
@@ -178,7 +190,8 @@ class FollowBridge(Node):
             pose = self.buffer.lookup_transform(
                 "odom", rgb.header.frame_id, Time.from_msg(rgb.header.stamp)
             )
-        except TransformException:
+        except TransformException as exc:
+            self.flow.write("tf_error", tick, self.clock, error=str(exc)[:400])
             return
         self.last_frame = tick
         q, xyz = pose.transform.rotation, pose.transform.translation
@@ -208,6 +221,7 @@ class FollowBridge(Node):
                 state=sample,
             )
         )
+        self.flow.write("capture", tick, self.clock, capture_id=self.sequence, arrival=arrival)
 
     def publish_stop_feedback(self, wall):
         ref = self.authority.last
@@ -249,7 +263,9 @@ class FollowBridge(Node):
 
     def tick(self):
         wall = monotonic_ns()
-        clock_fresh = self.clock and wall - self.clock_wall <= ns(self.cfg["clock_timeout_ms"])
+        # Independent liveness guard, longer than the simulator's 8 s hard abort.
+        clock_watchdog = 10_000_000_000 if self.flow.lockstep else ns(self.cfg["clock_timeout_ms"])
+        clock_fresh = self.clock and wall - self.clock_wall <= clock_watchdog
         if self.forwarded is not None and (
             self.terminal or not clock_fresh or self.authority.current(self.clock, wall) is None
         ):
@@ -260,6 +276,9 @@ class FollowBridge(Node):
             return
         if clock_fresh and not self.terminal:
             self.send_capture(wall)
+        elif self.clock:
+            self.flow.write("terminal" if self.terminal else "clock_expired",
+                            self.clock, self.clock, age_ns=wall-self.clock_wall)
 
 
 def main():
@@ -286,6 +305,7 @@ def main():
             while rclpy.ok() and not stopping:
                 rclpy.spin_once(node, timeout_sec=0.02)
         finally:
+            node.flow.close()
             node.destroy_node()
             rclpy.shutdown()
 

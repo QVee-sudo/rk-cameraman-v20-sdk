@@ -65,6 +65,20 @@ class NavigationCommandTests(unittest.TestCase):
         self.assertFalse(self.commands.current(2.16, 10.1).valid)
         self.assertFalse(self.commands.current(1.99, 10.1).valid)
 
+    def test_lockstep_preserves_order_stop_and_ros_deadline(self):
+        commands = NavigationCommandInput((3., .35), .15, visual_lockstep=True)
+        move = navigation_command(self.stamp, 1, (1.2, 0.), "PLAN_ACCEPTED")
+        self.assertTrue(commands.receive(move, 2., 10.))
+        self.assertTrue(commands.current(2., 11.).valid)
+        self.assertFalse(commands.receive(move, 2., 11.))
+        self.assertTrue(commands.current(2.149999999, 11.).valid)
+        self.assertFalse(commands.current(2.15, 11.).valid)
+        stop = navigation_command(Time(sec=2, nanosec=150_000_000), 2, (0., 0.), "DEPTH_STALE")
+        self.assertTrue(commands.receive(stop, 2.15, 11.))
+        self.assertTrue(commands.current(2.15, 11.).safety_stop.active)
+        commands.invalidate_through(2.15)
+        self.assertFalse(commands.current(2.15, 11.).valid)
+
     def test_recovery_discards_buffer_and_delayed_packets_through_release_stamp(self):
         move = navigation_command(self.stamp, 1, (.7, .1), "PLAN_ACCEPTED")
         self.assertTrue(self.commands.receive(move, 2., 10.))

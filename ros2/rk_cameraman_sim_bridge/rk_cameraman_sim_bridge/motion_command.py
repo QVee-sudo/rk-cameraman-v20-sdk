@@ -9,7 +9,8 @@ from rk_cameraman_sim import MotionCommand, SafetyStop
 
 
 class NavigationCommandInput:
-    def __init__(self, limits, timeout_s):
+    def __init__(self, limits, timeout_s, *, visual_lockstep=False):
+        self.visual_lockstep = visual_lockstep
         self.limits = limits
         self.timeout_s = timeout_s
         self.timeout_ns = round(timeout_s*1e9)
@@ -53,6 +54,9 @@ class NavigationCommandInput:
         stamp_age_ns = round(sim_s*1e9)-self.order[0]
         receipt_age_s = wall_s-self.wall_received_s
         self.command_ages_s = stamp_age_ns/1e9, receipt_age_s
-        if receipt_age_s >= self.timeout_s or not 0 <= stamp_age_ns < self.timeout_ns:
+        # receive() rejects future stamps. In lockstep the ROS source age
+        # therefore also bounds the command's ROS residence time.
+        if (not 0 <= stamp_age_ns < self.timeout_ns
+                or (not self.visual_lockstep and receipt_age_s >= self.timeout_s)):
             return self.invalid
         return self.command

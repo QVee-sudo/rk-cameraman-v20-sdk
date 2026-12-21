@@ -50,10 +50,41 @@ ros2 service call /follow/select_once std_srvs/srv/Trigger '{}'
 
 选人不会让仿真人物行走。有桌面时可在同域另开终端运行 `ros2 run rk_cameraman_sim_bridge person_teleop`，用 WASD 控制人物，结束后关闭独立面板。
 
+### 遮挡后的主体找回
+
+旧命令默认关闭找回。只有预热入口的 `planner:=subject` 支持下面两种模式。选人仍使用上面的单次服务，建议初次选择时画面中只有要跟随的人。启动后可从会话目录的 `model/WARMUP.json` 核对 `recoveryMode`。模型端和规划端必须支持同一种模式。
+
+```bash
+# 根据失锁前的画面、相机标定和里程计搜索
+python3 -B -m rk_cameraman_follow.warm_launch planner:=subject recovery:=visual
+
+# 在仿真中额外接收手机位移，使用由车身偏航角合成的车端磁场
+python3 -B -m rk_cameraman_follow.warm_launch planner:=subject recovery:=magnetic
+```
+
+- 视觉模式用人物框和 1.70 米身高先验估计位置，结合此前运动推算搜索方向。磁辅助模式还需要独立发布[手机位移](MAGNETIC_RECOVERY.md)。未收到可信位移时会退回视觉推算。没有可用的历史位置时，不能给出有效方向。
+- 方向只辅助云台搜索和筛选候选。跟丢后再检测人物，使用初选时的 STARK 模板复核。同一候选需在相邻两次视觉请求中通过，间隔为 50 至 300 毫秒。模型收到上一帧的接纳结果后才保留接回状态。启动时不加载额外的 ReID 模型，长相或衣着相似的路人仍可能被误认。
+- 云台失锁后先保持 0.5 秒，搜索动作上限 3 秒。视觉端继续在画面中找人，每次失锁最多搜索 15 秒或扫描 100 次。只看到候选时不能据此起步。重新接回后隔离失锁期间的旧测距，再按正常流程规划。**找回人、发出前进目标和车辆实际起步是三个不同的结果。**
+- `VISION.jsonl` 中的 `recovery.phase` 分别记录正常跟踪、搜索、等待复核、接回与超时（`tracking`、`search`、`pending`、`recovered`、`timeout`）。核对 `recovery.reject`、`AIM.jsonl` 和导航反馈后再判断是否恢复跟随。搜索不读取深度，日常主体运动规划和导航避障仍会使用深度。
+
+### 可选的功能仿真锁步
+
+准备相互匹配的 MuJoCo 场景 XML 和人物路线 JSON。路线采用按仿真时间递增的 `[秒, x米, y米]` 数组。下面的命令使用外部场景和路线，需替换实际路径。启动后仍要在另一终端调用一次选人服务。
+
+```bash
+python3 -B -m rk_cameraman_follow.warm_launch planner:=subject recovery:=visual \
+  world:=/path/to/camp.xml person_route:=/path/to/route.json \
+  lockstep:=true lockstep_seconds:=26 duration:=160 record:=true
+```
+
+仅在显式锁步仿真中，每次相机曝光后先等跟拍端确认已处理、按频率跳过或拒绝该帧，再推进仿真。传感器、跟拍参考和导航指令按 ROS 时间判断是否过期。等待回执超时会中止仿真，不会跳过故障继续推进。默认入口仍检查原有的时间限制。锁步用于功能验证，无法据此推断实际运行帧率。
+
+`lockstep_seconds` 为正整数，默认 26，按仿真时间结束。`duration` 是运行时长的实际时间上限，开启锁步后默认 160 秒。达到实际时间上限时还未完成锁步属于异常退出。会话中的 `flow/FLOW-*.jsonl` 可用于核对曝光、转交和回执。开启 `record:=true` 会留存视觉帧，注意隐私和磁盘用量。
+
 ### 失败与退出
 
 - 返回 `not_ready` 或 `not_driving` 时，等仿真时钟推进且车辆恢复到 `drive` 后重试。`already_selected` 或 `stopped` 表示要重新选人需启动新会话。
-- 预热入口要求 `viewer`、`teleop`、`record` 保持默认值 `false`。仿真启动后默认按实际时间运行 60 秒，等待选人也占用这段时间。可追加 `duration:=120` 延长，时长必须为正数。
+- 预热入口要求 `viewer`、`teleop` 保持默认值 `false`。`record` 默认关闭。非锁步仿真启动后默认按实际时间运行 60 秒，等待选人也占用这段时间。可追加 `duration:=120` 延长，时长必须为正数。
 - 模型加载与预热上限合计 180 秒，跟拍规划器与消息桥分别有 20 秒，各阶段独立计时。第二轮预热须在 800 毫秒内完成。运行中的观测和参考有效期保持不变。
 - 启动超时或自检失败会终止会话。根据终端输出的会话目录查看 `WARM_LAUNCH.jsonl`、`model/WARMUP.json` 和 `SELECT.jsonl`。只有到时自动结束、启动器及模型、规划器和桥接进程均正常退出才返回 0。提前中断会返回非零。
 

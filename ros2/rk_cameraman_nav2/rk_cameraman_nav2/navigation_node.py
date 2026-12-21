@@ -1,6 +1,7 @@
 """接收 ROS 参考路径，并独立检查最终速度指令。"""
 
 import argparse
+import os
 from collections import deque
 import csv
 import math
@@ -37,7 +38,7 @@ from .recovery import ShortRetreat, REVERSE, simulated_box
 from .motion_command import MOTION_COMMAND_TOPIC, navigation_command
 from .velocity_safety import (CONTROLLER_SPEED_TOPIC, ROTATION_FILTER_TOPIC,
                              PASSAGE_FILTER_TOPIC, PASSAGE_SPEED_M_S, passage_monitor_allowed,
-                             ClearanceStopRelease, InputTimeouts, PACE_LIMITS, State, Timed,
+                             ClearanceStopRelease, InputTimeouts, PACE_LIMITS, State, Timed, input_age,
                              VisualReferenceLease, braking_clearance, command_limits,
                              corridor_guide_clearance_m, filter_velocity, obstacle_lookahead_m, planning_speed_cap,
                              rotation_is_blocked, supported_velocity, uses_rotation_zone, visual_velocity_limits)
@@ -154,11 +155,21 @@ class ProgressWatch:
         return now-self.since >= .80
 
 
+def input_time(node, wall_now=None):
+    """Return /clock in lockstep, else the receipt time or None for steady age checks."""
+    if getattr(node, "visual_lockstep", False):
+        return ns(node.clock.clock) / 1e9
+    return wall_now
+
+
 class LocalNavigation(Node):
     """接收同拍路径与限速，提交局部引导，按控制器反馈和感知状态裁决底盘指令。"""
 
     def __init__(self, args, log):
         super().__init__("local_navigation")
+        self.visual_lockstep = getattr(args, "visual_lockstep", False)
+        if self.visual_lockstep:
+            self.get_logger().info("Visual lockstep: sensors, references and velocity commands use ROS time")
         self.timeout = InputTimeouts()
         self.progress = ProgressWatch()
         self.retreat = ShortRetreat() if simulated_box() and args.reference == "external_limited" else None
@@ -178,14 +189,19 @@ class LocalNavigation(Node):
         self.clock_rewound = False
         self.wall_start = monotonic()
         self.log = csv.writer(log)
+        self.timing_columns = ("reference_valid", "reference_age_ros_s", "raw_age_ros_s",
+                               "filtered_age_ros_s", "goal_active", "depth_age_ros_s",
+                               "obstacle_age_ros_s", "odom_age_ros_s", "odom_valid_age_ros_s",
+                               "clock_policy") if self.visual_lockstep else ()
         self.log.writerow(("sim_s", "wall_s", "state", "reason", "v_raw", "w_raw",
                            "v_filtered", "w_filtered", "v_final", "w_final",
                            "depth_stamp_s", "reference_stamp_s", "candidates", "gate_ms", "guidance",
                            "depth_wall_age_s", "obstacle_wall_age_s", "obstacle_stamp_s",
                            "visual_speed_limit_m_s", "odom_speed_m_s", "clearance_m", "dynamic_speed_limit_m_s",
                            "dynamic_stop_m", "dynamic_reason", "collision_zone", "alignment_error_rad",
-                           "controller_id", "requested_controller_id", "planned_speed_limit_m_s", "retreat_guard"))
+                           "controller_id", "requested_controller_id", "planned_speed_limit_m_s", "retreat_guard", *self.timing_columns))
         self.log_file = log
+        self.depth_wall_at = self.obstacles_wall_at = -math.inf
         self.depth = Timed()
         self.obstacles = Timed()
         self.odom = Timed()
@@ -234,7 +250,8 @@ class LocalNavigation(Node):
         self.diagnostic_pub = self.create_publisher(DiagnosticArray, "navigation/status", 5)
         self.trajectory_pub = self.create_publisher(RosPath, "navigation/selected_trajectory", 5)
         # 裁决只使用最新仿真时钟，避免节点忙时排队消费已经过时的时间。
-        clock_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+        clock_qos = (QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE) if self.visual_lockstep
+                     else QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
         self.create_subscription(ClockMessage, "/clock", self.receive_clock, clock_qos)
         self.create_subscription(Odometry, "odom", self.receive_odom, qos_profile_sensor_data)
         self.create_subscription(Bool, "navigation/odometry_valid", self.receive_odom_valid, 1)
@@ -257,7 +274,10 @@ class LocalNavigation(Node):
         qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(OccupancyGrid, "local_costmap/costmap", self.receive_map, qos)
         self.steady_clock = Clock(clock_type=ClockType.STEADY_TIME)
-        self.create_timer(1/20, self.tick, clock=self.steady_clock)
+        if self.visual_lockstep:
+            self.next_control_ns = 50_000_000
+        else:
+            self.create_timer(1/20, self.tick, clock=self.steady_clock)
         if args.reference == "fixed":
             self.reference_pub = self.create_publisher(RosPath, "navigation/reference_path", 1)
             self.create_timer(1/5, self.publish_fixed, clock=self.steady_clock)
@@ -270,16 +290,26 @@ class LocalNavigation(Node):
             self.clock_rewound = True
             self.clearance_release = ClearanceStopRelease()
         self.clock = message
+        if hasattr(self, "next_control_ns"):
+            current = ns(message.clock)
+            if self.clock_rewound:
+                self.publish_motion((0., 0.), State.ODOM_STALE.value)
+            elif current >= self.next_control_ns:
+                self.next_control_ns = (current // 50_000_000 + 1) * 50_000_000
+                self.tick()
 
     def is_fresh_stamp(self, value, duration):
-        age = (ns(self.clock.clock) - value) / 1e9
+        clock_ns = ns(self.clock.clock)
+        if getattr(self, "visual_lockstep", False) and clock_ns <= 0:
+            return False
+        age = (clock_ns - value) / 1e9
         return value > 0 and -.05 <= age <= duration
 
     def receive_odom(self, msg):
         tick = ns(msg.header.stamp)
         if tick > self.odom_stamp:
             p, q = msg.pose.pose.position, msg.pose.pose.orientation
-            self.odom = Timed(monotonic(), msg.header.frame_id == "odom"
+            self.odom = Timed(input_time(self, monotonic()), msg.header.frame_id == "odom"
                               and msg.child_frame_id == "base_footprint"
                               and all(map(math.isfinite, (p.x, p.y, q.z, q.w, msg.twist.twist.linear.x,
                                                          msg.twist.twist.linear.y, msg.twist.twist.angular.z))))
@@ -298,11 +328,11 @@ class LocalNavigation(Node):
             point = msg.info.origin.position
             cells = np.asarray(msg.data, dtype=np.int16).reshape(msg.info.height, msg.info.width)
             self.map = Grid(cells, (point.x, point.y), msg.info.resolution)
-            self.map_at = monotonic()
+            self.map_at = input_time(self, monotonic())
             self.map_stamp = ns(msg.header.stamp)
 
     def receive_odom_valid(self, msg):
-        self.odom_valid = Timed(monotonic(), msg.data)
+        self.odom_valid = Timed(input_time(self, monotonic()), msg.data)
 
     def receive_fall_state(self, message):
         stamp = ns(message.header.stamp)
@@ -352,13 +382,14 @@ class LocalNavigation(Node):
                     self.map_cleared_at = max(self.rearm_after, ns(self.clock.clock))
                 self.clear_costmap_future = None
             return False
+        ros_now = input_time(self)
         if (self.map is None or self.map_stamp <= self.map_cleared_at or self.odom_stamp <= self.rearm_after
                 or not self.is_fresh_stamp(self.map_stamp, .60) or not self.odom_valid.valid
-                or now-self.odom_valid.received > self.timeout.odom):
+                or input_age(now, self.odom_valid.received, ros_now) > self.timeout.odom):
             return False
         fresh_depth = 0
         for stamp, depth_frame, obstacles_frame, received in reversed(self.depth_pairs):
-            if (stamp <= self.map_cleared_at or now-received > self.timeout.depth
+            if (stamp <= self.map_cleared_at or input_age(now, received, ros_now) > self.timeout.depth
                     or not self.is_fresh_stamp(stamp, self.timeout.depth)):
                 break
             time = Time(nanoseconds=stamp)
@@ -372,14 +403,17 @@ class LocalNavigation(Node):
     def receive_depth(self, msg):
         tick = ns(msg.header.stamp)
         if tick > self.depth_stamp:
-            self.depth = Timed(monotonic(), msg.width > 0 and bool(msg.header.frame_id))
+            self.depth_wall_at = monotonic()
+            self.depth = Timed(input_time(self, self.depth_wall_at),
+                               msg.width > 0 and bool(msg.header.frame_id))
             self.depth_stamp, self.depth_frame = tick, msg.header.frame_id
             self.record_depth_pair()
 
     def receive_obstacles(self, msg):
         tick = ns(msg.header.stamp)
         if tick > self.obstacles_stamp:
-            self.obstacles = Timed(monotonic(), bool(msg.header.frame_id))
+            self.obstacles_wall_at = monotonic()
+            self.obstacles = Timed(input_time(self, self.obstacles_wall_at), bool(msg.header.frame_id))
             self.obstacles_stamp, self.obstacles_frame = tick, msg.header.frame_id
             self.record_depth_pair()
 
@@ -396,11 +430,11 @@ class LocalNavigation(Node):
 
     def receive_raw(self, msg):
         self.raw_velocity = velocity_pair(msg)
-        self.raw = Timed(monotonic(), supported_velocity(self.raw_velocity, self.velocity_limits))
+        self.raw = Timed(input_time(self, monotonic()), supported_velocity(self.raw_velocity, self.velocity_limits))
 
     def receive_filtered(self, msg, *, rotation=False, passage=False):
         velocity = velocity_pair(msg)
-        sample = Timed(monotonic(), supported_velocity(velocity, self.velocity_limits))
+        sample = Timed(input_time(self, monotonic()), supported_velocity(velocity, self.velocity_limits))
         if passage:
             self.passage_filtered = sample, velocity
         elif rotation:
@@ -431,10 +465,10 @@ class LocalNavigation(Node):
                                           if moving or alignment_yaw(geometry) is not None else None)
             return
         if not geometry:
-            self.reference = Timed(monotonic(), False)
+            self.reference = Timed(input_time(self, monotonic()), False)
             self.path, self.geometry = None, ()
         elif value > self.reference_stamp and self.is_fresh_stamp(value, self.timeout.reference):
-            self.reference = Timed(monotonic())
+            self.reference = Timed(input_time(self, monotonic()))
             self.reference_stamp = value
             self.path, self.geometry = path, geometry
 
@@ -451,12 +485,13 @@ class LocalNavigation(Node):
             return
         lease = self.visual_reference
         now = monotonic()
-        lease.receive(stamp, now, path=path, speed_m_s=speed_m_s)
+        received = input_time(self, now)
+        lease.receive(stamp, received, path=path, speed_m_s=speed_m_s)
         revocation = path is None and speed_m_s is None
         if revocation and (stamp > self.reference_stamp or (stamp == self.reference_stamp and self.reference.valid)):
             # 下一帧限速可能先于本帧空路径到达。撤销仍立即终止上一条已提交的路径。
             self.reference_stamp = stamp
-            self.reference = Timed(now, False)
+            self.reference = Timed(received, False)
             self.path, self.geometry, self.guide_path = None, (), None
             self.alignment = None
             self.detour_guide = None
@@ -475,7 +510,7 @@ class LocalNavigation(Node):
                 requested = abs(heading_change(pose_yaw(geometry[0]), alignment))
                 if (requested < VISUAL_ALIGN_PRIORITY_RAD and self.detour_guide is not None
                         and self.pose_xy is not None and self.map is not None
-                        and now-self.map_at <= .60 and self.is_fresh_stamp(self.map_stamp, .60)):
+                        and input_age(now, self.map_at, input_time(self)) <= .60 and self.is_fresh_stamp(self.map_stamp, .60)):
                     points = np.asarray(path_geometry(self.detour_guide))[:, :2]
                     error = guide_heading_error(points, self.pose_xy, self.pose_yaw)
                     target_error = heading_change(self.pose_yaw, alignment)
@@ -550,9 +585,9 @@ class LocalNavigation(Node):
             same_controller = controller == getattr(self, "submitted_controller", controller)
             if geometry == self.submitted_geometry and same_controller:
                 return
-            now = monotonic()
+            now = input_time(self, monotonic())
             if self.guided and same_controller and self.submitted_geometry and self.guide_mode == self.guide_status:
-                elapsed = now-self.submitted_at
+                elapsed = input_age(now, self.submitted_at, input_time(self))
                 if self.alignment is not None:
                     if elapsed < .08:
                         return
@@ -603,7 +638,10 @@ class LocalNavigation(Node):
         if not handle.accepted:
             self.submitted_geometry = ()
             return
-        if (not self.reference.valid or monotonic()-self.reference.received > self.timeout.reference
+        if (not self.reference.valid
+                or input_age(monotonic(), self.reference.received, input_time(self)) > self.timeout.reference
+                or (getattr(self, "visual_lockstep", False)
+                    and not self.is_fresh_stamp(self.reference_stamp, self.timeout.reference))
                 or self.clock_rewound or not self.submitted_geometry
                 or (self.guided and self.guide_path is None)):
             self.cancel_goal(handle)
@@ -625,7 +663,8 @@ class LocalNavigation(Node):
             self.goal_aborted = status == GoalStatus.STATUS_ABORTED
 
     def update_guide(self, now, *, visual_speed=0.):
-        if self.path is None or self.pose_xy is None or self.map is None or now-self.map_at > .60:
+        if (self.path is None or self.pose_xy is None or self.map is None
+                or input_age(now, self.map_at, input_time(self)) > .60):
             self.guide_path = None
             self.detour_guide = None
             self.guide_status = "MAP_UNAVAILABLE"
@@ -644,9 +683,9 @@ class LocalNavigation(Node):
             self.guide_status = "REFERENCE_CLEAR"
             self.publish_guide()
             return
-        if now-self.guide_at < .20:
+        if input_age(now, self.guide_at, input_time(self)) < .20:
             return
-        self.guide_at = now
+        self.guide_at = input_time(self, now)
         points = np.asarray(self.geometry)[:, :2]
         lookahead = max(5., obstacle_lookahead_m(self.velocity_limits[0])+self.guide_clearance)
         # 固定路径的终点不可外推。视觉路径更新和速度限制必须已在本周期配对。
@@ -764,32 +803,33 @@ class LocalNavigation(Node):
         self.guidance_pub.publish(self.guide_path or RosPath(header=Header(stamp=self.clock.clock, frame_id="odom")))
 
     def freshness(self, now, *, check_commands=True, filtered=None):
-        filtered = (filtered if filtered is not None else self.filtered) if check_commands else Timed(now)
-        state = self.timeout.check(now, self.depth, self.odom, self.reference, filtered)
+        filtered = (filtered if filtered is not None else self.filtered) if check_commands else Timed(input_time(self, now))
+        ros_now = input_time(self)
+        state = self.timeout.check(now, self.depth, self.odom, self.reference, filtered, ros_now=ros_now)
         if not self.is_fresh_stamp(self.depth_stamp, self.timeout.depth):
             return State.DEPTH_STALE
         if self.clock_rewound or not self.is_fresh_stamp(self.odom_stamp, self.timeout.odom):
             return State.ODOM_STALE
         if state != State.READY:
             return state
-        if not self.odom_valid.valid or now - self.odom_valid.received > self.timeout.odom:
+        if not self.odom_valid.valid or input_age(now, self.odom_valid.received, ros_now) > self.timeout.odom:
             return State.ODOM_INVALID
         if not self.is_fresh_stamp(self.obstacles_stamp, self.timeout.depth) or (
-            now-self.obstacles.received > self.timeout.depth
+            input_age(now, self.obstacles.received, ros_now) > self.timeout.depth
         ):
             return State.DEPTH_STALE
         if not self.obstacles.valid:
             return State.DEPTH_INVALID
         if not self.is_fresh_stamp(self.reference_stamp, self.timeout.reference):
             return State.REFERENCE_STALE
-        if check_commands and now - self.raw.received > self.timeout.command:
+        if check_commands and input_age(now, self.raw.received, ros_now) > self.timeout.command:
             return State.COMMAND_STALE
         if check_commands and not self.raw.valid:
             return State.COMMAND_INVALID
         # 最新点云可能先于对应的 TF 到达。等待配套 TF 时，可使用
         # 仍在深度时效内的上一组同步数据。
         for stamp, depth_frame, obstacles_frame, received in reversed(self.depth_pairs):
-            if now-received > self.timeout.depth or not self.is_fresh_stamp(stamp, self.timeout.depth):
+            if input_age(now, received, ros_now) > self.timeout.depth or not self.is_fresh_stamp(stamp, self.timeout.depth):
                 break
             time = Time(nanoseconds=stamp)
             if all(self.tf_buffer.can_transform("odom", frame, time) for frame in {depth_frame, obstacles_frame}):
@@ -798,9 +838,10 @@ class LocalNavigation(Node):
 
     def dynamic_clearance(self, now):
         if (self.map is None or self.pose_xy is None or not self.odom.valid
-                or now-self.map_at > .60 or not self.is_fresh_stamp(self.map_stamp, .60)):
+                or input_age(now, self.map_at, input_time(self)) > .60 or not self.is_fresh_stamp(self.map_stamp, .60)):
             return None, 0., None, State.DYNAMIC_MAP_UNAVAILABLE
-        command = self.raw_velocity if self.raw.valid and now-self.raw.received <= self.timeout.command else (0., 0.)
+        command = (self.raw_velocity if self.raw.valid
+                   and input_age(now, self.raw.received, input_time(self)) <= self.timeout.command else (0., 0.))
         clearance, cap, reach, stop = braking_clearance(
             self.map, self.pose_xy, self.pose_yaw, self.odom_twist, command, self.velocity_limits[0],
             alignment=self.alignment is not None)
@@ -808,10 +849,11 @@ class LocalNavigation(Node):
 
     def tick(self):
         now = monotonic()
+        ros_now = input_time(self)
         drive_ready = self.ready_after_fall(now)
         fresh_path = (drive_ready and self.reference.valid
                       and self.is_fresh_stamp(self.reference_stamp, self.timeout.reference))
-        fresh_path = (fresh_path and now-self.reference.received <= self.timeout.reference
+        fresh_path = (fresh_path and input_age(now, self.reference.received, ros_now) <= self.timeout.reference
                       and not self.clock_rewound)
         lease = self.visual_reference
         paired = lease is None or lease.matched
@@ -849,7 +891,7 @@ class LocalNavigation(Node):
             planned_speed = limits[0]
             if self.alignment is None:
                 commanded_speed = (self.raw_velocity[0] if self.raw.valid
-                                   and now-self.raw.received <= self.timeout.command else 0.)
+                                   and input_age(now, self.raw.received, ros_now) <= self.timeout.command else 0.)
                 planned_speed = min(planned_speed, planning_speed_cap(
                     clearance, cap, self.odom_speed, commanded_speed=commanded_speed))
             # 所有移动控制器共用百分比限速通道。新候选生成器只收紧线速度。
@@ -860,7 +902,7 @@ class LocalNavigation(Node):
         if ready and (paired or not fresh_path):
             refresh_speed = 0.
             if (dynamic_reason == State.READY and self.odom.valid and self.odom_valid.valid
-                    and now-self.odom_valid.received <= self.timeout.odom
+                    and input_age(now, self.odom_valid.received, ros_now) <= self.timeout.odom
                     and self.is_fresh_stamp(self.odom_stamp, self.timeout.odom)):
                 refresh_speed = limits[0]
             self.reconcile_goal(fresh_path, speed_limit_m_s=refresh_speed)
@@ -924,7 +966,7 @@ class LocalNavigation(Node):
                         and self.raw_velocity[0] == 0.
                         and abs(heading_change(self.pose_yaw, self.alignment)) > .1
                         and self.guide_status == "VISUAL_ALIGNMENT"
-                        and self.map is not None and now-self.map_at <= .35
+                        and self.map is not None and input_age(now, self.map_at, ros_now) <= .35
                         and self.is_fresh_stamp(self.map_stamp, .35)
                         and self.freshness(now, filtered=self.rotation_filtered[0]) == State.READY
                         and self.freshness(now, filtered=self.filtered) == State.READY)
@@ -935,7 +977,7 @@ class LocalNavigation(Node):
             if self.retreat.active and not eligible:
                 self.get_logger().info(f"撤销短退 路径/配对/控制器/保持/目标/角速度 "
                     f"{fresh_path} {paired} {ready} {hold_stop} {self.goal_active} {turn:.2f} "
-                    f"观测/地图年龄 {ns(self.clock.clock)/1e9-self.turn_seen/1e9:.3f} {now-self.map_at:.3f} "
+                    f"观测/地图年龄 {ns(self.clock.clock)/1e9-self.turn_seen/1e9:.3f} {input_age(now, self.map_at, ros_now):.3f} "
                     f"回执 {self.freshness(now, filtered=self.rotation_filtered[0])} {self.freshness(now, filtered=self.filtered)}")
             action = self.retreat.step(ns(self.clock.clock)/1e9, self.map, self.pose_xy, self.pose_yaw,
                                        self.odom_speed, self.odom_twist[2], turn, eligible, blocked, self.depth_stamp/1e9)
@@ -970,13 +1012,22 @@ class LocalNavigation(Node):
         if reason != self.last_status:
             self.get_logger().info(f"{state}: {reason}")
             self.last_status = reason
+        # Missing receipts are blank, distinct from an actual timeout. Preserve the
+        # original command reason and safety-stop classification on the wire.
+        timing = ()
+        if self.visual_lockstep:
+            ages = [input_age(now, sample.received, ros_now) if math.isfinite(sample.received) else ""
+                    for sample in (self.reference, self.raw, filtered)]
+            ages_aux = [input_age(now, sample.received, ros_now) if math.isfinite(sample.received) else ""
+                        for sample in (self.depth, self.obstacles, self.odom, self.odom_valid)]
+            timing = (self.reference.valid, *ages, self.goal_active, *ages_aux, "ros")
         self.log.writerow((ns(self.clock.clock)/1e9, now-self.wall_start, state, reason,
                            *self.raw_velocity, *filtered_velocity, *final, self.depth_stamp/1e9,
                            self.reference_stamp/1e9, candidates, (monotonic()-now)*1e3, self.guide_status,
-                           now-self.depth.received, now-self.obstacles.received, self.obstacles_stamp/1e9,
+                           now-self.depth_wall_at, now-self.obstacles_wall_at, self.obstacles_stamp/1e9,
                            speed_limit, self.odom_speed, clearance, cap, stop_distance, dynamic_reason.value,
                            collision_zone, alignment_error, self.submitted_controller if self.goal_active else "",
-                           requested_controller, planned_speed, self.retreat.guard if self.retreat else "OFF"))
+                           requested_controller, planned_speed, self.retreat.guard if self.retreat else "OFF", *timing))
         self.log_file.flush()
 
     def publish_motion(self, velocity, reason):
@@ -1008,8 +1059,17 @@ def main():
     parser.add_argument("--nav-speed", type=float)
     parser.add_argument("--nav-yaw", type=float)
     parser.add_argument("--dwb-horizon", type=float, default=1.7)
+    parser.add_argument("--visual-lockstep", action="store_true", help="Use ROS time for simulated inputs and commands")
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args(remove_ros_args()[1:])
+    if args.visual_lockstep:
+        session = os.environ.get("RK_FOLLOW_LOCKSTEP_SESSION", "")
+        if (args.reference != "external_limited" or args.pace != "guided"
+                or session != args.log.resolve().parent.parent.name
+                or len(session) != 32 or any(c not in "0123456789abcdef" for c in session)
+                or os.environ.get("RK_FOLLOW_FLOW_MODE") != "fix"
+                or os.environ.get("RK_FOLLOW_LOCKSTEP") != "1"):
+            parser.error("Visual lockstep requires the simulated follow session")
     if not math.isfinite(args.dwb_horizon) or args.dwb_horizon <= 0.:
         parser.error("DWB 预测时域必须为正数")
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)

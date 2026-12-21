@@ -165,13 +165,15 @@ def write_parameters(template, output, speed, depth_range, reference='external',
 
 
 def navigation_nodes(output, speed, depth_range, *, reference='external', diagnostic_candidates=False,
-                     yaw_limit=None, namespace=''):
+                     yaw_limit=None, namespace='', visual_lockstep=False):
     template = get_package_share_path(PACKAGE) / 'config/nav2_params.yaml'
     path, horizon = write_parameters(template, output, speed, depth_range, reference,
                                      diagnostic_candidates=diagnostic_candidates, yaw_limit=yaw_limit, namespace=namespace)
     parameters = [path]
     args = ['--reference', reference, '--pace', 'guided', '--nav-speed', str(speed),
             '--dwb-horizon', str(horizon), '--log', str(output / 'commands.csv')]
+    if visual_lockstep:
+        args.append('--visual-lockstep')
     if yaw_limit is not None:
         args.extend(['--nav-yaw', str(yaw_limit)])
     return [

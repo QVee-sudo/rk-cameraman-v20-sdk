@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import os
 import signal
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -28,12 +29,14 @@ from rk_cameraman_interfaces.msg import VisualBearing
 from rk_cameraman_interfaces.srv import FollowDistance
 from rosgraph_msgs.msg import Clock as RosClock
 from sensor_msgs.msg import Image
-from std_msgs.msg import Header
+from std_msgs.msg import Header, String
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from .configuration import config_id, load_profile
+from .gimbal.bearing_recovery import BearingRecovery, BearingServo
 from .gimbal.visual_servo import GimbalServo
 from .perception.client import process_capture
+from .perception.recovery_policy import configured_mode
 from .planning import follow_distance
 from .planning.follow_intent import (
     FollowIntentController,
@@ -42,7 +45,8 @@ from .planning.follow_intent import (
     bearing_from_box,
 )
 from .planning.reference_path import ReferencePathSettings, build_reference_path
-from .reference_policy import digest, ns
+from .reference_policy import digest, ns, observation_fresh
+from .vision_flow import Flow, TOPIC, OUTCOMES, receipt
 from .wire import context_dict, nanos, reference_dict, reference_msg, stamp
 
 
@@ -55,6 +59,19 @@ def next_frame_due(sample, deadline, period):
     return deadline + ((sample + 1 - deadline) // period + 1) * period
 
 
+def session_recovery(args, cfg, session):
+    # Only warm_launch writes an enabled mode into the session's hashed profile.
+    # The cold executables have no planner argument or model capability handshake.
+    mode = configured_mode()
+    if mode != cfg.get("recovery", "off"):
+        raise ValueError("Follow recovery environment and session profile disagree")
+    if mode != "off" and getattr(args, "planner", None) != "subject":
+        raise ValueError("Recovery requires warm_launch planner:=subject")
+    if mode == "magnetic" and os.getenv("RK_FOLLOW_SIM_MAGNETIC") != "1":
+        raise ValueError("Magnetic recovery requires the simulation launch context")
+    return BearingRecovery.from_env(session)
+
+
 class FollowPlanner(Node):
     def __init__(self, args):
         super().__init__("follow_planner")
@@ -62,6 +79,14 @@ class FollowPlanner(Node):
         self.ctx = json.loads(args.context.read_text())
         if config_id(self.cfg) != self.ctx["config"]:
             raise ValueError("跟拍参数与会话摘要不一致")
+        self.reacquisition = session_recovery(args, self.cfg, self.ctx["session"])
+        self.previous_model_accepted = False
+        self.flow = Flow("UPPER", self.ctx["session"])
+        if self.flow.lockstep and not hasattr(args, "planner"):
+            raise ValueError("Visual lockstep requires the warm simulation launcher")
+        self.cfg["visual_lockstep"] = self.flow.lockstep
+        self._await_clock = None
+        self.flow_ack = self.create_publisher(String, TOPIC, 8) if self.flow.fixed else None
         self.sim = self.seq = self.model_index = self.dropped = 0
         self.last = self.state = self.future = self.pending = None
         self.last_capture_sim = -1
@@ -99,7 +124,8 @@ class FollowPlanner(Node):
             else None
         )
         self.sight_pub = self.create_publisher(VisualBearing, "follow/bearing", 1)
-        self.servo = GimbalServo.tracking(
+        servo_type = BearingServo if self.reacquisition else GimbalServo
+        self.servo = servo_type.tracking(
             center=(0.5, 0.42),
             loss_strategy=self.cfg["loss_strategy"],
             angle_limits_rad=angles,
@@ -128,7 +154,10 @@ class FollowPlanner(Node):
         self.create_subscription(DiagnosticArray, "simulation/recovery_state", self.recovery_state, 8)
         self.create_subscription(RosClock, "/clock", self.clock_message, 10)
         self.create_subscription(StateSample, "follow/state", self.state_message, 32)
-        self.create_subscription(CaptureSample, "follow/capture", self.capture, 2)
+        if self.reacquisition and self.reacquisition.topic:
+            self.create_subscription(String, self.reacquisition.topic, self.bearing_hint,
+                                     qos_profile_sensor_data)
+        self.create_subscription(CaptureSample, "follow/capture", self.receive_capture, 2)
         self.create_timer(1 / 60, self.tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
         (self.out / "planner.ready").touch()
 
@@ -137,6 +166,21 @@ class FollowPlanner(Node):
         if value < self.sim:
             self.stop("CLOCK_REWIND_NEW_CONTEXT_REQUIRED")
         self.sim = value
+        if self._await_clock is not None and nanos(self._await_clock.header.stamp) <= value:
+            pending, self._await_clock = self._await_clock, None
+            self.capture(pending)
+
+    def receive_capture(self, message):
+        # DDS does not order publications from different topics. One exposure in flight.
+        if self.flow.lockstep and nanos(message.header.stamp) > self.sim:
+            if self._await_clock is not None:
+                raise RuntimeError("overlapping lockstep exposures")
+            self._await_clock = message
+        else:
+            self.capture(message)
+
+    def bearing_hint(self, message):
+        self.reacquisition.receive(message.data, self.sim, self.capture_barrier)
 
     def state_message(self, m):
         if context_dict(m.context) != self.ctx:
@@ -151,28 +195,44 @@ class FollowPlanner(Node):
             return
         self.recovery_phase = state.message
         self.capture_barrier = max(self.sim, nanos(message.header.stamp))
+        self.previous_model_accepted = False
+        if self.reacquisition:
+            self.reacquisition.clear(self.capture_barrier)
         self.pending = self.frame = self.last_track = self.last_route_mode = None
         self.controller.reset()
         self.servo.reset()
         if self.last and self.last["action"] == 0:
             self.stop("BASE_RECOVERY", terminal=False)
 
+    def flow_event(self, event, m, **extra):
+        stamp_ns = nanos(m.header.stamp)
+        self.flow.write(event, stamp_ns, self.sim, capture_id=m.capture_id, **extra)
+        if (self.flow_ack is not None and event in OUTCOMES and stamp_ns > 0
+                and context_dict(m.context) == self.ctx):
+            # Only the exposure is accounted for. No assertion about tracking or authority.
+            self.flow_ack.publish(String(data=receipt(self.flow.session, stamp_ns, event)))
+
     def capture(self, m):
+        self.flow_event("receive", m)
         if (
             context_dict(m.context) != self.ctx
             or self.stopped
             or self.recovery_phase != "drive"
             or not m.state.valid
         ):
+            self.flow_event("reject", m, reason="context_or_state")
             return
 
         sample = nanos(m.header.stamp)
         if any(nanos(x.header.stamp) != sample for x in (m.rgb, m.camera_info, m.state)):
+            self.flow_event("reject", m, reason="unaligned")
             return
         if sample <= max(self.capture_barrier, self.last_capture_sim):
+            self.flow_event("reject", m, reason="old")
             return
         due = next_frame_due(sample, self.next_capture_sim, round(1e9 / self.cfg["rgb_2d_hz"]))
         if due is None:
+            self.flow_event("rate", m)
             return
         self.next_capture_sim = due
         self.last_capture_sim = sample
@@ -181,15 +241,25 @@ class FollowPlanner(Node):
         else:
             if self.pending is not None:
                 self.dropped += 1
+                self.flow_event("replaced", self.pending)
             self.pending = m
+            self.flow_event("queued", m)
 
     def start(self, m):
         index = self.model_index
+        self.flow_event("start", m, index=index)
         self.model_index += 1
-
+        opts = {}
+        if self.reacquisition:
+            opts["recovery"] = self.reacquisition.request(
+                m, index, nanos(m.header.stamp), self.sim, self.capture_barrier
+            )
+            opts["previous_accepted"] = self.previous_model_accepted
         self.future = self.pool.submit(
-            process_capture, m, index, self.out, self.ctx["session"], self.cfg.get("keep_frames", False)
+            process_capture, m, index, self.out, self.ctx["session"],
+            self.cfg.get("keep_frames", False), **opts
         )
+        self.previous_model_accepted = False
 
     def new_reference(self, points, source_sim, source_wall, gimbal, reason, speed=None, action=0):
         self.seq += 1
@@ -240,6 +310,7 @@ class FollowPlanner(Node):
         self.publish(r)
         if terminal:
             self.stopped = True
+            self.previous_model_accepted = False
 
     def associate(self, row, time_s, yaw, bearing):
         result = row["result"]
@@ -266,6 +337,29 @@ class FollowPlanner(Node):
             ):
                 self.controller.reset()
                 return False
+        if self.reacquisition:
+            self.reacquisition.remember(row["source_sim"], direction)
+        return True
+
+    def review_recovery(self, row, eligible):
+        meta = self.reacquisition.review(row, eligible, self.sim)
+        row["recovery"] = meta
+        if not eligible or meta["reject"] == "OLD_ATTEMPT":
+            return False
+        if meta["reject"] is not None:
+            row["bbox"] = None
+        if meta["reset"]:
+            # 只清上层状态。短间隔原始方位突跳门仍由 associate 执行。
+            self.controller.reset()
+            self.last_route_mode = None
+            if self.last_track and row["source_sim"] / 1e9 - self.last_track[0] > .20 + 1e-9:
+                self.last_track = None
+        self.servo.timed_out = meta["servoTimeout"]
+        self.servo.bearing_right = (
+            meta["request"]["bearingRad"] if meta["hintLive"]
+            and meta["phase"] in ("search", "pending")
+            else None
+        )
         return True
 
     def handle_distance(self, request, response):
@@ -472,9 +566,24 @@ class FollowPlanner(Node):
             try:
                 row = self.future.result()
                 now = time.monotonic_ns()
-                fresh = 0 <= self.sim - row["source_sim"] <= ns(
-                    self.cfg["observation_sim_ms"]
-                ) and 0 <= now - row["source_wall"] <= ns(self.cfg["observation_wall_ms"])
+                fresh = observation_fresh(
+                    self.cfg, self.sim - row["source_sim"], now - row["source_wall"]
+                )
+                eligible = (
+                    fresh
+                    and not self.stopped
+                    and self.recovery_phase == "drive"
+                    and row["source_sim"] > self.capture_barrier
+                )
+                if self.reacquisition:
+                    eligible = self.review_recovery(row, eligible)
+                    meta = row["recovery"]
+                    # A valid pending observation can support the next probe. It cannot
+                    # authorize motion. Subject association can still veto this receipt.
+                    self.previous_model_accepted = (
+                        eligible and meta["reject"] in (None, "NO_CONFIRMED_BOX")
+                        and (not meta["hintUsed"] or meta["hintLive"])
+                    )
                 self.vision_log.write(
                     json.dumps(
                         dict(
@@ -487,18 +596,15 @@ class FollowPlanner(Node):
                             bbox=row["bbox"],
                             image=row["image"],
                             imageSHA=row["imageSHA"],
+                            **({"recovery": row["recovery"]} if self.reacquisition else {}),
                         )
                     )
                     + "\n"
                 )
                 self.vision_log.flush()
-                if (
-                    fresh
-                    and not self.stopped
-                    and self.recovery_phase == "drive"
-                    and row["source_sim"] > self.capture_barrier
-                ):
+                if eligible:
                     self.rgb_update(row)
+                self.flow_event("done", row["capture"], fresh=fresh, eligible=eligible)
             except Exception as exc:
                 reason = "MODEL_OR_ADAPTER_ERROR:" + str(exc)
                 self.get_logger().error(reason)
@@ -536,6 +642,7 @@ class FollowPlanner(Node):
         self.log.close()
         self.vision_log.close()
         self.aim_log.close()
+        self.flow.close()
         self.destroy_node()
 
 
