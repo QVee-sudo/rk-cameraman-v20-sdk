@@ -92,7 +92,7 @@ def resolve_world(name, output):
     return str(path)
 
 
-def make_world(world, scene, directory):
+def make_world(world, scene, directory, *, depth_size=(WIDTH, HEIGHT)):
     world = resolve_world(world, directory)
     path, _ = world_path(world)
     root = _read_world_xml(path)
@@ -104,14 +104,15 @@ def make_world(world, scene, directory):
             geom.set("group", "4")
     optical = BASE_FROM_OPTICAL.as_matrix()
     xyaxes = np.r_[optical[:, 0], -optical[:, 1]]
-    fx, _, cx, _, fy, cy, *_ = depth_intrinsics().ravel()
+    width, height = depth_size
+    fx, _, cx, _, fy, cy, *_ = depth_intrinsics(width, height).ravel()
     # 单位传感器平面与像素内参等价，MuJoCo 主点使用相对于成像中心的偏移。
-    principal_x = ((WIDTH-1)/2-cx)/WIDTH
-    principal_y = (cy-(HEIGHT-1)/2)/HEIGHT
+    principal_x = ((width-1)/2-cx)/width
+    principal_y = (cy-(height-1)/2)/height
     ET.SubElement(base, "camera", name="navigation_depth",
                   pos=" ".join(map(str, CAMERA_POSITION)), xyaxes=" ".join(map(str, xyaxes)),
-                  resolution=f"{WIDTH} {HEIGHT}", sensorsize="1 1",
-                  focal=f"{fx/WIDTH} {fy/HEIGHT}", principal=f"{principal_x} {principal_y}")
+                  resolution=f"{width} {height}", sensorsize="1 1",
+                  focal=f"{fx/width} {fy/height}", principal=f"{principal_x} {principal_y}")
     if scene in ("box", "follow-box"):
         ET.SubElement(worldbody, "geom", name="navigation_box", type="box", group="5",
                       pos="5.5 0 .30", size=".25 .30 .30", rgba=".75 .42 .20 1")
@@ -139,12 +140,15 @@ def make_world(world, scene, directory):
 
 
 class NavigationDepth(DepthProjection):
-    def __init__(self, sim):
+    def __init__(self, sim, width=WIDTH, height=HEIGHT):
         super().__init__(getattr(sim, "depth_range", 2.50), getattr(sim, "pace", "smoke"),
-                         getattr(sim, "nav_speed", None) or 0., WIDTH, HEIGHT)
+                         getattr(sim, "nav_speed", None) or 0., width, height)
         backend = sim._backend
         self.data = backend.data
-        self.renderer = mujoco.Renderer(backend.model, height=HEIGHT, width=WIDTH)
+        gl = backend.model.vis.global_
+        gl.offwidth = max(gl.offwidth, width)
+        gl.offheight = max(gl.offheight, height)
+        self.renderer = mujoco.Renderer(backend.model, height=height, width=width)
         self.renderer.enable_depth_rendering()
         self.options = geom_options()
 
@@ -201,13 +205,13 @@ class NavigationSimulation(Simulation):
 
 
 class SimulationNode(Node):
-    def __init__(self, sim, gimbal_rgb=False, navigation_commands=False):
+    def __init__(self, sim, gimbal_rgb=False, navigation_commands=False, *, depth_size=(WIDTH, HEIGHT)):
         super().__init__("simulation")
         self.sim = sim
         self.velocity_limits = command_limits(sim.pace, getattr(sim, "nav_speed", None),
                                               yaw_limit=getattr(sim, "nav_yaw", None))
         self.odom_stride = 2 if sim.pace == "guided" and self.velocity_limits[0] > 1.45 else 1
-        self.depth = NavigationDepth(sim)
+        self.depth = NavigationDepth(sim, *depth_size)
         self.clock_pub = self.create_publisher(Clock, "/clock", 10)
         self.odom_pub = self.create_publisher(Odometry, "odom", 5)
         self.valid_pub = self.create_publisher(Bool, "navigation/odometry_valid", 1)
@@ -396,13 +400,14 @@ class SimulationNode(Node):
         header = Header(stamp=stamp(observation.time_s), frame_id=DEPTH_FRAME)
         self.obstacle_pub.publish(point_cloud(header, obstacles))
         self.return_pub.publish(point_cloud(header, returns))
+        height, width = image.shape
         if self.image_pub.get_subscription_count():
-            self.image_pub.publish(Image(header=header, height=HEIGHT, width=WIDTH, encoding="32FC1",
-                                         is_bigendian=0, step=4*WIDTH, data=image.astype("<f4").tobytes()))
+            self.image_pub.publish(Image(header=header, height=height, width=width, encoding="32FC1",
+                                         is_bigendian=0, step=4*width, data=image.astype("<f4").tobytes()))
         if self.camera_info.get_subscription_count():
             intrinsics = self.depth.intrinsics
             self.camera_info.publish(CameraInfo(
-                header=header, width=WIDTH, height=HEIGHT, distortion_model="plumb_bob",
+                header=header, width=width, height=height, distortion_model="plumb_bob",
                 d=[0.]*5, k=intrinsics.ravel(), r=np.eye(3).ravel(),
                 p=np.column_stack((intrinsics, np.zeros(3))).ravel(),
             ))
@@ -462,7 +467,7 @@ def poll_inputs(bridge):
             break
 
 
-def main():
+def main(argv=None, *, node_type=SimulationNode, viewer_type=None, depth_size=(WIDTH, HEIGHT)):
     parser = argparse.ArgumentParser()
     parser.add_argument("--world", default="flat")
     parser.add_argument("--pace", choices=PACE_LIMITS, default="smoke")
@@ -479,10 +484,10 @@ def main():
     parser.add_argument("--gimbal-rgb", action="store_true")
     parser.add_argument("--viewer", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
-    args = parser.parse_args(remove_ros_args()[1:])
+    args = parser.parse_args(remove_ros_args(args=argv)[1:])
     if args.manual_person and args.scene not in FOLLOW_SCENES:
         parser.error("--manual-person 需要跟拍场景")
-    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    rclpy.init(args=argv, signal_handler_options=SignalHandlerOptions.NO)
     stopping = False
 
     def stop(_signum, _frame):
@@ -493,7 +498,7 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     with (TemporaryDirectory(prefix="v20-nav-") as directory, args.log.open("w", newline="") as log,
           args.log.with_name("stop-edges.csv").open("w", newline="") as stop_log):
-        world = make_world(args.world, args.scene, directory)
+        world = make_world(args.world, args.scene, directory, depth_size=depth_size)
         recovery = "experimental" if args.manual_person and args.command_source == "navigation" else "off"
         with NavigationSimulation(world, args.pace, hil=args.hil, recovery=recovery) as sim:
             if args.manual_person:
@@ -509,7 +514,8 @@ def main():
                 sim._person.route = read_person_route(args.person_route)
                 sim.reset()
             sim.nav_speed, sim.nav_yaw, sim.depth_range = args.nav_speed, args.nav_yaw, args.depth_range
-            bridge = SimulationNode(sim, args.gimbal_rgb, navigation_commands=args.command_source == "navigation")
+            bridge = node_type(sim, args.gimbal_rgb, navigation_commands=args.command_source == "navigation",
+                               depth_size=depth_size)
             if args.manual_person:
                 bridge.record_events(args.log.with_name("events.csv"))
             log_rows = csv.writer(log)
@@ -531,7 +537,7 @@ def main():
             try:
                 if args.viewer:
                     from .viewer.simulation_viewer import SimulationViewer
-                    viewer = SimulationViewer(bridge, args.manual_person)
+                    viewer = (viewer_type or SimulationViewer)(bridge, args.manual_person)
                 show_pose = bridge.person_pub is not None
                 next_visual = 1 / VISUAL_HZ if args.gimbal_rgb or show_pose or viewer is not None else math.inf
                 while rclpy.ok() and not stopping and (viewer is None or viewer.is_running()):

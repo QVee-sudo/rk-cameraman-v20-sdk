@@ -1,0 +1,31 @@
+rgb_2d_hz: 10
+min_track_score: 0.35
+max_association_change_rad: 0.45
+loss_strategy: search
+observation_sim_ms: 400
+observation_wall_ms: 800
+reference_hz: 10
+reference_lease_policy: execution_v1
+scale_metric: area
+reference_sim_ms: 600
+reference_wall_ms: 800
+state_sim_ms: 100
+clock_timeout_ms: 250
+feedback_timeout_ms: 250
+stop_speed_m_s: 0.025
+stop_yaw_rad_s: 0.05
+stop_confirm_ms: 500
+max_speed_m_s: 3.0
+max_yaw_rad_s: 1.2
+manual_session: true
+keep_frames: false
+target_height_fraction: 0.46900000000000003
+acceleration_m_s2: 0.74
+prediction_horizon_s: 1.7
+gimbal_limits_rad:
+- 2.356194490192345
+- 0.2617993877991494
+gimbal_rates_rad_s:
+- 6.0
+- 4.0
+publish_turn_visibility: false

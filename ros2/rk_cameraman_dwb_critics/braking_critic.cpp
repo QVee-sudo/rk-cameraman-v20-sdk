@@ -1,3 +1,4 @@
+#include "empty_region.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -50,6 +51,9 @@ public:
     }
     prepared_ = half_width_ > 0.0 && costmap_ != nullptr &&
       std::isfinite(measured_speed_) && costmap_->getResolution() > 0.0;
+    if (prepared_) {
+      region_.build(costmap_, half_width_, nav2_costmap_2d::LETHAL_OBSTACLE);
+    }
     residual_motion_blocked_ = prepared_ && hitsObstacleWhileBraking(velocity);
     if (prepared_ && !residual_motion_blocked_) {
       cacheObstacles();
@@ -227,6 +231,11 @@ private:
 
   bool crossSectionIsClear(double x, double y, double yaw, bool require_observed) const
   {
+    // 只有整个包络内没有致命障碍和未知格时才跳过逐点检查。
+    unsigned cx, cy;
+    if (costmap_->worldToMap(x, y, cx, cy) && region_.empty(cx, cy)) {
+      return true;
+    }
     const double lateral_x = -std::sin(yaw);
     const double lateral_y = std::cos(yaw);
     const auto steps = static_cast<int>(std::ceil(2.0 * half_width_ / costmap_->getResolution()));
@@ -253,6 +262,7 @@ private:
   struct Obstacle {double x, y;};
   std::vector<Obstacle> obstacles_;
   nav2_costmap_2d::Costmap2D * costmap_{nullptr};
+  EmptyRegion region_;
   bool prepared_{false};
   bool residual_motion_blocked_{false};
   geometry_msgs::msg::Pose2D pose_;

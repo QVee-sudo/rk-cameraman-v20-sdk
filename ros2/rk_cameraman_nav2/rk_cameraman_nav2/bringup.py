@@ -54,7 +54,7 @@ def log_directory(value):
 
 
 def write_parameters(template, output, speed, depth_range, reference='external', *, diagnostic_candidates=False,
-                     yaw_limit=None, namespace=''):
+                     yaw_limit=None, namespace='', rk3588=False):
     parameters = yaml.safe_load(template.read_text())
     speed, yaw_rate = command_limits('guided', speed, yaw_limit=yaw_limit)
     controller = parameters['controller_server']['ros__parameters']
@@ -155,24 +155,33 @@ def write_parameters(template, output, speed, depth_range, reference='external',
             'class': 'rk_cameraman_dwb_critics::FollowSpeedCritic',
             'scale': 6.,
         }
+    if rk3588:
+        planner['plugin'] = controller['Align']['plugin'] = 'rk_cameraman_dwb_critics::LocalPlanner'
+        # 与板端 Humble 版本一同验证的四邻域距离场和轮廓快速检查。
+        for name in ('PathDist', 'PathAlign', 'GoalDist', 'GoalAlign', 'ObstacleFootprint'):
+            plugin = 'Footprint' if name == 'ObstacleFootprint' else name
+            planner.setdefault(name, {})['class'] = f'rk_cameraman_dwb_critics::{plugin}Critic'
+        parameters['local_costmap']['local_costmap']['ros__parameters']['resolution'] = .05
     path = output / 'nav2_params.yaml'
     path.write_text(yaml.safe_dump(parameters, sort_keys=False))
     return str(path), planner['sim_time']
 
 
 def navigation_nodes(output, speed, depth_range, *, reference='external', diagnostic_candidates=False,
-                     yaw_limit=None, namespace=''):
+                     yaw_limit=None, namespace='', rk3588=False):
     template = get_package_share_path(PACKAGE) / 'config/nav2_params.yaml'
     path, horizon = write_parameters(template, output, speed, depth_range, reference,
-                                     diagnostic_candidates=diagnostic_candidates, yaw_limit=yaw_limit, namespace=namespace)
+                                     diagnostic_candidates=diagnostic_candidates, yaw_limit=yaw_limit, namespace=namespace,
+                                     rk3588=rk3588)
+    scheduler = {'prefix': 'taskset -c 4-7'} if rk3588 else {}
     parameters = [path]
     args = ['--reference', reference, '--pace', 'guided', '--nav-speed', str(speed),
             '--dwb-horizon', str(horizon), '--log', str(output / 'commands.csv')]
     if yaw_limit is not None:
         args.extend(['--nav-yaw', str(yaw_limit)])
     return [
-        Node(package=PACKAGE, executable='local_navigation', arguments=args, output='log'),
-        Node(package='nav2_controller', executable='controller_server', parameters=parameters, output='log',
+        Node(package=PACKAGE, executable='local_navigation', arguments=args, **scheduler, output='log'),
+        Node(package='nav2_controller', executable='controller_server', parameters=parameters, **scheduler, output='log',
              remappings=[('cmd_vel', 'navigation/cmd_vel_raw')]),
         Node(package='nav2_collision_monitor', executable='collision_monitor', parameters=parameters, output='log'),
         Node(package='nav2_collision_monitor', executable='collision_monitor', name='rotation_collision_monitor',

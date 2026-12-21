@@ -171,19 +171,22 @@ class FollowPlanner(Node):
             return
         if sample <= max(self.capture_barrier, self.last_capture_sim):
             return
-        due = next_frame_due(sample, self.next_capture_sim, round(1e9 / self.cfg["rgb_2d_hz"]))
-        if due is None:
-            return
-        self.next_capture_sim = due
         self.last_capture_sim = sample
         if self.future is None:
             self.start(m)
         else:
+            # 推理忙时接收每张已同步的相机帧，只保留最新一张。
+            # 控制实际启动频率，不在推理开始之前对候选帧进行两次抽样。
             if self.pending is not None:
                 self.dropped += 1
             self.pending = m
 
     def start(self, m):
+        sample = nanos(m.header.stamp)
+        due = next_frame_due(sample, self.next_capture_sim, round(1e9 / self.cfg["rgb_2d_hz"]))
+        if due is None:
+            return
+        self.next_capture_sim = due
         index = self.model_index
         self.model_index += 1
 
@@ -195,12 +198,13 @@ class FollowPlanner(Node):
         self.seq += 1
         now = time.monotonic_ns()
         issued = self.sim
-        expires_sim = min(
-            source_sim + ns(self.cfg["observation_sim_ms"]), issued + ns(self.cfg["reference_sim_ms"])
-        )
-        expires_wall = min(
-            source_wall + ns(self.cfg["observation_wall_ms"]), now + ns(self.cfg["reference_wall_ms"])
-        )
+        # 观测有效期由 tick 和接收端校验；已生成的路径拥有独立且有限的执行期限。
+        # 不重新利用过期观测生成路径，执行侧持续进行深度、地图和碰撞检查。
+        expires_sim = issued + ns(self.cfg["reference_sim_ms"])
+        expires_wall = now + ns(self.cfg["reference_wall_ms"])
+        if self.cfg.get("reference_lease_policy") != "execution_v1":
+            expires_sim = min(expires_sim, source_sim + ns(self.cfg["observation_sim_ms"]))
+            expires_wall = min(expires_wall, source_wall + ns(self.cfg["observation_wall_ms"]))
         r = dict(
             context=self.ctx,
             id=f"{self.ctx['boot']}/{self.seq}",
@@ -443,23 +447,24 @@ class FollowPlanner(Node):
     def publish_view(self, image, bbox):
         import cv2
 
-        pixels = np.frombuffer(bytes(image.data), dtype=np.uint8).reshape(image.height, image.step)
-        rgb = pixels[:, : 3 * image.width].reshape(image.height, image.width, 3).copy()
-        center = (round(image.width * 0.50), round(image.height * 0.42))
-        cv2.drawMarker(rgb, center, (255, 221, 93), cv2.MARKER_CROSS, 15, 1)
-        if bbox:
-            x, y, w, h = bbox
-            cv2.rectangle(rgb, (round(x), round(y)), (round(x + w), round(y + h)), (75, 222, 149), 2)
-        self.annotated.publish(
-            Image(
-                header=image.header,
-                height=image.height,
-                width=image.width,
-                encoding="rgb8",
-                step=3 * image.width,
-                data=rgb.tobytes(),
+        if self.annotated.get_subscription_count():
+            pixels = np.frombuffer(bytes(image.data), dtype=np.uint8).reshape(image.height, image.step)
+            rgb = pixels[:, : 3 * image.width].reshape(image.height, image.width, 3).copy()
+            center = (round(image.width * 0.50), round(image.height * 0.42))
+            cv2.drawMarker(rgb, center, (255, 221, 93), cv2.MARKER_CROSS, 15, 1)
+            if bbox:
+                x, y, w, h = bbox
+                cv2.rectangle(rgb, (round(x), round(y)), (round(x + w), round(y + h)), (75, 222, 149), 2)
+            self.annotated.publish(
+                Image(
+                    header=image.header,
+                    height=image.height,
+                    width=image.width,
+                    encoding="rgb8",
+                    step=3 * image.width,
+                    data=rgb.tobytes(),
+                )
             )
-        )
         status = "TRACKING" if bbox else "LOST"
         self.tracking_status.publish(
             DiagnosticArray(

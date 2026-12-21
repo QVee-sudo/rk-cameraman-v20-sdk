@@ -1,6 +1,8 @@
 """接收 ROS 参考路径，并独立检查最终速度指令。"""
 
 import argparse
+import os
+from .message_metadata import cloud_metadata, evaluation_metadata, path_stamp
 from collections import deque
 import csv
 import math
@@ -154,6 +156,10 @@ class ProgressWatch:
         return now-self.since >= .80
 
 
+# 板端异步回执在下一个定时周期前到达时，允许立即重新执行原安全检查。
+BOARD_RUNTIME = os.environ.get("RK_CAMERAMAN_PLATFORM") == "rk3588"
+
+
 class LocalNavigation(Node):
     """接收同拍路径与限速，提交局部引导，按控制器反馈和感知状态裁决底盘指令。"""
 
@@ -171,7 +177,10 @@ class LocalNavigation(Node):
         self.reference_preplanned = args.reference == "visual"
         self.submitted_controller = "FollowPath"
         self.planned_speed = 0.
+        self.monitor_retry = None
         self.limit_retry = None
+        self.resume_after = None
+        self.resume_stamp = 0
         self.visual_reference = VisualReferenceLease() if args.reference in ("visual", "external_limited") else None
         self.guided = args.pace == "guided"
         self.guide_clearance = corridor_guide_clearance_m(self.velocity_limits[0])
@@ -241,9 +250,10 @@ class LocalNavigation(Node):
         self.create_subscription(Odometry, "odom", self.receive_odom, qos_profile_sensor_data)
         self.create_subscription(Bool, "navigation/odometry_valid", self.receive_odom_valid, 1)
         self.create_subscription(DiagnosticArray, "simulation/recovery_state", self.receive_fall_state, 10)
-        self.create_subscription(PointCloud2, "navigation/clearing_points", self.receive_depth, qos_profile_sensor_data)
-        self.create_subscription(PointCloud2, "navigation/obstacle_points", self.receive_obstacles,
-                                 qos_profile_sensor_data)
+        self.create_subscription(PointCloud2, "navigation/clearing_points", lambda data: self.receive_depth(cloud_metadata(data)),
+                                 qos_profile_sensor_data, raw=True)
+        self.create_subscription(PointCloud2, "navigation/obstacle_points", lambda data: self.receive_obstacles(cloud_metadata(data)),
+                                 qos_profile_sensor_data, raw=True)
         self.create_subscription(RosPath, "navigation/reference_path", self.receive_path, 1)
         self.speed_limit_pub = self.create_publisher(SpeedLimit, CONTROLLER_SPEED_TOPIC, 1)
         if self.visual_reference is not None:
@@ -252,8 +262,8 @@ class LocalNavigation(Node):
         self.create_subscription(Twist, "navigation/cmd_vel_filtered", self.receive_filtered, 1)
         self.create_subscription(Twist, PASSAGE_FILTER_TOPIC, lambda msg: self.receive_filtered(msg, passage=True), 1)
         self.create_subscription(Twist, ROTATION_FILTER_TOPIC, lambda msg: self.receive_filtered(msg, rotation=True), 1)
-        self.create_subscription(RosPath, "local_plan", self.receive_selected, 1)
-        self.create_subscription(LocalPlanEvaluation, "evaluation", self.receive_evaluation, 2)
+        self.create_subscription(RosPath, "local_plan", self.receive_selected, 1, raw=True)
+        self.create_subscription(LocalPlanEvaluation, "evaluation", lambda data: self.receive_evaluation(evaluation_metadata(data)), 2, raw=True)
         if self.guided:
             self.guidance_pub = self.create_publisher(RosPath, "navigation/local_path", 1)
         qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -391,15 +401,22 @@ class LocalNavigation(Node):
                                      min(self.depth.received, self.obstacles.received)))
 
     def receive_selected(self, msg):
+        # 只使用时间戳判定轨迹时效。回传同一序列化路径，保留原始坐标和姿态。
+        self.selected_stamp = path_stamp(msg)
         self.selected = msg
+        if BOARD_RUNTIME:
+            self.retry_after_resume()
 
     def receive_evaluation(self, msg):
         self.evaluation = msg
 
     def receive_raw(self, msg):
+        self.monitor_retry = None
         self.raw_velocity = velocity_pair(msg)
         self.raw = Timed(monotonic(), supported_velocity(self.raw_velocity, self.velocity_limits))
         self.retry_after_limit()
+        if BOARD_RUNTIME:
+            self.retry_after_resume()
 
     def receive_filtered(self, msg, *, rotation=False, passage=False):
         velocity = velocity_pair(msg)
@@ -410,8 +427,45 @@ class LocalNavigation(Node):
             self.rotation_filtered = sample, velocity
         else:
             self.filtered, self.filtered_velocity = sample, velocity
+        pending = self.monitor_retry if BOARD_RUNTIME else None
+        if pending and pending[3:] == (rotation, passage):
+            # 只处理本区下一份回执。零速、过期、撤销及换目标均不得借补判放行。
+            self.monitor_retry = None
+            raw, serial, stamp = pending[:3]
+            if (raw is self.raw and self.goal_serial == serial and stamp == self.reference_stamp
+                    and self.goal_active and not self.canceling and self.alignment is None
+                    and self.submitted_controller == "FollowPath" and sample.valid and raw.valid
+                    and velocity == self.raw_velocity and velocity[0] > 0.
+                    and 0. <= sample.received - raw.received <= self.timeout.command):
+                self.tick(recheck=sample)
+                return
         if not rotation:
             self.retry_after_limit()
+        if BOARD_RUNTIME:
+            self.retry_after_resume()
+
+    def retry_after_resume(self):
+        """新的 action 已接受后，仅用该 action 启动后的匹配候选立即完整裁决。"""
+        since = self.resume_after
+        if (since is None or not self.goal_active or self.canceling
+                or not self.reference.valid or not self.visual_reference.matched
+                or self.selected is None or self.selected_stamp <= self.resume_stamp
+                or not self.is_fresh_stamp(self.selected_stamp, self.timeout.command)):
+            return
+        if uses_rotation_zone(self.raw_velocity, self.odom_speed):
+            sample, velocity = self.rotation_filtered
+        elif passage_monitor_allowed(self.guide_status, self.odom_speed, self.raw_velocity[0]):
+            sample, velocity = self.passage_filtered
+        else:
+            sample, velocity = self.filtered, self.filtered_velocity
+        now = monotonic()
+        if (min(self.raw.received, sample.received) <= since
+                or now-min(self.raw.received, sample.received) > self.timeout.command
+                or not (self.raw.valid and sample.valid and any(velocity))
+                or self.raw_velocity != velocity):
+            return
+        self.resume_after = None
+        self.tick(recheck=sample)
 
     def retry_after_limit(self):
         """只在降限停车后，用新到的候选和监控回执补做一次完整裁决，保持原周期不变。"""
@@ -538,6 +592,17 @@ class LocalNavigation(Node):
             if (alignment is None and 0. < lease.speed_m_s < self.planned_speed
                     and self.goal_active and not self.canceling and self.submitted_controller == "FollowPath"):
                 self.publish_limit(lease.speed_m_s)
+            if BOARD_RUNTIME:
+                self.start_fresh_reference()
+
+    def start_fresh_reference(self):
+        """旧 action 已结束且新参考完整时，立即走正常规划周期。"""
+        if (self.goal_active or self.pending is not None or self.canceling
+                or self.visual_reference is None or not self.visual_reference.matched
+                or not self.reference.valid or self.fall_phase != "drive"
+                or self.rearm_after or self.freshness(monotonic(), check_commands=False) != State.READY):
+            return
+        self.tick()
 
     def publish_limit(self, speed):
         percent = 100.*(speed/self.velocity_limits[0])
@@ -545,6 +610,8 @@ class LocalNavigation(Node):
         self.planned_speed = speed
 
     def clear_commands(self):
+        self.resume_after = None
+        self.monitor_retry = None
         self.limit_retry = None
         self.planned_speed = 0.
         self.raw = Timed()
@@ -649,11 +716,15 @@ class LocalNavigation(Node):
             return
         if not self.goal_active:
             self.clear_commands()
+            if BOARD_RUNTIME and self.visual_reference is not None:
+                self.resume_after = monotonic()
+                self.resume_stamp = ns(self.clock.clock)
         self.goal = handle
         self.goal_active = True
         self.get_logger().info("Controller Server accepted reference")
 
     def finish_goal(self, task, serial, handle):
+        was_canceling = id(handle) in self.canceling
         self.canceling.discard(id(handle))
         if self.goal is handle:
             self.goal = None
@@ -662,6 +733,8 @@ class LocalNavigation(Node):
             status = task.result().status
             self.goal_reached = status == GoalStatus.STATUS_SUCCEEDED
             self.goal_aborted = status == GoalStatus.STATUS_ABORTED
+        if BOARD_RUNTIME and was_canceling:
+            self.start_fresh_reference()
 
     def update_guide(self, now, *, visual_speed=0.):
         if self.path is None or self.pose_xy is None or self.map is None or now-self.map_at > .60:
@@ -852,7 +925,7 @@ class LocalNavigation(Node):
             alignment=self.alignment is not None)
         return clearance, cap, reach, State.DYNAMIC_CLEARANCE_STOP if stop else State.READY
 
-    def tick(self, *, retry_since=None):
+    def tick(self, *, retry_since=None, recheck=None):
         now = monotonic()
         drive_ready = self.ready_after_fall(now)
         fresh_path = (drive_ready and self.reference.valid
@@ -930,6 +1003,8 @@ class LocalNavigation(Node):
                 signal = dynamic_reason
             elif hold_stop:
                 signal = State.DYNAMIC_CLEARANCE_STOP
+            elif recheck is not None and filtered is not recheck:
+                signal = State.COMMAND_STALE
             elif not paired:
                 signal = State.REFERENCE_LIMIT_PENDING
             elif (retry_since is not None and filtered_velocity == self.raw_velocity
@@ -1000,9 +1075,14 @@ class LocalNavigation(Node):
                     self.guide_at = -math.inf
                     self.clear_commands()
         final = self.publish_motion(final, reason)
+        if (BOARD_RUNTIME and reason == "COMMAND_MISMATCH" and recheck is None and not any(final)
+                and self.raw_velocity[0] > 0. and self.raw.received > filtered.received
+                and not rotating and not self.canceling and self.alignment is None
+                and self.submitted_controller == "FollowPath"):
+            self.monitor_retry = (self.raw, self.goal_serial, self.reference_stamp, False, passage)
         header = Header(stamp=self.clock.clock, frame_id="odom")
         valid = (state == "EXECUTING" and final == self.raw_velocity and self.selected is not None
-                 and self.is_fresh_stamp(ns(self.selected.header.stamp), self.timeout.command))
+                 and self.is_fresh_stamp(self.selected_stamp, self.timeout.command))
         self.trajectory_pub.publish(self.selected if valid else RosPath(header=header))
         candidates = -1
         if self.evaluation and self.is_fresh_stamp(ns(self.evaluation.header.stamp), self.timeout.command):
@@ -1034,6 +1114,9 @@ class LocalNavigation(Node):
         self.log_file.flush()
 
     def publish_motion(self, velocity, reason):
+        if any(velocity):
+            self.resume_after = None
+        self.monitor_retry = None
         self.motion_sequence += 1
         command = navigation_command(self.clock.clock, self.motion_sequence, velocity, reason)
         self.motion_pub.publish(command)

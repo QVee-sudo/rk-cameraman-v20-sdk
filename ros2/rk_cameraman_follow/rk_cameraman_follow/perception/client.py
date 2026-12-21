@@ -7,42 +7,26 @@ import socket
 from pathlib import Path
 
 import numpy as np
+import cv2
 
 from ..wire import nanos
 
 
 def write_png(path, rgb):
-    """按既有协议对无损 RGB 编码，供推理服务校验帧摘要。"""
-    import struct
-    import zlib
-
-    h, w, c = rgb.shape
-    if c != 3 or str(rgb.dtype) != "uint8":
-        raise ValueError("Native RGB8 required")
-
-    def chunk(kind, data):
-        return (
-            struct.pack(">I", len(data))
-            + kind
-            + data
-            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
-        )
-
-    raw = b"".join(b"\0" + rgb[y].tobytes() for y in range(h))
-    Path(path).write_bytes(
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-        + chunk(b"IDAT", zlib.compress(raw))
-        + chunk(b"IEND", b"")
-    )
+    # PNG 仍为无损 RGB，复用 OpenCV 本地编码，避免逐行 Python 拼接。
+    ok, image = cv2.imencode(".png", cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR),
+                             [cv2.IMWRITE_PNG_COMPRESSION, 0])
+    if not ok:
+        raise RuntimeError("编码 RGB 失败")
+    Path(path).write_bytes(image)
+    return hashlib.sha256(image).hexdigest()
 
 
 def process_capture(m, index, out, session, keep_frames=False):
-    rgb = np.frombuffer(bytes(m.rgb.data), dtype=np.uint8).reshape(m.rgb.height, m.rgb.step)
+    rgb = np.frombuffer(m.rgb.data, dtype=np.uint8).reshape(m.rgb.height, m.rgb.step)
     rgb = rgb[:, : m.rgb.width * 3].reshape(m.rgb.height, m.rgb.width, 3).copy()
     path = out / "public/rgb" / f"{index:04d}.png"
-    write_png(path, rgb)
-    sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    sha = write_png(path, rgb)
     frame = dict(
         schema="v1-public-frame/0.1",
         runId=session,

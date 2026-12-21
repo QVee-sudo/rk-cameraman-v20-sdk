@@ -2,7 +2,7 @@
 
 在 MuJoCo 里遥控人物，默认用云台 RGB 做二维跟拍，用机身固定深度相机做局部避障。默认场景为湖滨公园，工作站运行 ROS 2 Humble 和 Nav2。
 
-[更新说明](CHANGELOG.md) · [安装依赖](docs/sdk.md#安装与运行) · [模型配置](models/README.md) · [跟拍接口](ros2/rk_cameraman_follow/README.md) · [导航接口](ros2/rk_cameraman_nav2/README.md)
+[更新说明](CHANGELOG.md) · [安装依赖](docs/sdk.md#安装与运行) · [模型配置](models/README.md) · [跟拍接口](ros2/rk_cameraman_follow/README.md) · [导航接口](ros2/rk_cameraman_nav2/README.md) · [RK3588 视觉与导航在环](hil/rk3588/README.md)
 
 ## 启动跟拍
 

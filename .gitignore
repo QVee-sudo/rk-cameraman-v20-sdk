@@ -7,3 +7,9 @@ dist/
 /install/
 /log/
 /hil/local/
+
+/hil/rk3588/*.so
+*.rknn
+*.pt
+*.pth
+*.pth.tar

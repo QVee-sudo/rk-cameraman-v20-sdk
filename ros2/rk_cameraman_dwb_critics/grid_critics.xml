@@ -1,0 +1,17 @@
+<library path="rk_cameraman_grid_critics">
+  <class name="rk_cameraman_dwb_critics::PathDistCritic" type="rk_cameraman_dwb_critics::PathDist" base_class_type="dwb_core::TrajectoryCritic">
+    <description>局部栅格评分 PathDist</description>
+  </class>
+  <class name="rk_cameraman_dwb_critics::PathAlignCritic" type="rk_cameraman_dwb_critics::PathAlign" base_class_type="dwb_core::TrajectoryCritic">
+    <description>局部栅格评分 PathAlign</description>
+  </class>
+  <class name="rk_cameraman_dwb_critics::GoalDistCritic" type="rk_cameraman_dwb_critics::GoalDist" base_class_type="dwb_core::TrajectoryCritic">
+    <description>局部栅格评分 GoalDist</description>
+  </class>
+  <class name="rk_cameraman_dwb_critics::GoalAlignCritic" type="rk_cameraman_dwb_critics::GoalAlign" base_class_type="dwb_core::TrajectoryCritic">
+    <description>局部栅格评分 GoalAlign</description>
+  </class>
+  <class name="rk_cameraman_dwb_critics::FootprintCritic" type="rk_cameraman_dwb_critics::FootprintCritic" base_class_type="dwb_core::TrajectoryCritic">
+    <description>局部栅格评分 Footprint</description>
+  </class>
+</library>

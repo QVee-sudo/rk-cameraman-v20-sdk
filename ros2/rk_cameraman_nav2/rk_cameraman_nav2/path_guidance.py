@@ -4,7 +4,11 @@ from dataclasses import dataclass
 import math
 
 import numpy as np
-from scipy.ndimage import distance_transform_edt
+import os
+if os.environ.get("RK_CAMERAMAN_PLATFORM") == "rk3588":
+    from exact_edt import distance_transform_edt
+else:
+    from scipy.ndimage import distance_transform_edt
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 

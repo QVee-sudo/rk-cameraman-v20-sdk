@@ -1,0 +1,5 @@
+<library path="rk_cameraman_planner">
+  <class type="rk_cameraman_dwb_critics::LocalPlanner" base_class_type="nav2_core::Controller">
+    <description>先注册原生 DWB 评分器，再加载栅格扩展。</description>
+  </class>
+</library>

@@ -28,15 +28,19 @@ def valid_reference(r, ctx, cfg, sim, wall):
             return False
         if not r["source_wall"] <= r["issued_wall"] <= wall < r["expires_wall"]:
             return False
-        if r["expires_sim"] > min(
-            r["source_sim"] + ns(cfg["observation_sim_ms"]),
-            r["issued_sim"] + ns(cfg["reference_sim_ms"]),
-        ):
+        if cfg.get("reference_lease_policy") != "execution_v1":
+            if r["expires_sim"] > r["source_sim"] + ns(cfg["observation_sim_ms"]):
+                return False
+            if r["expires_wall"] > r["source_wall"] + ns(cfg["observation_wall_ms"]):
+                return False
+        # 接收新参考时验证实际源观测年龄，保留原观测有效期。
+        if sim - r["source_sim"] > ns(cfg["observation_sim_ms"]):
             return False
-        if r["expires_wall"] > min(
-            r["source_wall"] + ns(cfg["observation_wall_ms"]),
-            r["issued_wall"] + ns(cfg["reference_wall_ms"]),
-        ):
+        if wall - r["source_wall"] > ns(cfg["observation_wall_ms"]):
+            return False
+        if not r["issued_sim"] < r["expires_sim"] <= r["issued_sim"] + ns(cfg["reference_sim_ms"]):
+            return False
+        if not r["issued_wall"] < r["expires_wall"] <= r["issued_wall"] + ns(cfg["reference_wall_ms"]):
             return False
         if not 2 <= len(r["path"]) <= 256 or any(
             len(p) != 3 or any(not math.isfinite(x) for x in p) for p in r["path"]
@@ -67,6 +71,7 @@ class ReferenceAuthority:
         self.ledger = {}
         self.stopped = False
         self.last_sim = -1
+        self.last_source_sim = -1
 
     def clock(self, sim):
         if sim < self.last_sim:
@@ -91,6 +96,9 @@ class ReferenceAuthority:
             return "REJECTED_OLD_SEQUENCE"
         if self.stopped and r["action"] == 0:
             return "REJECTED_NEW_CONTEXT_REQUIRED"
+        if (self.cfg.get("reference_lease_policy") == "execution_v1"
+                and r["action"] == 0 and r["source_sim"] <= self.last_source_sim):
+            return "REJECTED_OLD_OBSERVATION"
         if len(self.ledger) >= 2048:
             if not manual:
                 self.active = None
@@ -105,12 +113,15 @@ class ReferenceAuthority:
             self.active = None
             self.stopped = r["action"] == 2
             return "STOP" if self.stopped else "REVOKED"
+        self.last_source_sim = r["source_sim"]
         self.active = copy.deepcopy(r)
         return "ACCEPTED"
 
     def current(self, sim, wall):
         self.clock(sim)
-        if self.active and not valid_reference(self.active, self.ctx, self.cfg, sim, wall):
+        # 参考接收时已验证来源及路径。持续执行仅检查约定的路径期限；
+        # 明确撤销、会话终止、时钟回退仍即时失效。
+        if self.active and (sim >= self.active["expires_sim"] or wall >= self.active["expires_wall"]):
             self.active = None
         return self.active
 

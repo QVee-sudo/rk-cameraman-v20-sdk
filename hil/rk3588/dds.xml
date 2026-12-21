@@ -1,0 +1,4 @@
+<CycloneDDS><Domain Id="any"><General>
+  <MaxMessageSize>60000 B</MaxMessageSize>
+  <FragmentSize>12000 B</FragmentSize>
+</General><Discovery><ParticipantIndex>auto</ParticipantIndex><MaxAutoParticipantIndex>32</MaxAutoParticipantIndex></Discovery></Domain></CycloneDDS>
