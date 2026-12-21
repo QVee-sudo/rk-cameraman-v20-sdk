@@ -1161,8 +1161,13 @@ def main():
     with args.log.open("w", newline="") as log:
         coordinator = LocalNavigation(args, log)
         try:
-            while rclpy.ok() and not stopping:
-                rclpy.spin_once(coordinator, timeout_sec=.05)
+            if os.getenv("RK_CAMERAMAN_HIL") == "1":
+                from hil_executor import spin_hil
+
+                spin_hil(coordinator, lambda: stopping)
+            else:
+                while rclpy.ok() and not stopping:
+                    rclpy.spin_once(coordinator, timeout_sec=.05)
         except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
             pass
         finally:

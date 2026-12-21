@@ -27,12 +27,22 @@ lib.near_points.argtypes = [c.c_int, d, d]
 lib.obstacles.argtypes = [c.c_int, d, d, d, f]
 
 
+fit_floor = c.CDLL(str(Path(__file__).with_name("floor.so").resolve())).fit_floor
+fit_floor.argtypes = [d, c.c_int, d, d, d]
+
+
 def floor_plane(samples):
     if not len(samples):
         return np.zeros(3)
+    samples = np.ascontiguousarray(samples, dtype=np.float64)
+    if samples.ndim != 2 or samples.shape[1] != 3:
+        raise ValueError("地面样本必须是 N×3 坐标")
     x_fit, y_fit, z_fit = samples.T
     if np.ptp(x_fit) < 0.55 or np.ptp(y_fit) < 0.45:
         return np.zeros(3)
+    plane = np.empty(3)
+    if fit_floor(samples, len(samples), np.empty(len(samples)), np.empty(len(samples)), plane):
+        return plane
     design = np.column_stack((x_fit, y_fit, np.ones_like(x_fit)))
     plane = np.linalg.lstsq(design, z_fit, rcond=None)[0]
     for _ in range(2):

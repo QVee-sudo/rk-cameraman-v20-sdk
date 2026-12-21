@@ -5,6 +5,7 @@ from threading import Event, Thread
 import rclpy
 from full_wire import Stream, down, listen, rgb, up
 from geometry_msgs.msg import Twist
+from hil_executor import spin_hil
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from resources import Monitor
@@ -93,7 +94,7 @@ def observe():
 
 
 Thread(target=observe, daemon=True).start()
-thread = Thread(target=rclpy.spin, args=(node,))
+thread = Thread(target=spin_hil, args=(node, stop.is_set))
 thread.start()
 try:
     for k, data in motion.read():
@@ -108,5 +109,5 @@ finally:
     except OSError:
         pass
     rgb_worker.join(timeout=1)
-    rclpy.try_shutdown()
     thread.join()
+    rclpy.try_shutdown()

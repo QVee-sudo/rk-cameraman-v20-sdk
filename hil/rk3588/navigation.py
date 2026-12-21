@@ -10,7 +10,7 @@ from rk_cameraman_nav2.bringup import navigation_limits, navigation_nodes
 
 if __name__ == "__main__":
     speed, depth_range = navigation_limits(3.0, "")
-    service = LaunchService(argv=[])
+    service = LaunchService(argv=[], noninteractive=True)
     service.include_launch_description(
         LaunchDescription(
             navigation_nodes(

@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import os
 import signal
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -560,8 +561,13 @@ def main():
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
     try:
-        while rclpy.ok() and not done:
-            rclpy.spin_once(node, timeout_sec=0.01)
+        if os.getenv("RK_CAMERAMAN_HIL") == "1":
+            from hil_executor import spin_hil
+
+            spin_hil(node, lambda: done)
+        else:
+            while rclpy.ok() and not done:
+                rclpy.spin_once(node, timeout_sec=0.01)
     finally:
         node.close()
         rclpy.shutdown()

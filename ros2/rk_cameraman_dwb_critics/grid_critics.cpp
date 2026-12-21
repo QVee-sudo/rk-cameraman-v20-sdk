@@ -29,6 +29,9 @@ class Fast : public Base {
     if constexpr (path) {
       std::fill_n(a, n, this->unreachable_score_);
       bool found = false;
+      // 未命中的整行初值相同，水平传播不改变任何单元。
+      std::vector<bool> seeded(h, false);
+      int top = h, bottom = -1;
       auto adjusted =
           nav_2d_utils::adjustPlanResolution(plan, costmap_->getResolution());
       for (const auto& pt : adjusted.poses) {
@@ -37,22 +40,26 @@ class Fast : public Base {
             costmap_->getCost(x, y) != nav2_costmap_2d::NO_INFORMATION) {
           a[costmap_->getIndex(x, y)] = 0;
           found = true;
+          seeded[y] = true;
+          top = std::min(top, int(y));
+          bottom = std::max(bottom, int(y));
         } else if (found)
           break;
       }
       if (!found) return false;
       // 先求同行最近种子的水平距离，再沿列求最小值，保留完整地图。
-      for (int y = 0; y < h; ++y) {
+      for (int y = top; y <= bottom; ++y) {
+        if (!seeded[y]) continue;
         double* r = a + y * w;
         for (int x = 1; x < w; ++x) r[x] = std::min(r[x], r[x - 1] + 1);
         for (int x = w - 2; x >= 0; --x) r[x] = std::min(r[x], r[x + 1] + 1);
       }
-      for (int y = 1; y < h; ++y)
+      for (int y = top + 1; y < h; ++y)
         for (int x = 0; x < w; ++x) {
           int i = y * w + x;
           a[i] = std::min(a[i], a[i - w] + 1);
         }
-      for (int y = h - 2; y >= 0; --y)
+      for (int y = bottom - 1; y >= 0; --y)
         for (int x = 0; x < w; ++x) {
           int i = y * w + x;
           a[i] = std::min(a[i], a[i + w] + 1);

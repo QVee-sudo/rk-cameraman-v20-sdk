@@ -4,13 +4,13 @@ set -eo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 : "${RKNN_MODEL_DIR:?指定四个 RKNN 模型所在的绝对路径}"
 : "${RKNN_LIB:?指定 RKNN Runtime 所在的绝对路径}"
-export RKNN_MODEL_DIR RK_CAMERAMAN_PLATFORM=rk3588
+export RKNN_MODEL_DIR RK_CAMERAMAN_PLATFORM=rk3588 RK_CAMERAMAN_HIL=1
 export LD_LIBRARY_PATH="$RKNN_LIB:${LD_LIBRARY_PATH:-}"
 export PYTHONPATH="$here:${PYTHONPATH:-}"
 export CYCLONEDDS_URI="file://$here/dds.xml" RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 ROS_LOCALHOST_ONLY=1
 export V20_RKNN_CORE_MASK=7 V20_RKNN_TRANSFORMER_CORE_MASK=1
-taskset -pc 1-7 $$ >/dev/null
+taskset -pc 4-7 $$ >/dev/null
 session=$(mktemp -d "${TMPDIR:-/tmp}/cameraman.XXXXXXXX")
 echo "日志 $session"
 cd "$session"

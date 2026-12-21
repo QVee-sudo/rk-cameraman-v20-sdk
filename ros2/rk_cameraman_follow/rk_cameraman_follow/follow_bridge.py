@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import os
 import signal
 from pathlib import Path
 from time import monotonic_ns
@@ -283,8 +284,13 @@ def main():
         try:
             if args.ready_file:
                 args.ready_file.touch(exist_ok=False)
-            while rclpy.ok() and not stopping:
-                rclpy.spin_once(node, timeout_sec=0.02)
+            if os.getenv("RK_CAMERAMAN_HIL") == "1":
+                from hil_executor import spin_hil
+
+                spin_hil(node, lambda: stopping)
+            else:
+                while rclpy.ok() and not stopping:
+                    rclpy.spin_once(node, timeout_sec=0.02)
         finally:
             node.destroy_node()
             rclpy.shutdown()
