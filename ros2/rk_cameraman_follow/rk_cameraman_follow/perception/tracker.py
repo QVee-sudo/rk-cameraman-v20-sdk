@@ -11,8 +11,10 @@ from types import SimpleNamespace
 
 if __package__:
     from .detector import select_person
+    from .recovery_policy import check_profile, configured_mode
 else:
     from detector import select_person
+    from recovery_policy import check_profile, configured_mode
 
 
 def check_hash(path, expected):
@@ -90,6 +92,14 @@ class PersonTracker:
     def __init__(self, cfg, root, out):
         if not __debug__:
             raise RuntimeError("冻结模型校验需要开启 Python 断言")
+        self.recovery_mode = configured_mode()
+        self.recovery = None
+        if self.recovery_mode != "off":
+            if __package__:
+                from .bearing_recovery import Recovery
+            else:
+                from bearing_recovery import Recovery
+            self.recovery = Recovery("B")
         out.mkdir(parents=True, exist_ok=False)
         self.permitted = set()
         configure(out, self.permitted)
@@ -137,6 +147,8 @@ class PersonTracker:
         ), indent=2))
 
     def reset(self):
+        if self.recovery is not None:
+            self.recovery.reset()
         self.previous = self.selection = None
         self.stark.initialized.clear()
         self.stark.failed.clear()
@@ -148,6 +160,9 @@ class PersonTracker:
     def process(self, request):
         frame = request["frame"]
         path = validate_frame(request, self.previous, self.root)
+        check_profile(request, self.recovery_mode)
+        if self.recovery is not None:
+            observation = self.recovery.validate(request, self.previous)
         self.permitted.add(path)
         try:
             data = path.read_bytes()
@@ -163,6 +178,9 @@ class PersonTracker:
                        requestId=request["requestId"], imageSha256=frame["imageSha256"])
         self.calls.context = context
         detection = None
+        if self.recovery is not None:
+            before = dict(self.calls.counts)
+            detector_ms = 0.
         start = time.perf_counter_ns()
         with self.torch.inference_mode(), redirect_stdout(sys.stderr):
             if self.selection is None:
@@ -170,8 +188,15 @@ class PersonTracker:
                     raise ValueError("重选后需要新的会话编号")
                 self.used_runs.add(frame["runId"])
                 detection, _ = self.detector.process(rgb, frame)
+                if self.recovery is not None:
+                    detector_ms = (time.perf_counter_ns() - start) / 1e6
                 self.selection = select_person(request, frame, detection["detections"])
-            output, timing = self.stark.process(rgb, frame, self.selection)
+            if self.recovery is None:
+                output, timing = self.stark.process(rgb, frame, self.selection)
+            else:
+                output, timing, detection = self.recovery.step(
+                    self, rgb, request, observation, detection, start, before, detector_ms)
+                output["recoveryMode"] = self.recovery_mode
         self.previous = request
         self.sequence += 1
         result = dict(

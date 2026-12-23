@@ -10,6 +10,7 @@ import numpy as np
 import cv2
 
 from ..wire import nanos
+from .recovery_policy import check_profile, check_reply, configured_mode
 
 
 def write_png(path, rgb):
@@ -22,7 +23,10 @@ def write_png(path, rgb):
     return hashlib.sha256(image).hexdigest()
 
 
-def process_capture(m, index, out, session, keep_frames=False):
+def process_capture(m, index, out, session, keep_frames=False, *, recovery=None, previous_accepted=False):
+    mode = configured_mode()
+    if (recovery is None) != (mode == "off"):
+        raise ValueError("视觉客户端与找回配置不一致")
     rgb = np.frombuffer(m.rgb.data, dtype=np.uint8).reshape(m.rgb.height, m.rgb.step)
     rgb = rgb[:, : m.rgb.width * 3].reshape(m.rgb.height, m.rgb.width, 3).copy()
     path = out / "public/rgb" / f"{index:04d}.png"
@@ -46,14 +50,23 @@ def process_capture(m, index, out, session, keep_frames=False):
         modelRunId=session + "/model",
         frame=frame,
     )
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-        client.settimeout(20)
-        client.connect(os.environ["CAMERAMAN_MODEL_SOCKET"])
-        client.sendall((json.dumps(request) + "\n").encode())
-        with client.makefile("rb") as stream:
-            result = json.loads(stream.readline(1024 * 1024))["result"]
-    if not keep_frames:
-        path.unlink(missing_ok=True)
+    try:
+        if recovery is not None:
+            request.update(recovery=recovery, recoveryMode=mode, previousAccepted=previous_accepted)
+            check_profile(request, mode)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(20)
+            client.connect(os.environ["CAMERAMAN_MODEL_SOCKET"])
+            client.sendall((json.dumps(request, allow_nan=False) + "\n").encode())
+            with client.makefile("rb") as stream:
+                result = json.loads(stream.readline(1024 * 1024))["result"]
+        if recovery is not None:
+            check_reply(request, result)
+        elif "recovery" in result or "recoveryMode" in result:
+            raise ValueError("意外收到找回模型的结果")
+    finally:
+        if not keep_frames:
+            path.unlink(missing_ok=True)
     return dict(
         capture=m,
         index=index,
@@ -63,4 +76,5 @@ def process_capture(m, index, out, session, keep_frames=False):
         result=result,
         imageSHA=sha,
         image=str(path.relative_to(out)) if keep_frames else None,
+        **({"recovery_request": recovery} if recovery is not None else {}),
     )

@@ -5,6 +5,7 @@ import csv
 from dataclasses import replace
 import json
 import math
+import os
 from pathlib import Path
 import signal
 from tempfile import TemporaryDirectory
@@ -205,7 +206,7 @@ class NavigationSimulation(Simulation):
 
 
 class SimulationNode(Node):
-    def __init__(self, sim, gimbal_rgb=False, navigation_commands=False, *, depth_size=(WIDTH, HEIGHT)):
+    def __init__(self, sim, gimbal_rgb=False, navigation_commands=False, *, depth_size=(WIDTH, HEIGHT), visual_lockstep=False):
         super().__init__("simulation")
         self.sim = sim
         self.velocity_limits = command_limits(sim.pace, getattr(sim, "nav_speed", None),
@@ -223,9 +224,10 @@ class SimulationNode(Node):
         self.image_pub = self.create_publisher(Image, "camera/depth/image_raw", qos_profile_sensor_data)
         self.camera_info = self.create_publisher(CameraInfo, "camera/depth/camera_info", qos_profile_sensor_data)
         if gimbal_rgb:
-            self.gimbal_image = self.create_publisher(Image, "gimbal/camera/image_raw", qos_profile_sensor_data)
-            self.gimbal_info = self.create_publisher(CameraInfo, "gimbal/camera/camera_info", qos_profile_sensor_data)
-            self.gimbal_joints = self.create_publisher(JointState, "gimbal/joint_states", qos_profile_sensor_data)
+            gimbal_qos = 5 if visual_lockstep else qos_profile_sensor_data
+            self.gimbal_image = self.create_publisher(Image, "gimbal/camera/image_raw", gimbal_qos)
+            self.gimbal_info = self.create_publisher(CameraInfo, "gimbal/camera/camera_info", gimbal_qos)
+            self.gimbal_joints = self.create_publisher(JointState, "gimbal/joint_states", gimbal_qos)
             self.create_subscription(JointTrajectory, "gimbal/command", self.receive_gimbal, 1)
         self.person_pub = None
         if isinstance(sim._person, ManualPerson):
@@ -244,7 +246,8 @@ class SimulationNode(Node):
         self.command_timeout = InputTimeouts().command
         self.navigation = None
         if navigation_commands:
-            self.navigation = NavigationCommandInput(self.velocity_limits, self.command_timeout)
+            self.navigation = NavigationCommandInput(self.velocity_limits, self.command_timeout,
+                                                     visual_lockstep=visual_lockstep)
             self.create_subscription(MotionCommandMessage, MOTION_COMMAND_TOPIC, self.receive_motion, 10)
         else:
             self.create_subscription(Twist, "cmd_vel", self.receive_velocity, 1)
@@ -482,9 +485,22 @@ def main(argv=None, *, node_type=SimulationNode, viewer_type=None, depth_size=(W
     parser.add_argument("--command-source", choices=("twist", "navigation"), default="twist",
                         help="独立使用 Twist，或接收导航最终裁决")
     parser.add_argument("--gimbal-rgb", action="store_true")
+    parser.add_argument("--visual-lockstep", action="store_true")
     parser.add_argument("--viewer", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args(remove_ros_args(args=argv)[1:])
+    if args.visual_lockstep:
+        if (args.hil or args.command_source != "navigation" or args.manual_person
+                or not args.gimbal_rgb or not args.person_route or args.scene != "follow-room"
+                or args.pace != "guided"):
+            parser.error("Lockstep requires a scripted follow-room simulation, no HIL")
+        # Only explicit lockstep requires the follow package.
+        from .visual_lockstep import ExposureBarrier, horizon_ns
+        session = args.log.resolve().parent.parent.name
+        try:
+            horizon = horizon_ns(session, os.environ.get("RK_FOLLOW_LOCKSTEP_SECONDS", "26"))
+        except ValueError as exc:
+            parser.error(str(exc))
     if args.manual_person and args.scene not in FOLLOW_SCENES:
         parser.error("--manual-person 需要跟拍场景")
     rclpy.init(args=argv, signal_handler_options=SignalHandlerOptions.NO)
@@ -515,9 +531,11 @@ def main(argv=None, *, node_type=SimulationNode, viewer_type=None, depth_size=(W
                 sim.reset()
             sim.nav_speed, sim.nav_yaw, sim.depth_range = args.nav_speed, args.nav_yaw, args.depth_range
             bridge = node_type(sim, args.gimbal_rgb, navigation_commands=args.command_source == "navigation",
-                               depth_size=depth_size)
+                               depth_size=depth_size, visual_lockstep=args.visual_lockstep)
             if args.manual_person:
                 bridge.record_events(args.log.with_name("events.csv"))
+            barrier = None
+            completed_horizon = False
             log_rows = csv.writer(log)
             stops = csv.writer(stop_log)
             stops.writerow(("received_s", "applied_s", "source", "planned_brake",
@@ -529,12 +547,14 @@ def main(argv=None, *, node_type=SimulationNode, viewer_type=None, depth_size=(W
                                "person_x_truth", "person_y_truth", "person_contacts", "person_clearance_m",
                                "person_odom_x_truth", "person_odom_y_truth", "odometry_valid",
                                "base_odom_x_truth", "base_odom_y_truth"))
-            started = deadline = monotonic()
             period = 1 / sim.control_hz
             next_depth = 1 / DEPTH_HZ
             previous = MotionCommand()
             viewer = None
             try:
+                if args.visual_lockstep:
+                    barrier = ExposureBarrier(bridge, session, lambda: stopping)
+                started = deadline = monotonic()
                 if args.viewer:
                     from .viewer.simulation_viewer import SimulationViewer
                     viewer = (viewer_type or SimulationViewer)(bridge, args.manual_person)
@@ -556,6 +576,8 @@ def main(argv=None, *, node_type=SimulationNode, viewer_type=None, depth_size=(W
                         if capture_time >= next_depth or (show_pose and capture_time >= next_visual):
                             truth_at_capture = sim.truth()
                     before_s = sim.time_s
+                    if barrier is not None and barrier.gate.pending:
+                        raise RuntimeError("cannot advance physics without receipt")
                     observation = bridge.step()
                     if sim.recovery_enabled and sim.recovery_phase == "paused" and observation.time_s <= before_s:
                         if viewer is not None:
@@ -587,6 +609,8 @@ def main(argv=None, *, node_type=SimulationNode, viewer_type=None, depth_size=(W
                             gimbal_frame = None
                         elif args.gimbal_rgb:
                             gimbal_frame = bridge.publish_gimbal(gimbal_frame)
+                            if barrier is not None:
+                                barrier.wait(round(gimbal_frame.time_s * 1e9))
                         elif viewer is not None:
                             gimbal_frame = sim.read_rgbd()
                     if depth_due or (visual_due and show_pose):
@@ -614,6 +638,10 @@ def main(argv=None, *, node_type=SimulationNode, viewer_type=None, depth_size=(W
                                            truth.person_contacts, truth.person_clearance_m, *person_odom,
                                            int(observation.odometry_valid), *base_odom))
                         log.flush()
+                    if barrier is not None and round(observation.time_s * 1e9) >= horizon:
+                        barrier.finish(horizon)
+                        completed_horizon = True
+                        break
                     deadline += period
                     delay = deadline-monotonic()
                     if delay > 0.:
@@ -623,12 +651,16 @@ def main(argv=None, *, node_type=SimulationNode, viewer_type=None, depth_size=(W
             except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
                 pass
             finally:
+                if barrier is not None:
+                    barrier.close()
                 if viewer is not None:
                     viewer.close()
                 bridge.depth.renderer.close()
                 bridge.destroy_node()
     if rclpy.ok():
         rclpy.shutdown()
+    if args.visual_lockstep and not completed_horizon:
+        raise RuntimeError("functional simulation stopped before its ROS horizon")
 
 
 if __name__ == "__main__":

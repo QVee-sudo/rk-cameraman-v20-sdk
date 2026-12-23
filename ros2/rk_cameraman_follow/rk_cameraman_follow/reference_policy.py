@@ -16,6 +16,11 @@ def ns(ms):
     return round(ms * 1e6)
 
 
+def observation_fresh(cfg, sim_age, wall_age):
+    return (0 <= sim_age <= ns(cfg["observation_sim_ms"]) and wall_age >= 0
+            and (cfg.get("visual_lockstep") is True or wall_age <= ns(cfg["observation_wall_ms"])))
+
+
 def valid_reference(r, ctx, cfg, sim, wall):
     try:
         if r["context"] != ctx:
@@ -26,7 +31,11 @@ def valid_reference(r, ctx, cfg, sim, wall):
             return True
         if not r["source_sim"] <= r["issued_sim"] <= sim + 50_000_000 or not sim < r["expires_sim"]:
             return False
-        if not r["source_wall"] <= r["issued_wall"] <= wall < r["expires_wall"]:
+        if not r["source_wall"] <= r["issued_wall"] <= wall:
+            return False
+        # Keep the original wire timestamps and bounds. Only a paused simulator
+        # may outlive the steady deadline while its ROS lease is still valid.
+        if cfg.get("visual_lockstep") is not True and not wall < r["expires_wall"]:
             return False
         if cfg.get("reference_lease_policy") != "execution_v1":
             if r["expires_sim"] > r["source_sim"] + ns(cfg["observation_sim_ms"]):
@@ -36,7 +45,7 @@ def valid_reference(r, ctx, cfg, sim, wall):
         # 接收新参考时验证实际源观测年龄，保留原观测有效期。
         if sim - r["source_sim"] > ns(cfg["observation_sim_ms"]):
             return False
-        if wall - r["source_wall"] > ns(cfg["observation_wall_ms"]):
+        if cfg.get("visual_lockstep") is not True and wall - r["source_wall"] > ns(cfg["observation_wall_ms"]):
             return False
         if not r["issued_sim"] < r["expires_sim"] <= r["issued_sim"] + ns(cfg["reference_sim_ms"]):
             return False
@@ -121,7 +130,8 @@ class ReferenceAuthority:
         self.clock(sim)
         # 参考接收时已验证来源及路径。持续执行仅检查约定的路径期限；
         # 明确撤销、会话终止、时钟回退仍即时失效。
-        if self.active and (sim >= self.active["expires_sim"] or wall >= self.active["expires_wall"]):
+        if self.active and (sim >= self.active["expires_sim"] or (
+                self.cfg.get("visual_lockstep") is not True and wall >= self.active["expires_wall"])):
             self.active = None
         return self.active
 
@@ -138,7 +148,9 @@ class StopObserver:
             s
             and s["valid"]
             and 0 <= sim - s["sim"] <= ns(self.cfg["state_sim_ms"])
-            and 0 <= wall - s["wall"] <= ns(self.cfg["feedback_timeout_ms"])
+            and 0 <= wall - s["wall"]
+            and (self.cfg.get("visual_lockstep") is True
+                 or wall - s["wall"] <= ns(self.cfg["feedback_timeout_ms"]))
         )
         if not fresh:
             self.start_sim = self.start_wall = None
@@ -161,5 +173,6 @@ class StopObserver:
             self.start_wall = s["wall"]
         self.confirmed = sim - self.start_sim >= ns(
             self.cfg["stop_confirm_ms"]
-        ) and wall - self.start_wall >= ns(self.cfg["stop_confirm_ms"])
+        ) and (self.cfg.get("visual_lockstep") is True
+               or wall - self.start_wall >= ns(self.cfg["stop_confirm_ms"]))
         return self.confirmed

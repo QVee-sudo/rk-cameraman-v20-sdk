@@ -12,10 +12,12 @@ from pathlib import Path
 
 if __package__:
     from .inference_server import read_runtime, serve
+    from .recovery_policy import configured_mode
 else:
     # 模型解释器只继承模型依赖路径，直接执行本文件，不要求安装 ROS 包。
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from inference_server import read_runtime, serve
+    from recovery_policy import configured_mode
 
 
 _WIDTH, _HEIGHT = 320, 240
@@ -38,6 +40,13 @@ def _test_image(model):
 
 def _reset(model):
     model.reset()
+    recovery = getattr(model, "recovery", None)
+    if recovery is not None and (
+            recovery.templates is not None or recovery.anchor is not None
+            or recovery.previous_arrival is not None or recovery.provisional is not None
+            or recovery.search.start is not None or recovery.search.attempt
+            or recovery.search.previous is not None):
+        raise RuntimeError("Startup left live recovery evidence")
     stark = model.stark
     stark.inputs.clear()
     stark.outputs.clear()
@@ -110,6 +119,13 @@ def _load_ready(tracker, cfg, root, out):
                   budgetMs=_BUDGET_NS / 1e6, rounds=[], controlObservations=0, implicitWarmups=0)
     try:
         model = tracker(cfg, root, out)
+        mode = getattr(model, "recovery_mode", "off")
+        worker = getattr(model, "recovery", None)
+        if mode != configured_mode() or (mode == "off") != (worker is None):
+            raise RuntimeError("Recovery mode not loaded")
+        if worker is not None and (worker.mode != "B" or worker.encoder is not None):
+            raise RuntimeError("Expected the standard direction-only recovery worker")
+        report["recoveryMode"] = mode
         report["loadFinishedMonotonicNs"] = time.monotonic_ns()
         _warm(model, report)
         report.update(state="INFERENCE_READY", inferenceReady=True)

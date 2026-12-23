@@ -1,4 +1,4 @@
-"""Headless P75 session. Run with python3 -B -m rk_cameraman_follow.warm_launch planner:=2d."""
+"""Headless follow simulation. The subject planner can opt into visual or magnetic recovery."""
 
 import json
 import math
@@ -32,7 +32,8 @@ STARTUP_SECONDS = 220
 
 def options(argv, robot):
     values = dict(
-        planner="", viewer="false", teleop="false", record="false", world="big_spring_park",
+        planner="", recovery="off", person_route="", lockstep="false", lockstep_seconds="26",
+        viewer="false", teleop="false", record="false", world="big_spring_park",
         duration="60", max_speed=str(robot["max_speed_m_s"]), max_yaw=str(robot["max_yaw_rad_s"]),
         follow_distance=str(robot["follow_distance_m"]), output_dir="~/.ros/rk_cameraman",
         model_config=os.getenv("RK_CAMERAMAN_MODEL_RUNTIME", "~/.config/rk_cameraman/model-runtime.json"),
@@ -46,12 +47,45 @@ def options(argv, robot):
         values[key] = value
     if values["planner"] not in ("2d", "subject"):
         raise ValueError("Specify planner:=2d or planner:=subject")
-    if any(values[key] != "false" for key in ("viewer", "teleop", "record")):
-        raise ValueError("This session requires viewer, teleop and record set to false")
+    if values["recovery"] not in ("off", "visual", "magnetic"):
+        raise ValueError("recovery must be off, visual or magnetic")
+    if values["planner"] != "subject" and values["recovery"] != "off":
+        raise ValueError("Recovery requires planner:=subject")
+    if any(values[key] != "false" for key in ("viewer", "teleop")):
+        raise ValueError("This session requires viewer and teleop set to false")
+    for key in ("record", "lockstep"):
+        if values[key] not in ("true", "false"):
+            raise ValueError(f"{key} must be true or false")
+    seconds = values["lockstep_seconds"]
+    if not seconds.isascii() or not seconds.isdecimal() or int(seconds) <= 0:
+        raise ValueError("lockstep_seconds must be a positive integer")
+    if values["lockstep"] == "true":
+        if not values["person_route"]:
+            raise ValueError("Lockstep simulation requires person_route")
+        if "duration" not in seen:
+            values["duration"] = "160"  # wall timeout, independent of the ROS horizon
     duration = float(values["duration"])
     if not math.isfinite(duration) or duration <= 0:
         raise ValueError("duration must be positive and finite")
     return values
+
+
+def session_environment(args, output, environ):
+    """Explicit launch options take precedence over any inherited experiment settings."""
+    lockstep = args["lockstep"] == "true"
+    env = {
+        "RK_FOLLOW_RECOVERY": args["recovery"],
+        "RK_FOLLOW_SIM_MAGNETIC": "1" if args["recovery"] == "magnetic" else "0",
+        "RK_FOLLOW_LOCKSTEP": "1" if lockstep else "0",
+        "RK_FOLLOW_FLOW_MODE": "fix" if lockstep else "off",
+    }
+    if lockstep:
+        env.update(
+            RK_FOLLOW_LOCKSTEP_SESSION=output.name,
+            RK_FOLLOW_LOCKSTEP_SECONDS=args["lockstep_seconds"],
+            RK_FOLLOW_TRACE_DIR=environ.get("RK_FOLLOW_TRACE_DIR") or str(output / "flow"),
+        )
+    return env
 
 
 def write_profile(output, robot, args, speed, yaw):
@@ -67,6 +101,8 @@ def write_profile(output, robot, args, speed, yaw):
         gimbal_limits_rad=[math.radians(v) for v in robot["gimbal_limits_deg"]],
         gimbal_rates_rad_s=robot["gimbal_rates_rad_s"], publish_turn_visibility=False,
     )
+    if args["recovery"] != "off":
+        profile["recovery"] = args["recovery"]
     settings = output / "profile.yaml"
     settings.write_text(yaml.safe_dump(profile, sort_keys=False))
     ctx = output / "context.json"
@@ -76,7 +112,7 @@ def write_profile(output, robot, args, speed, yaw):
     return ["--config", str(settings), "--context", str(ctx)]
 
 
-def model_ready(channel, report):
+def model_ready(channel, report, recovery="off"):
     # The worker closes WARMUP.json before publishing its listening socket.
     if not channel.is_socket() or not report.is_file():
         return False
@@ -84,6 +120,10 @@ def model_ready(channel, report):
     if (not isinstance(data, dict) or data.get("inferenceReady") is not True
             or data.get("trackingStateReset") is not True):
         raise RuntimeError(f"Warm-up did not qualify, see {report}")
+    # Old warm workers had no recovery field and can only serve the original protocol.
+    actual = data.get("recoveryMode", "off")
+    if actual != recovery:
+        raise RuntimeError(f"Requested recovery {recovery!r}, model reported {actual!r} in {report}")
     return True
 
 
@@ -204,16 +244,19 @@ def setup(context, *, args, robot, output, startup):
         PythonLaunchDescriptionSource(str(start)),
         launch_arguments=dict(
             scene="follow-room", world=args["world"], reference="external_limited",
-            manual_person="true", viewer=args["viewer"], max_speed=str(speed), max_yaw=str(yaw),
+            manual_person="false" if args["person_route"] else "true",
+            person_route=args["person_route"], viewer=args["viewer"], max_speed=str(speed), max_yaw=str(yaw),
             output_dir=str(output / "navigation"), duration=args["duration"],
         ).items(),
     )
     bridge_stage = startup.stage("bridge", bridge, 20, ready_file.is_file, startup.simulation(simulation))
     planner_stage = startup.stage("planner", planner, 20, (output / "select.ready").is_file, bridge_stage)
     model_stage = startup.stage(
-        "model", model, 180, lambda: model_ready(channel, model_dir / "WARMUP.json"), planner_stage
+        "model", model, 180,
+        lambda: model_ready(channel, model_dir / "WARMUP.json", args["recovery"]), planner_stage
     )
     env = {
+        **session_environment(args, output, context.environment),
         "ROS_DOMAIN_ID": context.environment.get("ROS_DOMAIN_ID", "79"),
         "ROS_LOCALHOST_ONLY": context.environment.get("ROS_LOCALHOST_ONLY", "1"),
         "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "LP_NUM_THREADS": "2",
@@ -237,7 +280,9 @@ def main():
         OpaqueFunction(function=setup, kwargs=dict(args=args, robot=robot, output=output, startup=startup)),
     ]))
     code = service.run()
-    complete = (startup.shutdown_reason == "Duration reached" and "simulation" in startup.starts
+    expected = ("Lockstep ROS horizon settled" if args["lockstep"] == "true"
+                else "Duration reached")
+    complete = (startup.shutdown_reason == expected and "simulation" in startup.starts
                 and startup.exits == {"model": 0, "planner": 0, "bridge": 0})
     result = code or (0 if complete else 1)
     startup.log("session", "return", launch_code=code, exits=startup.exits, returncode=result)

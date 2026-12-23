@@ -275,6 +275,14 @@ class Timed:
     valid: bool = True
 
 
+def input_age(now, received, ros_now=None):
+    # A ROS stamp has nanosecond resolution. Avoid rounding a boundary such as
+    # 4.4 - 4.2 up past the exact 200 ms limit. Keep the steady-clock path intact.
+    if ros_now is None:
+        return now - received
+    return round(ros_now - received, 9) if ros_now >= received else math.inf
+
+
 @dataclass(frozen=True)
 class InputTimeouts:
     depth: float = .20
@@ -282,7 +290,7 @@ class InputTimeouts:
     reference: float = .60
     command: float = .15
 
-    def check(self, now, depth, odom, reference, command):
+    def check(self, now, depth, odom, reference, command, *, ros_now=None):
         signals = (
             (depth, self.depth, State.DEPTH_STALE, State.DEPTH_INVALID),
             (odom, self.odom, State.ODOM_STALE, State.ODOM_INVALID),
@@ -290,7 +298,7 @@ class InputTimeouts:
             (command, self.command, State.COMMAND_STALE, State.COMMAND_INVALID),
         )
         for signal, timeout, stale, invalid in signals:
-            if now - signal.received > timeout:
+            if input_age(now, signal.received, ros_now) > timeout:
                 return stale
             if not signal.valid:
                 return invalid

@@ -73,10 +73,14 @@ class SubjectFollowPlanner(FollowPlanner):
             or self._active_pair is None  # 恢复切换前已在推理的旧帧
             or not m.state.valid
         ):
+            self.previous_model_accepted = False
             return
         paired, depth, depth_status = self._active_pair
         if paired is not m or row["source_sim"] != nanos(m.header.stamp):
             raise ValueError("主体深度配对与视觉帧不一致")
+        # 入队时已冻结的配对也必须晚于上次失锁，不能拿丢失期间的旧距离起步。
+        if self.reacquisition and depth is not None and depth.stamp_ns <= self.reacquisition.depth_barrier:
+            depth, depth_status = None, "recovery_depth_barrier"
         pose_msg = m.state.odometry.pose.pose
         q = pose_msg.orientation
         yaw = math.atan2(2 * q.w * q.z, 1 - 2 * q.z * q.z)
@@ -100,9 +104,15 @@ class SubjectFollowPlanner(FollowPlanner):
                     clipped, (k[0], k[4], k[2], k[5]), base_from_optical, allow_side=True
                 )
                 if self.associate(row, time_s, yaw, bearing):
+                    if self.reacquisition:
+                        self.reacquisition.anchor_rgb(row["source_sim"], bbox)
                     xyxy = clipped
                     center = ((clipped[0] + clipped[2]) * 0.5, (clipped[1] + clipped[3]) * 0.5)
         if center is None:
+            # 真实框未通过裁界或关联时，下一拍不能提交这个候选。
+            # 初始化和搜索中间态本来就没有框，保留它们各自的时效审查结果。
+            if bbox is not None:
+                self.previous_model_accepted = False
             bearing = bbox = None
         joints = dict(zip(m.state.joints.name, m.state.joints.position))
         angles = (joints["gimbal_yaw_joint"], joints["gimbal_pitch_joint"])
@@ -184,6 +194,8 @@ class SubjectFollowPlanner(FollowPlanner):
         )
         aim["follow_distance_m"] = distance
         aim["target_box_scale"] = follow_distance.simulation_target_scale(distance)
+        if self.reacquisition:
+            aim["recovery"] = row["recovery"]
         self.aim_log.write(json.dumps(aim) + "\n")
         self.aim_log.flush()
         self.publish_view(m.rgb, bbox)
